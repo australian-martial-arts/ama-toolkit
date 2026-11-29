@@ -1399,6 +1399,30 @@ export async function handle(req, db, env = {}, http = fetch) {
       return json({ ...info, photo: true, url: v.signedUrl, download: (dl && dl.signedUrl) || v.signedUrl, filename: name, more });
     }
 
+    // ---- Staff (cron secret): bring photos into grading-photos from encrypted files in the repo (AES-256-GCM, key never stored).
+    //      { branch, key (base64), files: [{ src, path }] }. The branch is deleted straight after. ----
+    if (body.action === 'photo_import') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (okCron !== true) return fail('Not allowed.', 403);
+      const branch = String(body.branch || ''); if (!/^tmp-photos-[a-z0-9]+$/.test(branch)) return fail('Bad branch.');
+      const raw = Uint8Array.from(atob(String(body.key || '')), c => c.charCodeAt(0)); if (raw.length !== 32) return fail('Bad key.');
+      const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
+      const out = [];
+      for (const f of (Array.isArray(body.files) ? body.files : []).slice(0, 40)) {
+        try {
+          if (!/^[A-Za-z0-9._-]+$/.test(String(f.src)) || !/^[A-Za-z0-9/_.-]+$/.test(String(f.path))) throw new Error('bad name');
+          const r = await fetch(`https://raw.githubusercontent.com/australian-martial-arts/ama-toolkit/${branch}/tmp-photos/${f.src}`);
+          if (!r.ok) throw new Error('fetch ' + r.status);
+          const buf = new Uint8Array(await r.arrayBuffer());
+          const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: buf.slice(0, 12) }, key, buf.slice(12));
+          const { error } = await db.storage.from('grading-photos').upload(String(f.path), new Blob([plain], { type: 'image/jpeg' }), { upsert: true, contentType: 'image/jpeg' });
+          if (error) throw error;
+          out.push({ path: f.path, ok: true });
+        } catch (er) { out.push({ path: f.path, ok: false, error: String(er.message || er) }); }
+      }
+      return json({ ok: true, files: out });
+    }
+
     // ---- Staff (cron secret): signed upload links for photos into grading-photos. { paths: [...] } ----
     if (body.action === 'photo_upload_urls') {
       const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
