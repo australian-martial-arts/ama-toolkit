@@ -49,6 +49,8 @@
       <button class="btn" id="save" hidden>Save photo</button>
       <p class="hint" id="tip" hidden>On a phone, you can also press and hold the photo to save it. Please save it now: grading photos are removed 30 days after they're taken.</p>
 
+      <div id="moreWrap" hidden style="display:flex;flex-direction:column;gap:14px"></div>
+
       <div id="groupWrap" hidden style="display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-top:18px;border-top:1px solid var(--line)">
         <h2 id="groupTitle" style="font:700 22px/1.1 var(--display);margin:0">Your group photo</h2>
         <img id="gimg" class="photo" alt="" hidden>
@@ -108,6 +110,14 @@ function show(r) {
   if (r.photo) {
     $('#img').src = r.url; $('#img').alt = `${r.first} with the Grandmaster`; $('#img').hidden = false;
     $('#save').hidden = false; $('#tip').hidden = false;
+  }
+  // More photos of them (the black belt gradings send a few each, plus group shots)
+  if (r.photo && Array.isArray(r.more) && r.more.length) {
+    $('#title').textContent = `${r.first}'s grading photos`;
+    $('#save').textContent = 'Save photo 1';
+    const w = $('#moreWrap'); w.hidden = false;
+    w.innerHTML = r.more.map((m, i) => `<img class="photo" alt="Grading photo ${i + 2}" src="${m.url}"><button class="btn" data-more="${i}">Save photo ${i + 2}${m.label ? ' (' + m.label.replace(/[<>&"]/g, '') + ')' : ''}</button>`).join('');
+    w.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const m = r.more[+b.dataset.more]; saveImage(b, m.url, m.download, m.filename, `${r.first}'s grading photo`); });
   }
   // Group photo for this child's belt, when one has been uploaded
   if (r.group && r.group.url) {

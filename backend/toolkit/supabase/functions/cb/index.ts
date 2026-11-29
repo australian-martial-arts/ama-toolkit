@@ -1361,7 +1361,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     if (body.action === 'photo') {
       const byCode = /^[A-Za-z0-9]{8,16}$/.test(String(body.code || ''));
       if (!byCode && !tokenOk(body.token)) return json({ ok: false, error: 'This link isn\'t valid. Ask the front desk for a new one.' }, 404);
-      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, full_name, belt_to, photo_path, photo_removed_at').eq(byCode ? 'photo_code' : 'token', byCode ? body.code : body.token).maybeSingle();
+      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, full_name, belt_to, photo_path, photo_removed_at, photo_extra').eq(byCode ? 'photo_code' : 'token', byCode ? body.code : body.token).maybeSingle();
       if (!e) return json({ ok: false, error: 'This link isn\'t valid. Ask the front desk for a new one.' }, 404);
       const { data: d } = await db.from('cb_days').select('location, grading_date').eq('day_id', e.day_id).maybeSingle();
       // Group photo for this child's belt: a 'session' photo (everyone), or a 'belt'/'range' photo whose range covers their belt. Narrowest match wins.
@@ -1386,7 +1386,27 @@ export async function handle(req, db, env = {}, http = fetch) {
       const bucket = db.storage.from('grading-photos');
       const [{ data: v, error: ve }, { data: dl }] = await Promise.all([bucket.createSignedUrl(e.photo_path, 3600), bucket.createSignedUrl(e.photo_path, 3600, { download: name })]);
       if (ve || !v) return json({ ...info, error: 'The photo couldn\'t be loaded just now. Please try again soon.' }, 502);
-      return json({ ...info, photo: true, url: v.signedUrl, download: (dl && dl.signedUrl) || v.signedUrl, filename: name });
+      // More photos (e.g. the 4th Dan grading: a few each plus group shots). A missing or removed one is skipped.
+      const more = [];
+      const base = String(e.full_name || 'grading').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '');
+      for (const [i, x] of (Array.isArray(e.photo_extra) ? e.photo_extra : []).entries()) {
+        try {
+          const ext = (String(x.path).match(/\.(jpe?g|png|webp)$/i) || [, 'jpg'])[1].toLowerCase(), fn = `${base}-AMA-grading-${i + 2}.${ext}`;
+          const [{ data: mv }, { data: md }] = await Promise.all([bucket.createSignedUrl(x.path, 3600), bucket.createSignedUrl(x.path, 3600, { download: fn })]);
+          if (mv) more.push({ url: mv.signedUrl, download: (md && md.signedUrl) || mv.signedUrl, filename: fn, label: x.label || null });
+        } catch (_) { /* skip */ }
+      }
+      return json({ ...info, photo: true, url: v.signedUrl, download: (dl && dl.signedUrl) || v.signedUrl, filename: name, more });
+    }
+
+    // ---- Staff (cron secret): signed upload links for photos into grading-photos. { paths: [...] } ----
+    if (body.action === 'photo_upload_urls') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (okCron !== true) return fail('Not allowed.', 403);
+      const paths = (Array.isArray(body.paths) ? body.paths : []).map(String).filter(x => /^[A-Za-z0-9/_.-]+$/.test(x)).slice(0, 200);
+      const out = [];
+      for (const pth of paths) { const { data, error } = await db.storage.from('grading-photos').createSignedUploadUrl(pth, { upsert: true }); out.push({ path: pth, url: data && data.signedUrl, error: error && error.message }); }
+      return json({ ok: true, urls: out });
     }
 
     // ---- The nightly job: delete grading photos 30 days after they're taken ----
