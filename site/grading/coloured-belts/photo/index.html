@@ -34,6 +34,25 @@
   .hint { color: var(--sub); font-size: 15px; margin: 0; }
   .err { color: var(--red); margin: 0; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  /* one photo: fit it to the screen on any size */
+  #img { max-height: 78vh; width: auto; max-width: 100%; margin: 0 auto; }
+  /* several photos: a gallery that uses the width on desktop */
+  body.multi main { max-width: 1240px; padding-left: 24px; padding-right: 24px; }
+  .bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; position: sticky; top: 0; z-index: 5; background: var(--bg); padding: 10px 0; border-bottom: 1px solid var(--line); }
+  .bar .btn { min-height: 46px; padding: 0 18px; font-size: 16px; }
+  .btn.ghost { background: transparent; color: var(--text); border: 1px solid var(--line2); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: repeat(2, 1fr); gap: 8px; } }
+  .tile { position: relative; border-radius: 12px; overflow: hidden; background: var(--panel); border: 2px solid var(--line); aspect-ratio: 3 / 2; cursor: zoom-in; }
+  .tile img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .tile.sel { border-color: var(--gold); }
+  .tile .pick { position: absolute; top: 8px; left: 8px; width: 34px; height: 34px; border-radius: 8px; border: 2px solid #fff; background: rgba(0,0,0,.45); color: var(--on-gold); font: 700 20px var(--body); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .tile.sel .pick { background: var(--gold); border-color: var(--gold); }
+  .tile .lab { position: absolute; bottom: 0; left: 0; right: 0; padding: 6px 10px; font-size: 13px; background: linear-gradient(transparent, rgba(0,0,0,.7)); color: #fff; }
+  #lb { position: fixed; inset: 0; z-index: 20; background: rgba(5,8,6,.94); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+  #lb img { max-width: 100%; max-height: calc(100vh - 120px); object-fit: contain; border-radius: 8px; }
+  #lb .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  #lb .row .btn { min-height: 46px; padding: 0 18px; font-size: 16px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 </head>
@@ -49,7 +68,12 @@
       <button class="btn" id="save" hidden>Save photo</button>
       <p class="hint" id="tip" hidden>On a phone, you can also press and hold the photo to save it. Please save it now: grading photos are removed 30 days after they're taken.</p>
 
-      <div id="moreWrap" hidden style="display:flex;flex-direction:column;gap:14px"></div>
+      <div id="gallery" hidden style="display:flex;flex-direction:column;gap:14px">
+        <div class="bar"><button class="btn" id="dlSel" disabled>Download selected</button><button class="btn ghost" id="dlAll">Download all</button><button class="btn ghost" id="selAll">Select all</button><span class="hint" id="selN"></span></div>
+        <p class="hint">Tap a photo to see it full size. Tick the ones you want and download them together in a zip file. Please save them now: grading photos are removed 30 days after they're taken.</p>
+        <div class="grid" id="grid"></div>
+      </div>
+      <div id="lb" hidden><img id="lbImg" alt=""><div class="row"><button class="btn ghost" id="lbPrev">Previous</button><button class="btn" id="lbSave">Save this photo</button><button class="btn ghost" id="lbNext">Next</button><button class="btn ghost" id="lbX">Close</button></div></div>
 
       <div id="groupWrap" hidden style="display:flex;flex-direction:column;gap:12px;margin-top:6px;padding-top:18px;border-top:1px solid var(--line)">
         <h2 id="groupTitle" style="font:700 22px/1.1 var(--display);margin:0">Your group photo</h2>
@@ -111,14 +135,8 @@ function show(r) {
     $('#img').src = r.url; $('#img').alt = `${r.first} with the Grandmaster`; $('#img').hidden = false;
     $('#save').hidden = false; $('#tip').hidden = false;
   }
-  // More photos of them (the black belt gradings send a few each, plus group shots)
-  if (r.photo && Array.isArray(r.more) && r.more.length) {
-    $('#title').textContent = `${r.first}'s grading photos`;
-    $('#save').textContent = 'Save photo 1';
-    const w = $('#moreWrap'); w.hidden = false;
-    w.innerHTML = r.more.map((m, i) => `<img class="photo" alt="Grading photo ${i + 2}" src="${m.url}"><button class="btn" data-more="${i}">Save photo ${i + 2}${m.label ? ' (' + m.label.replace(/[<>&"]/g, '') + ')' : ''}</button>`).join('');
-    w.querySelectorAll('[data-more]').forEach(b => b.onclick = () => { const m = r.more[+b.dataset.more]; saveImage(b, m.url, m.download, m.filename, `${r.first}'s grading photo`); });
-  }
+  // Several photos (the black belt gradings): a gallery with select + zip download, full-size viewer
+  if (r.photo && Array.isArray(r.more) && r.more.length) gallery(r);
   // Group photo for this child's belt, when one has been uploaded
   if (r.group && r.group.url) {
     groupPhoto = r.group;
@@ -132,6 +150,58 @@ function show(r) {
   if (rl) { $('#reviewBtn').href = rl; $('#reviewWrap').hidden = false; }
   if (r.error) { $('#error').textContent = r.error; $('#error').hidden = false; }
 }
+// ---- gallery ----
+let PICS = [], SEL = new Set(), LB = 0;
+function gallery(r) {
+  document.body.classList.add('multi');
+  PICS = [{ url: r.url, download: r.download, filename: r.filename, label: null }, ...r.more];
+  $('#title').textContent = `${r.first}'s grading photos`;
+  $('#img').hidden = true; $('#save').hidden = true; $('#tip').hidden = true; $('#gallery').hidden = false;
+  $('#grid').innerHTML = PICS.map((p, i) => `<div class="tile" data-i="${i}"><img loading="lazy" src="${p.url}" alt="Grading photo ${i + 1}"><button class="pick" data-pick="${i}" aria-label="Select photo ${i + 1}"></button>${p.label ? `<div class="lab">${p.label.replace(/[<>&"]/g, '')}</div>` : ''}</div>`).join('');
+  $('#grid').onclick = e => { const pk = e.target.closest('[data-pick]'); if (pk) { e.stopPropagation(); togglePick(+pk.dataset.pick); return; } const t = e.target.closest('.tile'); if (t) openLb(+t.dataset.i); };
+  paintSel();
+}
+function togglePick(i) { SEL.has(i) ? SEL.delete(i) : SEL.add(i); paintSel(); }
+function paintSel() {
+  document.querySelectorAll('.tile').forEach(t => { const on = SEL.has(+t.dataset.i); t.classList.toggle('sel', on); t.querySelector('.pick').textContent = on ? '✓' : ''; });
+  $('#dlSel').disabled = !SEL.size; $('#dlSel').textContent = SEL.size ? `Download selected (${SEL.size})` : 'Download selected';
+  $('#selAll').textContent = SEL.size === PICS.length ? 'Clear selection' : 'Select all';
+  $('#selN').textContent = `${PICS.length} photos`;
+}
+$('#selAll').onclick = () => { if (SEL.size === PICS.length) SEL.clear(); else PICS.forEach((_, i) => SEL.add(i)); paintSel(); };
+function openLb(i) { LB = (i + PICS.length) % PICS.length; $('#lbImg').src = PICS[LB].url; $('#lb').hidden = false; }
+$('#lbPrev').onclick = () => openLb(LB - 1); $('#lbNext').onclick = () => openLb(LB + 1); $('#lbX').onclick = () => { $('#lb').hidden = true; };
+$('#lb').onclick = e => { if (e.target.id === 'lb') $('#lb').hidden = true; };
+document.addEventListener('keydown', e => { if ($('#lb').hidden) return; if (e.key === 'Escape') $('#lb').hidden = true; if (e.key === 'ArrowLeft') openLb(LB - 1); if (e.key === 'ArrowRight') openLb(LB + 1); });
+$('#lbSave').onclick = () => { const p = PICS[LB]; saveImage($('#lbSave'), p.url, p.download, p.filename, `${photo.first}'s grading photo`); };
+// A zip of the chosen photos, built in the browser (photos are already compressed, so they're stored as they are)
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = b => { let c = 0xFFFFFFFF; for (let i = 0; i < b.length; i++) c = CRC[(c ^ b[i]) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function makeZip(files) {
+  const parts = [], cen = []; let off = 0;
+  for (const f of files) {
+    const name = new TextEncoder().encode(f.name), crc = crc32(f.data), n = f.data.length;
+    const h = new DataView(new ArrayBuffer(30)); h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(8, 0, true); h.setUint32(14, crc, true); h.setUint32(18, n, true); h.setUint32(22, n, true); h.setUint16(26, name.length, true);
+    parts.push(h.buffer, name, f.data);
+    const c = new DataView(new ArrayBuffer(46)); c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint32(16, crc, true); c.setUint32(20, n, true); c.setUint32(24, n, true); c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+    cen.push(c.buffer, name); off += 30 + name.length + n;
+  }
+  const cenSize = cen.reduce((s, x) => s + (x.byteLength ?? x.length), 0);
+  const e = new DataView(new ArrayBuffer(22)); e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, cenSize, true); e.setUint32(16, off, true);
+  return new Blob([...parts, ...cen, e.buffer], { type: 'application/zip' });
+}
+async function downloadZip(idx, btn) {
+  const label = btn.textContent; btn.disabled = true;
+  try {
+    const files = [];
+    for (const [k, i] of idx.entries()) { btn.textContent = `Preparing ${k + 1} of ${idx.length}…`; const p = PICS[i]; files.push({ name: p.filename || `photo-${i + 1}.jpg`, data: new Uint8Array(await (await fetch(p.url)).arrayBuffer()) }); }
+    const url = URL.createObjectURL(makeZip(files)), a = document.createElement('a');
+    a.href = url; a.download = `${(photo.first || 'AMA')}-AMA-grading-photos.zip`; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 60000);
+  } catch (e) { $('#error').textContent = 'The download didn\'t work just now. Please try again, or save the photos one at a time.'; $('#error').hidden = false; }
+  finally { btn.textContent = label; btn.disabled = false; paintSel(); }
+}
+$('#dlSel').onclick = () => downloadZip([...SEL].sort((a, b) => a - b), $('#dlSel'));
+$('#dlAll').onclick = () => downloadZip(PICS.map((_, i) => i), $('#dlAll'));
 // Save: the share sheet on phones (Save Image puts it in Photos); a download everywhere else
 $('#save').onclick = () => { if (photo) saveImage($('#save'), photo.url, photo.download, photo.filename, `${photo.first}'s grading photo`); };
 $('#gsave').onclick = () => { if (groupPhoto) saveImage($('#gsave'), groupPhoto.url, groupPhoto.download || groupPhoto.url, groupPhoto.filename || 'AMA-group-photo.jpg', 'AMA grading group photo'); };
