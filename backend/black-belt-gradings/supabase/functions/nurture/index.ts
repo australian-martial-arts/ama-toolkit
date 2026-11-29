@@ -370,6 +370,9 @@ export async function handle(req, db, env = {}, http = fetch) {
         gradingYmd = ent ? (dayBy[ent.day_id] || {}).grading_date : null;
       }
       const link = ent && ent.token ? (SITE + 'b#' + ent.token) : ((cyc && cyc.invite_link) || '');
+      // The invitation must never go out with a blank date or link ("invited to grade on . ... personal link:  - AMA"):
+      // they need a booking entry on the black belt grading first.
+      if (!body.essay_only && (!link || !gradingYmd)) return fail(`${s.full_name} isn't on the black belt grading yet, so there's no date or booking link to send. Add them to the grading first, then send the invitation.`, 409);
       const { data: eqs } = await db.from('prep_essay_questions').select('target_rank');
       const essayRanks = new Set((eqs || []).map(e => e.target_rank));
       const { data: ess } = await db.from('prep_essays').select('target_rank, status, token').eq('cycle_id', cycle).eq('student_id', student_id);
@@ -589,6 +592,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       // A step that gives them their enrolment/booking link must never go out with a blank one: wait until they have a booking entry
       const fourDanStep = step.channel === 'email' && step.code === 'enrol_d1_email' && bb4thPlus(vars.belt) && inv4 && inv4.body;
       if (!vars.link && (fourDanStep || /\{link\}/.test(String(step.body || '') + String(step.subject || '')))) { hold(step, student_id, 'no booking link yet'); return false; }
+      if (!vars.grading_date && /\{grading_date\}/.test(String(step.body || '') + String(step.subject || ''))) { hold(step, student_id, 'no grading date yet'); return false; }
       if (step.channel === 'sms') {
         if (smsStop) { hold(step, student_id, smsStop); return false; }
         if (smsLeft <= 0) { hold(step, student_id, 'daily text limit reached'); return false; }
