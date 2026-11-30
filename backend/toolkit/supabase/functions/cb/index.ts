@@ -2340,7 +2340,15 @@ export async function handle(req, db, env = {}, http = fetch) {
             const { data: clash } = await db.from('cb_entries').select('entry_id').eq('day_id', nd.day_id).eq('member_key', e.member_key).maybeSingle();
             if (clash) { out.push({ entry_id: e.entry_id, error: 'already on that day' }); continue; }
             { const { data: capD } = await db.from('cb_days').select('cap').eq('day_id', nd.day_id).maybeSingle();   // filled up since we offered it
-              if (capD && capD.cap != null) { const { count } = await db.from('cb_entries').select('entry_id', { count: 'exact', head: true }).eq('day_id', nd.day_id); if ((count || 0) >= capD.cap) { out.push({ entry_id: e.entry_id, error: 'that day is full' }); continue; } } }
+              if (capD && capD.cap != null) { const { count } = await db.from('cb_entries').select('entry_id', { count: 'exact', head: true }).eq('day_id', nd.day_id); if ((count || 0) >= capD.cap) {
+                // it filled up after we offered it: tell the family, and put them on the call list for the office
+                const mf = byKey[e.member_key], self = selfOf(mf), first = firstWord(e.full_name);
+                const greet = (self ? firstWord(mf && mf.full_name) : firstWord(mf && mf.guardian_name)) || 'there';
+                const txt = `Hi ${greet}, sorry, that grading day has just filled up. We'll be in touch with another date for ${self ? 'you' : first} shortly. - AMA`;
+                if (mf) await familyText(mf, e, txt, 'alt_full', 'automatic: offered day was full', 'Grading day full').catch(() => {});
+                await db.from('cb_entries').update({ alt_offer: null, reply_text: msg.slice(0, 300), reply_at: nowIso }).eq('entry_id', e.entry_id);
+                await db.from('cb_calls').insert({ entry_id: e.entry_id, reason: 'concern', note: 'Picked a grading day by text but it was full. Find them another date.', for_admin: true }).then(() => {}, () => {});
+                out.push({ entry_id: e.entry_id, error: 'that day is full', told: true }); continue; } } }
             await db.from('cb_entries').update({ day_id: nd.day_id, moved_from_day: e.day_id, alt_offer: null, yes_at: e.yes_at || nowIso, reply_text: msg.slice(0, 300), reply_at: nowIso, seq_paused_until: null, cant_make_at: null, cant_make_reason: null }).eq('entry_id', e.entry_id);
             await db.from('cb_calls').update({ done: true, outcome: 'moved', outcome_note: 'Moved to another grading by text', updated_at: nowIso }).eq('entry_id', e.entry_id).eq('done', false).then(() => {}, () => {});
             const moved = { ...e, day_id: nd.day_id };
