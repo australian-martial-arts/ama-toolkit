@@ -2339,6 +2339,8 @@ export async function handle(req, db, env = {}, http = fetch) {
             if (!nd) { out.push({ entry_id: e.entry_id, error: 'not one of the choices' }); continue; }
             const { data: clash } = await db.from('cb_entries').select('entry_id').eq('day_id', nd.day_id).eq('member_key', e.member_key).maybeSingle();
             if (clash) { out.push({ entry_id: e.entry_id, error: 'already on that day' }); continue; }
+            { const { data: capD } = await db.from('cb_days').select('cap').eq('day_id', nd.day_id).maybeSingle();   // filled up since we offered it
+              if (capD && capD.cap != null) { const { count } = await db.from('cb_entries').select('entry_id', { count: 'exact', head: true }).eq('day_id', nd.day_id); if ((count || 0) >= capD.cap) { out.push({ entry_id: e.entry_id, error: 'that day is full' }); continue; } } }
             await db.from('cb_entries').update({ day_id: nd.day_id, moved_from_day: e.day_id, alt_offer: null, yes_at: e.yes_at || nowIso, reply_text: msg.slice(0, 300), reply_at: nowIso, seq_paused_until: null, cant_make_at: null, cant_make_reason: null }).eq('entry_id', e.entry_id);
             await db.from('cb_calls').update({ done: true, outcome: 'moved', outcome_note: 'Moved to another grading by text', updated_at: nowIso }).eq('entry_id', e.entry_id).eq('done', false).then(() => {}, () => {});
             const moved = { ...e, day_id: nd.day_id };
@@ -2770,14 +2772,19 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: e } = await db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_from, belt_to, booked_at, result, seq_stopped_at, seq_stopped_why').eq('entry_id', String(body.entry_id || '')).maybeSingle();
       if (!e) return fail('Entry not found.');
       const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
-      const { data: days } = await db.from('cb_days').select('day_id, location, grading_date, start_time, belt_times, closed, programme, bb, belts, efc_belt_sessions, min_age, max_age, book_by, makeup, private').gte('grading_date', today);
+      const { data: days } = await db.from('cb_days').select('day_id, location, grading_date, start_time, belt_times, closed, programme, bb, belts, efc_belt_sessions, min_age, max_age, book_by, makeup, private, cap, owner_email').gte('grading_date', today);
       const od = (days || []).find(d => d.day_id === e.day_id) || null;
       const { data: m } = await db.from('efc_members').select('member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth').eq('member_key', e.member_key).maybeSingle();
       const age = m && /^\d{4}-\d{2}-\d{2}/.test(String(m.date_of_birth || '')) ? Math.floor((Date.now() - Date.parse(String(m.date_of_birth).slice(0, 10))) / 31557600000) : null;
       const byWhen = (a, b) => String(a.grading_date).localeCompare(String(b.grading_date)) || String(a.start_time || '').localeCompare(String(b.start_time || ''));
       const regular = (days || []).filter(d => !d.closed && !d.makeup && !d.private && fitsDay(d, e, age, od)).sort(byWhen).slice(0, ALT_DAYS);
       // with_makeup: also offer the makeup gradings that suit them (up to 2), alongside the usual other days
-      const makeups = (days || []).filter(d => !d.closed && d.makeup && !d.private && d.day_id !== e.day_id && fitsDay(d, e, age, od)).sort(byWhen);
+      // a makeup day with an owner is only offered by that person, and a full one is never offered
+      const capIds = (days || []).filter(d => d.cap != null).map(d => d.day_id);
+      const { data: capRows } = capIds.length ? await db.from('cb_entries').select('day_id').in('day_id', capIds) : { data: [] };
+      const taken: Record<string, number> = {}; for (const r of (capRows || [])) taken[r.day_id] = (taken[r.day_id] || 0) + 1;
+      const room = d => d.cap == null || (taken[d.day_id] || 0) < d.cap;
+      const makeups = (days || []).filter(d => !d.closed && d.makeup && !d.private && d.day_id !== e.day_id && room(d) && (!d.owner_email || String(d.owner_email).toLowerCase() === String(me || '').toLowerCase()) && fitsDay(d, e, age, od)).sort(byWhen);
       const opts = body.with_makeup ? regular.concat(makeups.slice(0, 2)).sort(byWhen) : regular;
       const sd = ymd => { const [y, mo, dd] = String(ymd).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd)).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', ''); };
       const line = d => `${sd(d.grading_date)}${(t => t ? ' ' + clock(t) : '')(entryTime(d, e))} at AMA ${whereOf(e, d)}`;

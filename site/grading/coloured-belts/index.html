@@ -551,6 +551,13 @@ const defaultFrom = school => DEFAULT_FROM[school] || [school];
 const daySchools = d => (d && d.schools && d.schools.length) ? d.schools : [d.location];   // whose students can grade on this day
 const forDay = (d, s) => daySchools(d).includes(s.location) && (!dayBelts(d) || dayBelts(d).includes(s.belt));
 const fromText = d => daySchools(d).length > 1 || daySchools(d)[0] !== d.location ? 'students from ' + daySchools(d).join(', ') : '';
+// Places: a day with a cap (most people) shows how full it is; owner_email days only take people from that login
+const dayCount = d => state.all.entries.filter(x => x.day_id === d.day_id).length;
+const dayOwnerMe = d => !!(d.owner_email && state.me === String(d.owner_email).toLowerCase());
+const dayFull = d => d.cap != null && dayCount(d) >= d.cap;
+const dayBlocked = d => (d.owner_email && !dayOwnerMe(d)) || (dayFull(d) && !dayOwnerMe(d));
+const placesText = d => d.cap == null ? '' : dayFull(d) ? ` · FULL (${dayCount(d)} of ${d.cap})` : ` · ${dayCount(d)} of ${d.cap} places`;
+const dayOpt = d => `<option value="${esc(d.day_id)}"${dayBlocked(d) ? ' disabled' : ''}>${esc(fmtDate(d.grading_date))} &mdash; ${esc(schoolLabel(d.location))}, ${esc(beltsText(d))}${esc(placesText(d))}${d.owner_email && !dayOwnerMe(d) ? ' · only ' + esc(d.owner_email.split('@')[0]) + ' can add' : ''}</option>`;
 const beltsText = d => dayBelts(d) ? dayBelts(d).slice().sort((a, b) => (beltOf(a).sort || 0) - (beltOf(b).sort || 0)).map(short).join(', ') : 'All belts';
 // Booking cut-off: a datetime-local value from an ISO time, and whether bookings have closed for a day
 const localInput = iso => { const t = new Date(iso); return new Date(t.getTime() - t.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
@@ -1056,6 +1063,8 @@ function openDayForm(d = null) {
     <div class="field" id="dSessExtra"></div>
     <div class="field" id="dSessBelt"></div>
     <label class="check"><input type="checkbox" id="dPrivate" ${d && d.private ? 'checked' : ''}> Private grading (never invite or text anyone automatically; add students by hand)</label>
+    <div class="row" style="gap:12px;flex-wrap:wrap;align-items:end"><div class="field" style="flex:0 0 160px"><label class="label" for="dCap">Most people (optional)</label><input type="number" id="dCap" min="1" step="1" value="${d && d.cap != null ? d.cap : ''}" placeholder="No limit"></div>
+      <label class="check" style="flex:1 1 220px"><input type="checkbox" id="dOwnerOnly" ${d && d.owner_email ? 'checked' : ''}> Only ${esc(d && d.owner_email ? d.owner_email : 'I')} can add people to this day</label></div>
     <label class="check" id="dMakeupField"><input type="checkbox" id="dMakeup" ${d && d.makeup ? 'checked' : ''}> Makeup grading day (shown as a makeup option for students who can't make their grading)</label>
     <div class="field"><label for="dNotes">Notes</label><textarea id="dNotes" rows="2">${esc(d ? d.notes || '' : '')}</textarea></div>
     <div class="dlg-actions">${d ? '<button type="button" class="btn danger" id="dDel" style="margin-right:auto">Delete</button>' : ''}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="dGo">${d ? 'Save' : 'Add grading day'}</button></div>
@@ -1115,7 +1124,8 @@ function openDayForm(d = null) {
     const beltBox = $('#dSessBelt');
     const sessByBelt = () => { const o = {}; if (beltBox) beltBox.querySelectorAll('.dSessBeltInput').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.belt] = v; }); return o; };
     const mu = $('#dMoveUp');
-    const rec = { ...(d ? {} : { programme: state.programme }), move_up: !!(mu && mu.checked), makeup: !!($('#dMakeup') && $('#dMakeup').checked), ...($('#dPrivate') ? { private: $('#dPrivate').checked } : {}), schools: from.length === 1 ? null : SCHOOLS.filter(x => from.includes(x)), belts: picked.length === state.belts.length ? null : picked, location: $('#dSchool').value, grading_date: $('#dDate').value, start_time: $('#dTime').value || null, efc_session: $('#dSess').value.trim() || null, efc_session_id: $('#dSessId').value.trim() || null, efc_belt_sessions: sessByBelt(), efc_school_belt_sessions: sessBySchoolBelt(), notes: $('#dNotes').value.trim() || null, book_by: $('#dBookBy').value ? new Date($('#dBookBy').value).toISOString() : null };
+    const capV = $('#dCap') ? parseInt($('#dCap').value, 10) : NaN, ownOnly = $('#dOwnerOnly') && $('#dOwnerOnly').checked;
+    const rec = { cap: Number.isFinite(capV) && capV > 0 ? capV : null, owner_email: ownOnly ? ((d && d.owner_email) || state.me) : null, ...(d ? {} : { programme: state.programme }), move_up: !!(mu && mu.checked), makeup: !!($('#dMakeup') && $('#dMakeup').checked), ...($('#dPrivate') ? { private: $('#dPrivate').checked } : {}), schools: from.length === 1 ? null : SCHOOLS.filter(x => from.includes(x)), belts: picked.length === state.belts.length ? null : picked, location: $('#dSchool').value, grading_date: $('#dDate').value, start_time: $('#dTime').value || null, efc_session: $('#dSess').value.trim() || null, efc_session_id: $('#dSessId').value.trim() || null, efc_belt_sessions: sessByBelt(), efc_school_belt_sessions: sessBySchoolBelt(), notes: $('#dNotes').value.trim() || null, book_by: $('#dBookBy').value ? new Date($('#dBookBy').value).toISOString() : null };
     try {
       let id = d && d.day_id;
       if (d) await run(sb.from('cb_days').update(rec).eq('day_id', id), 'Saved');
@@ -1182,6 +1192,7 @@ function renderDay() {
   const stage = (stages.find(x => x[0] === dayFilt.stage) || stages.find(x => x[0] === auto) || stages[0] || [])[0];
   const fromCap = fromText(d) ? fromText(d)[0].toUpperCase() + fromText(d).slice(1) : '';
   const facts = [d.start_time ? fmtTime(d.start_time) : '', beltsText(d), fromCap, d.move_up ? 'Moving up to Taekwondo' : '',
+    d.cap != null ? (dayFull(d) ? `Full: ${dayCount(d)} of ${d.cap}` : `${dayCount(d)} of ${d.cap} places`) : '', d.owner_email ? 'Only ' + d.owner_email.split('@')[0] + ' can add' : '',
     d.book_by ? (bookingShut(d) ? 'Bookings closed' : 'Bookings close ' + whenText(d.book_by)) : '', d.efc_session ? 'EFC: ' + d.efc_session : efcLinked(d) ? 'EFC sessions linked (' + efcLinked(d) + ')' : 'No EFC session linked'].filter(Boolean);
   v.innerHTML = `<div><button class="back" id="backDays">‹ Grading days</button></div>
     <div class="day-card">
@@ -1340,12 +1351,14 @@ function moveGrading(e) {
   openDlg(`<div class="dlg"><div class="dlg-head"><div><h3>Move to another grading &mdash; ${esc(e.full_name)}</h3><p class="sub">${esc(short(e.belt_from))} &rarr; <b>${esc(short(e.belt_to))}</b></p></div><button class="x" data-close>Close</button></div>
     <p class="hint">Moves their grading to another day that grades ${esc(short(e.belt_from))}, and texts the family their new booking link. Their current day is replaced.</p>
     <div class="field"><label class="label" for="mvDay">Grading day</label>
-      <select id="mvDay">${days.length ? '<option value="">Choose a day&hellip;</option>' + days.map(d => `<option value="${esc(d.day_id)}">${esc(fmtDate(d.grading_date))} &mdash; ${esc(schoolLabel(d.location))}, ${esc(beltsText(d))}</option>`).join('') : `<option value="">No other open day grades ${esc(short(e.belt_from))}</option>`}</select></div>
+      <select id="mvDay">${days.length ? '<option value="">Choose a day&hellip;</option>' + days.map(dayOpt).join('') : `<option value="">No other open day grades ${esc(short(e.belt_from))}</option>`}</select></div>
     <div class="dlg-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" id="mvGo"${days.length ? '' : ' disabled'}>Move &amp; text link</button></div></div>`);
   const go = $('#mvGo'); if (go) go.onclick = async () => {
     const dayId = $('#mvDay').value; if (!dayId) return toast('Choose a day.');
     if (state.all.entries.some(x => x.day_id === dayId && x.member_key === e.member_key && x.entry_id !== e.entry_id)) return toast('They are already on that day.', 5000);
     const nd = dayOf(dayId); if (!nd) return toast('That day is gone.', 5000);
+    if (dayBlocked(nd)) return toast(dayFull(nd) ? `That grading is full (${dayCount(nd)} of ${nd.cap}).` : 'Only ' + nd.owner_email + ' can add people to that grading.', 6000);
+    if (dayFull(nd) && !confirm(`That grading is already full (${dayCount(nd)} of ${nd.cap}). Add them anyway?`)) return;
     const nowIso = new Date().toISOString();
     const restart = /^Can't make grading/.test(e.seq_stopped_why || '') ? { seq_stopped_at: null, seq_stopped_why: null } : {};
     try {
@@ -2212,7 +2225,7 @@ function renderCantMake() {
           <div class="meta">${esc(REASON[e.cant_make_reason] || "Can't make it")}${e.reply_text ? ' — &ldquo;' + esc(e.reply_text) + '&rdquo;' : ''}</div>
         </div></label></li>`).join('')}</ul>`).join('')}
     ${canDays() ? (makeupDays.length ? `<div class="row" style="background:var(--panel,#13201a);padding:12px;border-radius:12px;margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-      <select id="cmDay" aria-label="Makeup grading day" style="flex:1 1 220px"><option value="">Choose a makeup session&hellip;</option>${makeupDays.map(d => `<option value="${esc(d.day_id)}">${esc(fmtDate(d.grading_date))} &mdash; ${esc(schoolLabel(d.location))}, ${esc(beltsText(d))}</option>`).join('')}</select>
+      <select id="cmDay" aria-label="Makeup grading day" style="flex:1 1 220px"><option value="">Choose a makeup session&hellip;</option>${makeupDays.map(dayOpt).join('')}</select>
       <button class="btn primary" id="cmAdd">Add ticked students</button>
     </div>` : '<p class="hint" style="margin-top:16px">No makeup gradings set up yet. Add a grading day and tick <b>Makeup grading day</b>, then it\'ll show here to move students into.</p>') : '<p class="hint">You need grading-day access to move students to a makeup session.</p>'}`;
   cantMakeBadge();
@@ -2224,6 +2237,8 @@ async function cantMakeAdd() {
   const ids = $$('.cmChk:checked').map(c => c.dataset.entry);
   if (!ids.length) return toast('Tick at least one student.');
   const d = dayOf(dayId); if (!d) return toast('That session is gone.');
+  if (dayBlocked(d)) return toast(dayFull(d) ? `That session is full (${dayCount(d)} of ${d.cap}).` : 'Only ' + d.owner_email + ' can add people to that session.', 6000);
+  if (d.cap != null && dayCount(d) + ids.length > d.cap && !confirm(`That puts ${dayCount(d) + ids.length} on a session that takes ${d.cap}. Add them anyway?`)) return;
   const nowIso = new Date().toISOString(), moved = [];
   try {
     for (const id of ids) {
