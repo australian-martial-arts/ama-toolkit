@@ -200,6 +200,9 @@ body[data-role="signin"]{overflow:hidden}
   background:radial-gradient(circle at 36% 30%,#ff6f5f,#d5322a 72%);box-shadow:0 3px 7px rgba(120,18,14,.45),inset 0 -3px 6px rgba(0,0,0,.2);border:2px solid rgba(255,255,255,.55)}
 .spot:not(.empty) .dot{background:var(--belt);color:var(--ink-on,#fff);box-shadow:0 3px 7px rgba(0,0,0,.28)}
 .spot .dot::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:3.5px solid var(--att,transparent)}
+.spot:not(.empty) .dot::after{box-shadow:0 0 0 1px rgba(0,0,0,.28)}
+.spot .dot[data-tips]::before{content:"";position:absolute;left:50%;bottom:-9px;transform:translateX(-50%);height:9px;border-radius:3px;z-index:2;background:repeating-linear-gradient(90deg,#111 0 6px,transparent 6px 9px);box-shadow:0 0 0 1.5px #fff}
+.spot .dot[data-tips="1"]::before{width:6px}.spot .dot[data-tips="2"]::before{width:15px}.spot .dot[data-tips="3"]::before{width:24px}
 .spot.empty{cursor:default}
 .spot.empty .dot{background:radial-gradient(circle at 36% 30%,#eb958c,#c9544c 72%);opacity:.45;color:transparent;box-shadow:0 2px 5px rgba(120,18,14,.3);border-color:rgba(255,255,255,.35)}
 .spot:not(.empty):hover .dot{transform:translateY(-2px)}
@@ -759,6 +762,9 @@ function lineGrading(g){ const first=(g.slots||[]).map(byId).find(Boolean); cons
 function gradingsPresent(){ const seen=new Map(); state.groups.forEach(g=>{ const gi=(g.gslot!=null)?g.gslot:lineGrading(g).idx; if(!seen.has(gi)) seen.set(gi,{idx:gi, ...gradingInfo(gi), lines:0, people:0}); const o=seen.get(gi); o.lines++; o.people+=g.slots.filter(x=>x!=null).length; });
   return [...seen.values()].sort((a,b)=>a.idx-b.idx); }
 const attHex={green:'#2f9e52',orange:'#e2a233',red:'#d8362f'};
+// the ring round each person is their belt colour (it used to show readiness, which EFC can't give us); red-tipped belts get 1-3 black tabs
+const TIPS={'Red':1,'Red Two':2,'Red Three':3};
+const tipsAttr=b=>TIPS[b]?` data-tips="${TIPS[b]}"`:'';
 const inkOn=hex=>{const h=hex.replace('#','');const L=(0.299*parseInt(h.slice(0,2),16)+0.587*parseInt(h.slice(2,4),16)+0.114*parseInt(h.slice(4,6),16))/255;return L>0.62?'#1a1a1a':'#fff';};
 function present(){ return STUDENTS.filter(s=>!absentIds.has(s.id))
   .sort((a,b)=> a.age-b.age || beltR(a.belt)-beltR(b.belt) || a.name.localeCompare(b.name)); } // checked-in only (for the "here" count)
@@ -1138,7 +1144,7 @@ function render(){
     floor.className='floor live'+(cw.crowd?' crowd':'');
     floor.innerHTML='<div class="instr">Front · instructors</div>'+(hereIds.length?pos.map((p,i)=>{ const s=byId(hereIds[i]); if(!s) return '';
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%;cursor:pointer">
-        <div class="dot" style="--belt:${beltC(s.belt)};--att:${attHex[s.attend]};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
+        <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`; }).join(''):'<div class="co-done" style="color:rgba(0,0,0,.5)">No one from this group has checked in yet.</div>');
     $$('#floor .spot').forEach(el=>el.onclick=()=>openProfile(+el.dataset.s));
   } else {
@@ -1148,7 +1154,7 @@ function render(){
       const s=byId(lay[i]);
       if(!s) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%">
-        <div class="dot" style="--belt:${beltC(s.belt)};--att:${attHex[s.attend]};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
+        <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
     }).join('');
     wireFloor(state.active,g);
@@ -1733,7 +1739,11 @@ function rsPresentInjectCSS(){ if(document.getElementById('rsPrezCSS')) return; 
   .pz-screen .pz-prev{flex:none;min-width:134px;background:#1b1f1d;color:#fff;border:1px solid #2c322e!important;font-size:18px}
   .pz-screen .pz-pos{flex:none;color:#9aa39a;font-weight:800;min-width:96px;text-align:center;font-size:clamp(15px,1.7vw,19px)}
   .pz-screen .pz-tap{font-size:13px;color:#6c756c;margin-top:8px;text-align:center}
-  @media (max-width:640px){.pz-screen .pz-mid{flex-direction:column;gap:12px}.pz-screen .pz-move{font-size:clamp(30px,9vw,48px)}}`;
+  .pz-screen .pz-mid.many{display:grid;grid-template-columns:1fr 1fr;grid-auto-rows:1fr;gap:12px}
+  .pz-screen .pz-mid.many .pz-belt{padding:12px 16px;border-radius:14px}
+  .pz-screen .pz-mid.many .pz-move{font-size:clamp(20px,2.6vw,38px) !important;padding:6px 0}
+  .pz-screen .pz-bname[data-bc]{border-top:6px solid var(--bc);padding-top:6px;border-radius:4px}
+  @media (max-width:640px){.pz-screen .pz-mid{flex-direction:column;gap:12px}.pz-screen .pz-mid.many{grid-template-columns:1fr}.pz-screen .pz-move{font-size:clamp(30px,9vw,48px)}}`;
   document.head.appendChild(st); }
 function openRsPresent(){ if(!RS) return; rsPresentInjectCSS(); let el=document.getElementById('rsPresent'); if(!el){ el=document.createElement('div'); el.id='rsPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; renderRsPresent(); savePos(); }
 function rsPresentClose(){ const el=document.getElementById('rsPresent'); if(el) el.hidden=true; renderRsLive(); savePos(); }
@@ -1856,7 +1866,7 @@ function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x
   const gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows), cw=crowding(pos);   // keep belts so multi-belt ordering matches the main floor (no mirror)
   return `<div class="floor${cw.crowd?' crowd':''}" id="cbFloor">`+'<div class="instr">Front · instructors</div>'+pos.map((p,i)=>{ const s=byId(lay[i]);
     if(!s) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
-    return `<div class="spot${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%"><div class="dot" style="--belt:${beltC(s.belt)};--att:${attHex[s.attend]};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div><div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
+    return `<div class="spot${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%"><div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div><div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
   }).join('')+`</div>`; }
 function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return;
   if(cbpGi>state.groups.length-1) cbpGi=state.groups.length-1; let g=state.groups[cbpGi]; if(!g){ cbPresentClose(); return; }
@@ -1870,7 +1880,7 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(beltsOf(g).join(' + '))}</div><div class="pz-head">${esc(sec.comp)}</div><div class="pz-move" style="font-size:${mvSize(sec.text)}">${esc(sec.text)}</div><div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div><div class="pz-next-lbl">Whole group together</div></div></div>`;
   } else {
     const adults=cbGroupHasAdults(g);
-    mid=`<div class="pz-mid">${parts.map(p=>cbMovePanel(p,adults)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
+    mid=`<div class="pz-mid${parts.length>2?' many':''}">${parts.map(p=>cbMovePanel(p,adults).replace('<div class="pz-bname">',`<div class="pz-bname" data-bc style="--bc:${beltC(p.belt)}">`)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
   }
   const atEnd=cbpMove>=max-1, lastG=cbpGi>=state.groups.length-1;
   const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext" ${(atEnd&&lastG)?'disabled':''}>${atEnd?(lastG?'Done':'Next group ›'):'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div>`;
