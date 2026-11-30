@@ -419,6 +419,7 @@
   <button class="tab" role="tab" data-view="efc" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span>Update EFC</span></button>
   <button class="tab" role="tab" data-view="bbc" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span class="wide-only">Cards to write</span><span class="phone-only">Cards</span><span class="tabcount" id="bbcCount" hidden></span></button>
   <button class="tab" role="tab" data-view="cantmake" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg><span class="wide-only">Can't make it</span><span class="phone-only">Can't</span><span class="tabcount" id="cantmakeCount" hidden></span></button>
+  <button class="tab" role="tab" data-view="calls" aria-selected="false" hidden id="callsTab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6A19.8 19.8 0 0 1 2.1 4.2 2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.4 1.8.7 2.7a2 2 0 0 1-.5 2.1L8 9.8a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.7.7a2 2 0 0 1 1.7 2z"/></svg><span>Calls</span><span class="tabcount" id="callsCount" hidden></span></button>
   <button class="tab" role="tab" data-view="dash" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dashboard</span></button>
 </nav>
 
@@ -441,6 +442,7 @@
   <section id="view-efc" class="view" hidden></section>
   <section id="view-bbc" class="view" hidden></section>
   <section id="view-cantmake" class="view" hidden></section>
+  <section id="view-calls" class="view" hidden></section>
   <section id="view-dash" class="view" hidden></section>
   <section id="view-settings" class="view" hidden></section>
 </main>
@@ -730,17 +732,17 @@ function render() {
   const pb = $('#progBar'); pb.hidden = state.programmes.length < 2;
   $('#progSel').innerHTML = `<option value="${ALL}"${isAll() ? ' selected' : ''}>All programs</option>` + state.programmes.map(x => `<option value="${esc(x.programme)}"${x.programme === state.programme ? ' selected' : ''}>${esc(x.label)}</option>`).join('');
   $('#progSel').onchange = e => setProgramme(e.target.value);
-  bbcBadge(); cantMakeBadge();
+  bbcBadge(); cantMakeBadge(); $('#callsTab').hidden = !canCalls(); callsBadge(); if (canCalls() && !CALLS && !callsAt) { callsAt = 1; loadCalls(true).then(callsBadge).catch(() => {}); }
   const here = state.view === 'day' ? 'days' : state.view;
   $$('#tabs .tab').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === here)));
   $('#settingsBtn').hidden = !isAdmin(); $('#settingsBtn').setAttribute('aria-selected', String(here === 'settings'));
   $('#tabs').style.setProperty('--tabs', $$('#tabs .tab:not([hidden])').length);
-  document.title = ({ ready: 'Everyone', days: 'Grading days', day: 'Grading day', efc: 'Update EFC', bbc: 'Cards to write', cantmake: "Can't make grading", dash: 'Dashboard', settings: 'Settings' }[state.view] || '') + ' | ' + progLabel(state.programme) + ' Gradings';
+  document.title = ({ ready: 'Everyone', days: 'Grading days', day: 'Grading day', efc: 'Update EFC', bbc: 'Cards to write', cantmake: "Can't make grading", calls: 'Calls', dash: 'Dashboard', settings: 'Settings' }[state.view] || '') + ' | ' + progLabel(state.programme) + ' Gradings';
   $$('.view').forEach(v => v.hidden = v.id !== 'view-' + state.view);
-  ({ ready: renderReady, days: renderDays, day: renderDay, efc: renderEfc, bbc: renderBbc, cantmake: renderCantMake, dash: renderDash, settings: renderSettings })[state.view]();
+  ({ ready: renderReady, days: renderDays, day: renderDay, efc: renderEfc, bbc: renderBbc, cantmake: renderCantMake, calls: renderCalls, dash: renderDash, settings: renderSettings })[state.view]();
 }
 /* Addresses: /grading/coloured-belts/ready, /grading-days, /grading-days/<id>, /grading-days/<id>/results, /update-efc, /dashboard, /settings */
-const PATHS = { ready: 'ready', days: 'grading-days', efc: 'update-efc', bbc: 'black-belt-club', cantmake: 'cant-make-grading', dash: 'dashboard', settings: 'settings' };
+const PATHS = { ready: 'ready', days: 'grading-days', efc: 'update-efc', bbc: 'black-belt-club', cantmake: 'cant-make-grading', calls: 'calls', dash: 'dashboard', settings: 'settings' };
 function pathOf() { return state.view === 'day' ? `grading-days/${state.day}${state.resultsMode ? '/results' : state.photosMode ? '/photos' : state.checkinMode ? '/check-in' : ''}` : PATHS[state.view]; }
 function fromPath(p) {
   const seg = String(p || '').replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
@@ -2126,6 +2128,54 @@ function cantMakeRows() {
 function cantMakeBadge() {
   const el = $('#cantmakeCount'); if (!el) return;
   const n = cantMakeRows().length; el.hidden = !n; el.textContent = n || '';
+}
+// ===================== Calls (the same list as the hub's grading calls; outcomes save to the same place, so both stay in step) =====================
+const canCalls = () => has('calls', 'days', 'texts', 'text_followup');
+let CALLS = null, callsAt = 0;
+const CALL_ACT = { will_book: 'Will book', send_link: 'Send the link again', call_back: 'Call back on…', no_answer: 'No answer', not_grading: 'Not grading', wrong_number: 'Wrong number' };
+async function loadCalls(force) {
+  if (!canCalls()) return [];
+  if (!force && CALLS && Date.now() - callsAt < 30000) return CALLS;
+  const { data, error } = await sb.rpc('cb_calls_staff'); if (error) throw error;
+  CALLS = data || []; callsAt = Date.now(); return CALLS;
+}
+function callsBadge() { const el = $('#callsCount'); if (!el) return; const n = (CALLS || []).filter(c => c.due).length; el.hidden = !n; el.textContent = n || ''; }
+async function renderCalls() {
+  const v = $('#view-calls');
+  if (!CALLS) v.innerHTML = '<p class="sub">Loading calls…</p>';
+  let list; try { list = await loadCalls(); } catch (e) { v.innerHTML = `<p class="err">${esc(errMsg(e))}</p>`; return; }
+  if (state.view !== 'calls') return;
+  callsBadge();
+  const due = list.filter(c => c.due), later = list.filter(c => !c.due);
+  const row = c => `<li class="callrow" data-call="${esc(c.entry_id)}" style="${beltVar(c.belt_from)};background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:baseline"><b style="font-size:17px">${esc(c.student)}</b><span class="meta">${esc(short(c.belt_from))} to ${esc(short(c.belt_to))} · ${esc(fmtDate(c.grading_date))} · ${esc(schoolLabel(c.school || ''))}</span>${c.for_admin ? '<span class="tag bad">For admin</span>' : ''}</div>
+      <div class="meta">Call <b>${esc(c.parent || '')}</b>${c.mobile ? ` on <a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : ' (no mobile on file)'}${c.tries ? ` · ${c.tries} ${c.tries === 1 ? 'try' : 'tries'} so far` : ''}</div>
+      ${c.reason || c.note ? `<div class="meta">${esc(c.reason || '')}${c.note ? ' — ' + esc(c.note) : ''}</div>` : ''}
+      ${c.outcome ? `<div class="meta">Last: <b>${esc(CALL_OUT[c.outcome] || c.outcome)}</b>${c.outcome_note ? ' — ' + esc(c.outcome_note) : ''}${c.callback_on && !c.due ? ' · next call ' + esc(fmtDate(c.callback_on)) : ''}</div>` : ''}
+      <div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(CALL_ACT).map(([k, t]) => `<button class="btn sm" data-out="${k}">${t.replace('…', '')}</button>`).join('')}</div>
+    </li>`;
+  v.innerHTML = `<div class="view-head"><div><h2>Calls</h2><p class="sub">Families who were invited but haven't booked. The same list as the hub: whatever you record here shows there too, and the other way round.</p></div><button class="btn sm" id="callsRefresh">Refresh</button></div>
+    <h3>To call now (${due.length})</h3>${due.length ? `<ul class="list" style="display:flex;flex-direction:column;gap:10px">${due.map(row).join('')}</ul>` : '<p class="empty">No calls due right now.</p>'}
+    ${later.length ? `<details class="fold" style="margin-top:16px"><summary>Coming up (${later.length})</summary><div class="fold-body"><ul class="list" style="display:flex;flex-direction:column;gap:10px">${later.map(row).join('')}</ul></div></details>` : ''}`;
+  $('#callsRefresh').onclick = async () => { CALLS = null; renderCalls(); };
+  $$('#view-calls [data-out]').forEach(b => b.onclick = () => callOutcome(b.closest('[data-call]').dataset.call, b.dataset.out));
+}
+function callOutcome(entryId, out) {
+  const c = (CALLS || []).find(x => x.entry_id === entryId) || {};
+  const tomorrow = new Date(Date.now() + 86400000).toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  openDlg(`<h3>${esc(c.student || '')}: ${esc(CALL_ACT[out].replace('…', ''))}</h3>
+    ${out === 'call_back' ? `<div class="field"><label for="coDate">Call back on</label><input type="date" id="coDate" min="${tomorrow}" value="${tomorrow}"></div>` : ''}
+    <div class="field"><label for="coNote">Note (optional)</label><textarea id="coNote" rows="2" placeholder="What they said"></textarea></div>
+    <p class="hint">${({ will_book: "We'll check again in 2 days.", send_link: 'Their booking link is texted again, and we check in 2 days.', no_answer: 'A text goes out saying we tried to call. After 2 no-answers it comes off the list.', not_grading: "They're taken off this grading (unless they've already booked or paid).", wrong_number: 'It comes off the list.', call_back: '' })[out]}</p>
+    <div class="row"><button class="btn primary" id="coSave">Save</button><button class="btn" data-close>Cancel</button></div>`);
+  $('#coSave').onclick = async () => {
+    const cb = out === 'call_back' ? ($('#coDate').value || null) : null;
+    if (out === 'call_back' && !cb) return toast('Pick the day to call back.');
+    $('#coSave').disabled = true;
+    const { error } = await sb.rpc('cb_call_outcome_staff', { p_entry: entryId, p_outcome: out, p_note: $('#coNote').value.trim() || null, p_callback: cb });
+    if (error) { $('#coSave').disabled = false; return toast(errMsg(error), 6000); }
+    dlg.close(); toast('Saved'); CALLS = null; renderCalls();
+  };
 }
 function renderCantMake() {
   const v = $('#view-cantmake'), rows = cantMakeRows();
