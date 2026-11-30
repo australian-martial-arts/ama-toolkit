@@ -1155,7 +1155,7 @@ function renderDay() {
   const unpaid = es.filter(e => e.booked_at && !e.paid && !e.result);
   const payable = es.filter(e => !e.paid && !e.result && !e.cant_make_at);   // everyone who could be marked paid (bulk Record payments)
   const people = list => list.map(e => ({ member_key: e.member_key, entry_id: e.entry_id, e, s: student(e.member_key), d }));
-  const needs = {}; es.filter(e => e.result !== 'retest').forEach(e => { needs[toText(e)] = (needs[toText(e)] || 0) + 1; });
+  const needs = {}; es.filter(e => e.result !== 'retest' && e.paid).forEach(e => { needs[toText(e)] = (needs[toText(e)] || 0) + 1; });
   const cnt = (label, list) => `${label}${list.length ? ` (${list.length})` : ''}`;
   // What to do, in order: before the day, on the day, after. It opens on the one that fits the date.
   const stages = [];
@@ -1202,8 +1202,8 @@ function renderDay() {
         <div class="side"><span class="tags">${tags}</span>${s.black_belt_club ? '<span class="tag bbc">BBC</span>' : s.bbc_invited_at ? `<span class="tag bbcinv">${s.bbc_written_at ? 'BBC card written' : 'BBC card to write'}</span>` : ''}</div></button></li>`; }).join('') : '<li class="empty">No students on this day yet.</li>'}</ul>
     ${es.length ? `<details class="fold"><summary>Getting ready: belts and certificates</summary><div class="fold-body">
       <table class="grid"><thead><tr><th>New belt</th><th>Belts</th><th>Certificates</th></tr></thead><tbody>${Object.entries(needs).sort((a, b) => (beltOf(a[0]).sort || 99) - (beltOf(b[0]).sort || 99)).map(([b, c]) => `<tr><td>${esc(b)}</td><td>${c}</td><td>${c}</td></tr>`).join('')}</tbody></table>
-      <p class="hint">Everyone not failed${n(e => e.result) ? '' : ', until results are in'}. EFC doesn't hold belt sizes, so check sizes against the list.</p>
-      <div class="row"><button class="btn sm" id="printList">Print the list</button><button class="btn sm" id="csvAll">Certificates CSV, everyone</button></div></div></details>` : ''}`;
+      <p class="hint">Everyone who's paid and not failed${n(e => e.result) ? '' : ', until results are in'}. EFC doesn't hold belt sizes, so check sizes against the list.</p>
+      <div class="row"><button class="btn sm" id="printList">Print the list</button><button class="btn sm" id="csvAll">Certificates CSV, everyone paid</button></div></div></details>` : ''}`;
   $('#backDays').onclick = () => go('days');
   $$('#view-day [data-stage]').forEach(b => b.onclick = () => { dayFilt.stage = b.dataset.stage; $$('#view-day [data-stage]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $$('#view-day [data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.stage); });
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
@@ -1220,8 +1220,8 @@ function renderDay() {
   on('#resultsBtn', () => go('day', d.day_id, true));
   on('#photosBtn', () => go('day', d.day_id, 'photos'));
   on('#sendPhotos', () => composeTexts('photo', people(toPhoto)));
-  on('#csvPassed', () => certCsv(d, shown.filter(e => resultIs(e, 'pass'))));
-  on('#csvAll', () => certCsv(d, shown.filter(e => e.result !== 'retest')));
+  on('#csvPassed', () => certCsv(d, shown.filter(e => resultIs(e, 'pass') && e.paid)));
+  on('#csvAll', () => certCsv(d, shown.filter(e => e.result !== 'retest' && e.paid)));   // only people who've paid get a certificate printed
   on('#printList', () => printDay(d, shown));
   on('#checkinBtn', () => go('day', d.day_id, 'check-in'));
   on('#lineupBtn', () => printLineup(d, shown));
