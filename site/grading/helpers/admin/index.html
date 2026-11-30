@@ -256,7 +256,8 @@ function weekLabel(ymd){
   return wk<=0?'This week':wk===1?'Next week':'Week of '+fmtDate(mon(d).toISOString().slice(0,10)).replace(/^\w+ /,'');
 }
 function renderDays(){
-  const cb=DAYS.filter(d=>!d.bb), bb=DAYS.filter(d=>d.bb);
+  const byWhen=(a,b)=>String(a.grading_date).localeCompare(String(b.grading_date)) || String(a.start_time||'99').localeCompare(String(b.start_time||'99')) || String(a.location||'').localeCompare(String(b.location||''));   // date, then time
+  const cb=DAYS.filter(d=>!d.bb).sort(byWhen), bb=DAYS.filter(d=>d.bb).sort(byWhen);
   const openD=cb.filter(d=>d.helper_open), spots=openD.reduce((a,d)=>a+(d.helper_cap||0),0), filled=openD.reduce((a,d)=>a+(d.helpers||[]).length,0);
   $('#cbSum').innerHTML = cb.length ? `<b>${openD.length}</b> of ${cb.length} gradings open · <b>${filled}</b> of ${spots} helper spots filled` : '';
   const groups=[]; for(const d of cb){ const w=weekLabel(d.grading_date); let g=groups.find(x=>x.w===w); if(!g) groups.push(g={w,days:[]}); g.days.push(d); }

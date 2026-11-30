@@ -1901,7 +1901,7 @@ export async function handle(req, db, env = {}, http = fetch) {
           await db.from('cb_helper_signups').delete().eq('helper_id', h.helper_id).eq('day_id', dayId);
         }
       }
-      const { data: days } = await db.from('cb_days').select('day_id, grading_date, start_time, location, bb, programme, belts, helper_cap, helper_audience').eq('helper_open', true).eq('closed', false).gte('grading_date', today).order('grading_date');
+      const { data: days } = await db.from('cb_days').select('day_id, grading_date, start_time, location, bb, programme, belts, helper_cap, helper_audience').eq('helper_open', true).eq('closed', false).gte('grading_date', today).order('grading_date').order('start_time', { nullsFirst: false });
       const ids = (days || []).map(d => d.day_id), counts = {}, mine = new Set();
       if (ids.length) { const { data: su } = await db.from('cb_helper_signups').select('day_id, helper_id').in('day_id', ids); for (const r of (su || [])) { counts[r.day_id] = (counts[r.day_id] || 0) + 1; if (r.helper_id === h.helper_id) mine.add(r.day_id); } }
       const coloured = (days || []).filter(d => !d.bb && helperCanSee(d.helper_audience, age) && (helperSeesDay(h, d) || mine.has(d.day_id))).map(d => helperDayRow(d, counts, mine));
@@ -2856,7 +2856,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     if (body.action === 'helper_admin_days') {
       if (!can('helpers', 'days', 'settings')) return fail('Your login cannot manage grading helpers.', 403);
       const today = new Date().toISOString().slice(0, 10);
-      const { data: days } = await db.from('cb_days').select('day_id, grading_date, start_time, location, bb, programme, belts, closed, helper_open, helper_cap, helper_audience').gte('grading_date', today).order('grading_date');
+      const { data: days } = await db.from('cb_days').select('day_id, grading_date, start_time, location, bb, programme, belts, closed, helper_open, helper_cap, helper_audience').gte('grading_date', today).order('grading_date').order('start_time', { nullsFirst: false });
       const ids = (days || []).map(d => d.day_id), byDay = {};
       const detail = {};
       if (ids.length) { const { data: su } = await db.from('cb_helper_signups').select('day_id, helper_id, cb_helpers(full_name)').in('day_id', ids); for (const r of (su || [])) { const nm = (r.cb_helpers && r.cb_helpers.full_name) || ''; (byDay[r.day_id] = byDay[r.day_id] || []).push(nm); (detail[r.day_id] = detail[r.day_id] || []).push({ helper_id: r.helper_id, name: nm }); } }
