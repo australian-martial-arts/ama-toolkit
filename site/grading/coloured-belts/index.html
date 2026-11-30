@@ -1797,7 +1797,15 @@ function renderPhotos(d, shown) {
   }).catch(() => {});
 }
 // Certificates: a CSV with full name, belt going for and date
-function certCsv(d, list) {
+async function certCsv(d, list) {
+  // black belt days: order by belt, then people with a Dan number (in number order), then those without, then name
+  if (d.bb) {
+    const { data: dn } = await sb.rpc('cb_day_dan_numbers', { p_day: d.day_id });
+    const dan = new Map((dn || []).map(r => [r.entry_id, r.dan_number]));
+    const rk = e => beltOf(toText(e)).sort ?? 999, dv = e => dan.get(e.entry_id) ?? null;
+    list = list.slice().sort((a, b) => { const da = dv(a), db = dv(b);
+      return rk(a) - rk(b) || (da == null) - (db == null) || (da != null && db != null ? da - db : 0) || String(a.full_name || '').localeCompare(String(b.full_name || '')); });
+  }
   const q = v => /[",\n]/.test(v) ? '"' + String(v).replace(/"/g, '""') + '"' : v;
   const date = new Date(d.grading_date + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'long', year: 'numeric' });
   const csv = ['Full name,Belt going for,Date', ...list.map(e => [e.full_name, toText(e), date].map(q).join(','))].join('\r\n');
