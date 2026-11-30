@@ -2792,7 +2792,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: capRows } = capIds.length ? await db.from('cb_entries').select('day_id').in('day_id', capIds) : { data: [] };
       const taken: Record<string, number> = {}; for (const r of (capRows || [])) taken[r.day_id] = (taken[r.day_id] || 0) + 1;
       const room = d => d.cap == null || (taken[d.day_id] || 0) < d.cap;
-      const makeups = (days || []).filter(d => !d.closed && d.makeup && !d.private && d.day_id !== e.day_id && room(d) && (!d.owner_email || String(d.owner_email).toLowerCase() === String(me || '').toLowerCase()) && fitsDay(d, e, age, od)).sort(byWhen);
+      const makeups = (days || []).filter(d => !d.closed && d.makeup && !d.private && d.day_id !== e.day_id && room(d) && fitsDay(d, e, age, od)).sort(byWhen);
       const opts = body.with_makeup ? regular.concat(makeups.slice(0, 2)).sort(byWhen) : regular;
       const sd = ymd => { const [y, mo, dd] = String(ymd).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd)).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', ''); };
       const line = d => `${sd(d.grading_date)}${(t => t ? ' ' + clock(t) : '')(entryTime(d, e))} at AMA ${whereOf(e, d)}`;
