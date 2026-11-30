@@ -2555,7 +2555,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_timesheet' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_timesheet' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3391,6 +3391,18 @@ export async function handle(req, db, env = {}, http = fetch) {
       const phone = phoneE164(String(body.phone || '')), text = String(body.text || '').trim().slice(0, 640);
       if (!phone || !text) return fail('Need a mobile number and the text.');
       try { const cid = await contactFor({ guardian_name: body.name || null, full_name: body.name || null, email: null }, phone); if (!cid) throw new Error('could not find or add them in GoHighLevel'); await sendSms(cid, text); return json({ ok: true, to: phone }); }
+      catch (er) { return fail(String(er.message || er)); }
+    }
+
+    // One email through GoHighLevel (Tate/Mark, or the database for a send they asked for). { email, name?, phone?, subject, text }
+    if (body.action === 'email_one') {
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      if (!(env.GHL_TOKEN && env.GHL_LOCATION_ID)) return fail('Email is not set up.', 409);
+      const email = String(body.email || '').trim(), subject = String(body.subject || '').trim().slice(0, 200), text = String(body.text || '').trim().slice(0, 5000);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !subject || !text) return fail('Need an email address, a subject and the message.');
+      const esc3 = (x: string) => x.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' } as any)[c]);
+      const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#1c1c1c">${text.split(/\n{2,}/).map(pp => `<p>${esc3(pp).replace(/\n/g, '<br>')}</p>`).join('')}</div>`;
+      try { const cid = await contactFor({ guardian_name: body.name || null, full_name: body.name || null, email }, body.phone ? phoneE164(String(body.phone)) : null); if (!cid) throw new Error('could not find or add them in GoHighLevel'); await sendEmailTo(cid, { subject, html, text }); return json({ ok: true, to: email }); }
       catch (er) { return fail(String(er.message || er)); }
     }
 
