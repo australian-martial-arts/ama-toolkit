@@ -2774,15 +2774,18 @@ export async function handle(req, db, env = {}, http = fetch) {
       const od = (days || []).find(d => d.day_id === e.day_id) || null;
       const { data: m } = await db.from('efc_members').select('member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth').eq('member_key', e.member_key).maybeSingle();
       const age = m && /^\d{4}-\d{2}-\d{2}/.test(String(m.date_of_birth || '')) ? Math.floor((Date.now() - Date.parse(String(m.date_of_birth).slice(0, 10))) / 31557600000) : null;
-      const opts = (days || []).filter(d => !d.closed && !d.makeup && !d.private && fitsDay(d, e, age, od))
-        .sort((a, b) => String(a.grading_date).localeCompare(String(b.grading_date)) || String(a.start_time || '').localeCompare(String(b.start_time || ''))).slice(0, ALT_DAYS);
+      const byWhen = (a, b) => String(a.grading_date).localeCompare(String(b.grading_date)) || String(a.start_time || '').localeCompare(String(b.start_time || ''));
+      const regular = (days || []).filter(d => !d.closed && !d.makeup && !d.private && fitsDay(d, e, age, od)).sort(byWhen).slice(0, ALT_DAYS);
+      // with_makeup: also offer the makeup gradings that suit them (up to 2), alongside the usual other days
+      const makeups = (days || []).filter(d => !d.closed && d.makeup && !d.private && d.day_id !== e.day_id && fitsDay(d, e, age, od)).sort(byWhen);
+      const opts = body.with_makeup ? regular.concat(makeups.slice(0, 2)).sort(byWhen) : regular;
       const sd = ymd => { const [y, mo, dd] = String(ymd).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, mo - 1, dd)).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', ''); };
       const line = d => `${sd(d.grading_date)}${(t => t ? ' ' + clock(t) : '')(entryTime(d, e))} at AMA ${whereOf(e, d)}`;
       const self = selfOf(m), first = firstWord(e.full_name);
       const greet = (self ? firstWord(m && m.full_name) : firstWord(m && m.guardian_name)) || 'there';
       const text = opts.length ? cantMakeOfferText({ greet, self, first, orig: od ? line(od) : '', days: opts.map(line) }) : '';
       const phone = m ? phoneE164(m.phone || m.guardian_phone) : null;
-      if (body.preview) return json({ ok: true, text, phone, days: opts.length, booked: !!e.booked_at });
+      if (body.preview) return json({ ok: true, text, phone, days: opts.length, makeups: makeups.length, booked: !!e.booked_at });
       const now = new Date().toISOString();
       const mark = { cant_make_at: now, cant_make_reason: 'by_hand', ...(e.seq_stopped_at ? {} : { seq_stopped_at: now, seq_stopped_why: "Can't make grading (marked by staff)" }) };
       await db.from('cb_entries').update(mark).eq('entry_id', e.entry_id);

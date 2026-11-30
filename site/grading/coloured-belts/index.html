@@ -1541,9 +1541,9 @@ function setDiscount(e) {
 }
 // Can't make grading: shows the text offering up to 3 other days, then marks them and sends it (or just marks them).
 // Their reply of 1, 2 or 3 moves them and sends the booking link; 0 keeps the original date.
-async function cantMakeOffer(e) {
+async function cantMakeOffer(e, withMakeup) {
   let pv;
-  try { toast('Finding other days...', 0); pv = await fnCall({ action: 'cant_make_offer', entry_id: e.entry_id, preview: true }); $('#toast').hidden = true; }
+  try { toast('Finding other days...', 0); pv = await fnCall({ action: 'cant_make_offer', entry_id: e.entry_id, preview: true, with_makeup: !!withMakeup }); $('#toast').hidden = true; }
   catch (er) { toast(errMsg(er), 6000); return; }
   const canSend = !!(pv.text && pv.phone);
   const why = !pv.text ? 'No other grading days suit their belt and age, so there are no dates to offer. They\'ll go on the Can\'t make grading list for a makeup session.'
@@ -1553,17 +1553,19 @@ async function cantMakeOffer(e) {
     ${canSend ? `<p class="hint">Texts <b>${esc(pv.phone)}</b> these other days. Their reply of a number moves them and sends the booking link. Their reminder texts for this day stop.</p>
       <div class="field"><label class="label" for="cmText">Text</label><textarea id="cmText" rows="9" readonly style="white-space:pre-wrap">${esc(pv.text)}</textarea></div>`
       : `<p class="hint">${esc(why)}</p>`}
+    ${pv.makeups ? `<label class="check" style="display:flex;gap:8px;align-items:center;margin:4px 0 8px"><input type="checkbox" id="cmMakeup" ${withMakeup ? 'checked' : ''}> Include the makeup day${pv.makeups > 1 ? 's' : ''} in the text</label>` : ''}
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button>
       <button type="button" class="btn${canSend ? '' : ' primary'}" id="cmMark">${canSend ? 'Just mark, no text' : 'Mark can\'t make'}</button>
       ${canSend ? '<button class="btn primary" id="cmSend" type="submit">Send other days</button>' : ''}</div></form>`);
   const go = async send => {
     $$('#cmForm .btn').forEach(b => b.disabled = true);
     try {
-      const r = await fnCall({ action: 'cant_make_offer', entry_id: e.entry_id, send });
+      const r = await fnCall({ action: 'cant_make_offer', entry_id: e.entry_id, send, with_makeup: !!withMakeup });
       toast(r.sent ? `Other days sent to ${e.full_name}` : send && r.error ? `Marked can't make, but the text didn't send: ${r.error}` : 'Added to Can\'t make grading, reminder texts stopped', 6000);
       dlg.close(); await refreshEntries(); render(); openEntry(e.entry_id);
     } catch (er) { toast(errMsg(er), 6000); $$('#cmForm .btn').forEach(b => b.disabled = false); }
   };
+  const mk = $('#cmMakeup'); if (mk) mk.onchange = () => cantMakeOffer(e, mk.checked);   // redraw the text with (or without) the makeup days
   $('#cmMark').onclick = () => go(false);
   $('#cmForm').onsubmit = ev => { ev.preventDefault(); go(true); };
 }
