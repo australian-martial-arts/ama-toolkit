@@ -4766,7 +4766,12 @@ function openCertificateList(cid) {
       { key: 'rank', label: 'Awarded rank', options: [['', 'Any'], ...BELTS.slice(1).map(b => [b, b])] }
     ],
     rows: F => ceRows().filter(x => !F.status || x.cst === F.status).filter(x => !F.result || (F.result === 'none' ? !x.result : x.result === F.result))
-      .filter(x => !F.rank || (x.cert ? x.cert.awarded_rank : x.target) === F.rank),
+      .filter(x => !F.rank || (x.cert ? x.cert.awarded_rank : x.target) === F.rank)
+      // belt order (lowest first), then people with a Dan number (in number order), then those without, then name
+      .sort((a, b) => { const rk = x => { const r = (x.cert ? x.cert.awarded_rank : x.target) || '', i = BELTS.indexOf(r); return i < 0 ? 999 : i; };
+        const dn = x => { const v = (danFor(x.s) || {}).dan_number; return v == null || v === '' ? null : Number(v); };
+        const da = dn(a), db = dn(b);
+        return rk(a) - rk(b) || (da == null) - (db == null) || (da != null && db != null ? da - db : 0) || String(a.s.full_name || '').localeCompare(String(b.s.full_name || '')); }),
     presets: {
       printer: { name: 'For the printing company', audience: 'instructor', columns: ['cert_name', 'rank', 'grading_date', 'dan'], filters: { status: '', result: 'passed' },
         headings: { cert_name: 'Name', rank: 'Belt', grading_date: 'Date', dan: 'Dan number' }, dateFmt: 'long', plain: true },
