@@ -3401,8 +3401,8 @@ async function renderBbBooking(c) {
 // Everything you do less often on a grading day, in one sheet instead of a wall of buttons.
 function bbMoreMenu(c, day, entries, passed, retests) {
   const cid = c.cycle_id, photos = entries.filter(e => e.photo_path);
-  // Certificates are pre-printed before grading, so the CSV is every candidate (minus retests, which don't exist yet).
-  const certList = entries.filter(e => e.result !== 'retest');
+  // Certificates are pre-printed before grading, so the CSV is every paid candidate (minus retests, which don't exist yet).
+  const certList = entries.filter(e => e.result !== 'retest' && e.paid);   // only people who've paid get a certificate printed
   const items = [
     ['congrats', 'Text congratulations', passed.length ? `${passed.length} passed` : 'No passes yet', !passed.length],
     ['retest', 'Text retests', retests.length ? `${retests.length} to retest` : 'None', !retests.length],
@@ -3709,6 +3709,10 @@ function bbCompose(c, kind, list) {
 }
 function bbCertCsv(day, list, cid) {
   const danOf = e => { const cand = cid != null ? bbCandFor(e, cid) : null, d = cand ? danFor(cand) : null; return d ? d.dan_number : ''; };
+  // belt order (lowest first), then people with a Dan number (in number order), then those without, then name
+  const rk = e => { const i = BELTS.indexOf(e.belt_to); return i < 0 ? 999 : i; }, dn = e => { const v = danOf(e); return v === '' || v == null ? null : Number(v); };
+  list = list.slice().sort((a, b) => { const da = dn(a), db = dn(b);
+    return rk(a) - rk(b) || (da == null) - (db == null) || (da != null && db != null ? da - db : 0) || String(a.full_name || '').localeCompare(String(b.full_name || '')); });
   const rows = [['Name', 'Grading to', 'Dan number', 'Date']].concat(list.map(e => [e.full_name, e.belt_to, danOf(e), day.grading_date]));
   const csv = rows.map(r => r.map(x => `"${String(x == null ? '' : x).replace(/"/g, '""')}"`).join(',')).join('\n');
   const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
