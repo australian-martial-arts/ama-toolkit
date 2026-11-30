@@ -3256,7 +3256,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         shifts = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: now - weeks * 7 * 86400 }, s2: { field: 'StartTime', type: 'lt', data: now } }, max: 2000 }) });
       } catch (er) { return fail(String(er.message || er)); }
       const unitSchool = Object.fromEntries(units.map(u => [u.id, u.school]));
-      const { data: staff } = await db.from('cb_staff').select('staff_id, name, deputy_emp, mobile, email');
+      const { data: staff } = await db.from('cb_staff').select('staff_id, name, deputy_emp, mobile, email, usual_off');
       const byEmp: Record<string, any> = {};
       for (const e of emps) {   // link each Deputy employee to our staff list
         const s = (staff || []).find(s => +s.deputy_emp === +e.Id) || (staff || []).find(s => !s.deputy_emp && empFor([e], s.name));
@@ -3277,7 +3277,8 @@ export async function handle(req, db, env = {}, http = fetch) {
         const k = [sid, a.wd, loc, a.hm, b.hm].join('|');
         (seen[k] = seen[k] || { staff_id: sid, weekday: a.wd, location: loc, start_t: a.hm, end_t: b.hm, seen: 0 }).seen++;
       }
-      const rows = Object.values(seen).filter((x: any) => x.seen >= 2);
+      const offBy: Record<string, number[]> = Object.fromEntries((staff || []).map((s: any) => [s.staff_id, s.usual_off || []]));   // days they no longer usually work
+      const rows = Object.values(seen).filter((x: any) => x.seen >= 2 && !(offBy[x.staff_id] || []).includes(x.weekday));
       const ids = [...new Set(Object.values(byEmp))];
       if (ids.length) await db.from('cb_staff_usual').delete().eq('source', 'deputy').in('staff_id', ids);
       if (rows.length) await db.from('cb_staff_usual').upsert(rows.map((x: any) => ({ ...x, source: 'deputy', updated_at: new Date().toISOString() })), { onConflict: 'staff_id,weekday,location,start_t' });
