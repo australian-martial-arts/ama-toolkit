@@ -1802,7 +1802,8 @@ async function certCsv(d, list) {
   if (d.bb) {
     const { data: dn } = await sb.rpc('cb_day_dan_numbers', { p_day: d.day_id });
     const dan = new Map((dn || []).map(r => [r.entry_id, r.dan_number]));
-    const rk = e => beltOf(toText(e)).sort ?? 999, dv = e => dan.get(e.entry_id) ?? null;
+    const BB = ['Cho Dan Bo', 'Probationary Black Belt', '1st Dan Black Belt', '1st Dan Level 1', '1st Dan Level 2', '2nd Dan', '2nd Dan Level 1', '2nd Dan Level 2', '2nd Dan Level 3', '3rd Dan', '3rd Dan Level 1', '3rd Dan Level 2', '3rd Dan Level 3', '4th Dan', '4th Dan Level 1', '4th Dan Level 2', '4th Dan Level 3', '5th Dan', '6th Dan', '7th Dan', '8th Dan', '9th Dan'];
+    const rk = e => { const i = BB.indexOf(toText(e)); return i < 0 ? 999 : i; }, dv = e => dan.get(e.entry_id) ?? null;
     list = list.slice().sort((a, b) => { const da = dv(a), db = dv(b);
       return rk(a) - rk(b) || (da == null) - (db == null) || (da != null && db != null ? da - db : 0) || String(a.full_name || '').localeCompare(String(b.full_name || '')); });
   }
