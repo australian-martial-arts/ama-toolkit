@@ -2555,7 +2555,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_timesheet' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3150,6 +3150,22 @@ export async function handle(req, db, env = {}, http = fetch) {
 
     // ---- a staff member's timesheet on a day: read it, or change its times and team member comment.
     //      { name, date, start?, end?, comment?, timesheet_id? } — without start/end/comment it only reads ----
+    // ---- Add a finished timesheet (no roster needed). { name, date, start, end, location, area? ('Admin'), comment? } ----
+    if (body.action === 'deputy_timesheet_add') {
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      try {
+        const emp = empFor(await depEmps(), String(body.name || '')); if (!emp) return fail('Not found in Deputy: ' + body.name);
+        const date = String(body.date || ''), st = Math.round(sydMs(date, String(body.start)) / 1000), en = Math.round(sydMs(date, String(body.end)) / 1000);
+        if (!(en > st)) return fail('The finish has to be after the start.');
+        const units = (await depUnits()).filter(u => u.school === String(body.location || ''));
+        const want = String(body.area || 'Staff').toLowerCase();
+        const unit = units.find(u => u.name.toLowerCase() === want) || units.find(u => u.name.toLowerCase().includes(want)) || units.find(u => /staff/i.test(u.name)) || units[0];
+        if (!unit) return fail('No Deputy area at ' + body.location);
+        const t: any = await dep('resource/Timesheet', { method: 'PUT', body: JSON.stringify({ Employee: +emp.Id, StartTime: st, EndTime: en, OperationalUnit: unit.id, Mealbreak: 0, TotalTime: Math.round((en - st) / 36) / 100, IsInProgress: false, EmployeeComment: String(body.comment || '') || undefined }) });
+        return json({ ok: true, id: t && t.Id, employee: emp.DisplayName, area: unit.name, start: sydParts(st).hm, end: sydParts(en).hm, hours: Math.round((en - st) / 36) / 100 });
+      } catch (er) { return fail(String(er.message || er)); }
+    }
+
     if (body.action === 'deputy_timesheet') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return fail('Need a date.');
       try {
