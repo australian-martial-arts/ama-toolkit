@@ -1368,13 +1368,13 @@ function drawPeople(){
 function drawRoActs(){
   const r = RO.r, st = r ? r.status : 'draft', A = canApprove(), b = ['<button type="button" class="btn" id="roClose">Close</button>'];
   if(A && st === 'submitted') b.push('<button type="button" class="btn" id="roDecline">Decline</button>', '<button type="button" class="btn primary" id="roApprove">Approve</button>');
-  else if(A && st === 'approved') b.push('<button type="button" class="btn" id="roSave">Save changes</button>', ...((r.slots || []).some(x => x.name && (!x.deputy_id || (x.deputy_note && x.deputy_note !== 'Role: ' + (x.job || 'Floor staff')) || (x.deputy_span && x.deputy_span !== `${x.start}-${x.end}`))) ? ['<button type="button" class="btn" id="roDeputy">Update Deputy</button>'] : []), `<button type="button" class="btn primary" id="roText">${r.notified_at ? 'Text everyone again' : 'Text everyone their shift'}</button>`);
+  else if(A && st === 'approved') b.push('<button type="button" class="btn" id="roSave">Save changes</button>', ...((r.slots || []).some(x => x.name && (!x.deputy_id || (x.deputy_note && x.deputy_note !== 'Role: ' + (x.job || 'Floor staff')) || (x.deputy_span && x.deputy_span !== `${x.start}-${x.end}`))) ? ['<button type="button" class="btn" id="roDeputy">Update Deputy</button>'] : []), ...((r.slots || []).some(x => x.name && x.deputy_id) ? ['<button type="button" class="btn" id="roPublish">Publish anyway</button>'] : []), `<button type="button" class="btn primary" id="roText">${r.notified_at ? 'Text everyone again' : 'Text everyone their shift'}</button>`);
   else if(A) b.push('<button type="button" class="btn" id="roSubmit">Send for approval</button>', '<button type="button" class="btn primary" id="roApprove">Approve</button>');   // Tate and Mark can also send it for the other to check
   else b.push(`<button type="button" class="btn primary" id="roSubmit">${st === 'approved' || st === 'declined' ? 'Send changes for approval' : 'Send for approval'}</button>`);
   $('#roActs').innerHTML = b.join('');
   const on = (id, f) => { const el = $('#' + id); if(el) el.onclick = () => f(el); };
   on('roClose', closeRoster); on('roSave', el => saveRoster(false, el)); on('roSubmit', el => saveRoster(true, el));
-  on('roApprove', el => decideRoster('approved', el)); on('roDecline', el => decideRoster('declined', el)); on('roText', textRoster); on('roDeputy', el => deputyRoster(el));
+  on('roApprove', el => decideRoster('approved', el)); on('roDecline', el => decideRoster('declined', el)); on('roText', textRoster); on('roDeputy', el => deputyRoster(el)); on('roPublish', publishRoster);
 }
 document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('[data-addrole]'); if(!a || !RO) return;
   if(isExtraSchool()){ if(atMax(extrasN(), extrasMax())) return; RO.slots.push({ role: 'floor', extra: true, ...defTimes(), name: '', mobile: '' }); }
@@ -1451,6 +1451,18 @@ async function deputyRoster(btn, opunit, force){
       $('#roDec').innerHTML = `${unav.map(x => esc(x.name)).join(', ')} ${unav.length === 1 ? 'is' : 'are'} marked unavailable in Deputy. <button type="button" class="btn primary mini" id="roForce">Add anyway</button>`;
       $('#roForce').onclick = () => { $('#roDec').hidden = true; deputyRoster(null, opunit, unav.map(x => x.name)); }; }
   }catch(e){ if(btn){ btn.disabled = false; btn.textContent = 'Add to Deputy'; } roErr(String(e.message || e)); }
+}
+// approved shifts go into Deputy unpublished (Busra publishes them on Wednesday): this publishes this roster's shifts now
+async function publishRoster(btn){
+  const ids = (RO.r.slots || []).filter(x => x.name && x.deputy_id).map(x => x.deputy_id);
+  if(!ids.length) return roErr('None of these shifts are in Deputy yet.');
+  btn.disabled = true; btn.textContent = 'Publishing…'; roErr('');
+  try{
+    const j = await rosterCall({ action: 'deputy_publish', ids, publish: true });
+    const bad = (j.shifts || []).filter(x => !x.ok || !x.published), good = (j.shifts || []).length - bad.length;
+    btn.textContent = 'Publish anyway'; btn.disabled = false;
+    roErr(`Published ${good} shift${good === 1 ? '' : 's'} in Deputy${bad.length ? `. ${bad.length} didn't publish: ${bad.map(x => x.error || ('shift ' + x.id)).join(', ')}` : ''}`, !bad.length);
+  }catch(e){ btn.disabled = false; btn.textContent = 'Publish anyway'; roErr(String(e.message || e)); }
 }
 async function textRoster(btn){
   btn.disabled = true; btn.textContent = 'Sending…'; roErr('');
