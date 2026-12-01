@@ -1782,12 +1782,28 @@ function renderPhotos(d, shown) {
     v.innerHTML = `<div><button class="back" id="backDay">‹ ${esc(schoolLabel(d.location))}, ${esc(fmtDate(d.grading_date))}</button>
         <div class="view-head"><h2>Photos with ${esc(d.photo_with || 'the Grandmaster')}</h2><span class="sub">${done} of ${es.length} taken</span></div></div>
       <p class="hint">Tap Take photo and it saves straight away. The next student is outlined in gold. Photos are removed after 30 days.</p>
-      <div class="row"><button class="btn primary" id="phSend" ${unsent.length ? '' : 'disabled'}>Text photos${unsent.length ? ' (' + unsent.length + ')' : ''}</button></div>
+      <div class="row"><button class="btn primary" id="phSend" ${unsent.length ? '' : 'disabled'}>Text photos${unsent.length ? ' (' + unsent.length + ')' : ''}</button><button class="btn" id="phGroup">Add group photo</button></div>
+      <p class="hint">The group photo goes on every family's photo page for this session (adding another replaces it).</p>
       <div class="bigcards">${es.length ? es.map(e => `<div class="phcard${nx && nx.entry_id === e.entry_id ? ' next' : ''}" style="${beltVar(e.belt_from)}" id="ph-${e.entry_id}">
         ${thumbs[e.entry_id] ? `<img class="thumb" src="${esc(thumbs[e.entry_id])}" alt="">` : `<div class="thumb">${e.photo_path ? 'Saved' : e.photo_removed_at ? 'Removed' : 'No photo'}</div>`}
         <div class="main"><div class="name">${esc(e.full_name)}</div><div class="meta">${esc(short(e.belt_from))} to ${esc(short(toText(e)))}${e.photo_path && sentTo('photo', e.entry_id) ? ', texted' : ''}</div></div>
         <button class="btn ${e.photo_path ? '' : 'primary'}" data-shoot="${e.entry_id}">${e.photo_path ? 'Retake' : 'Take photo'}</button></div>`).join('') : '<div class="empty">No students on this day yet.</div>'}</div>
-      <input type="file" id="phFile" accept="image/*" capture="environment" hidden>`;
+      <input type="file" id="phFile" accept="image/*" capture="environment" hidden><input type="file" id="phGroupFile" accept="image/*" hidden>`;
+    // one group photo for the whole session: shown on each family's photo page (cb_group_photos, scope 'session')
+    $('#phGroup').onclick = () => { $('#phGroupFile').value = ''; $('#phGroupFile').click(); };
+    $('#phGroupFile').onchange = async ev => {
+      const file = ev.target.files && ev.target.files[0]; if (!file) return;
+      const b = $('#phGroup'); b.disabled = true; b.textContent = 'Saving…';
+      try {
+        const blob = await shrinkPhoto(file), type = blob.type || 'image/jpeg', ext = { 'image/png': 'png', 'image/webp': 'webp' }[type] || 'jpg';
+        const path = `${d.day_id}/group-${Date.now()}.${ext}`;
+        const up = await sb.storage.from(PHOTO_BUCKET).upload(path, blob, { contentType: type, upsert: true, cacheControl: '3600' });
+        if (up.error) throw up.error;
+        const { error } = await sb.rpc('cb_group_photo_set', { p_day: d.day_id, p_path: path, p_label: 'Group photo' }); if (error) throw error;
+        toast('Group photo saved: families will see it with their photo', 5000);
+      } catch (er) { toast(errMsg(er), 6000); }
+      b.disabled = false; b.textContent = 'Add group photo';
+    };
     $('#backDay').onclick = () => go('day', d.day_id);
     $('#phSend').onclick = () => composeTexts('photo', unsent.map(e => ({ member_key: e.member_key, entry_id: e.entry_id, e, s: student(e.member_key), d })));
     let target = null;
