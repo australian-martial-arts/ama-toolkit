@@ -1835,6 +1835,8 @@ function cbAskNext(el){
     .pz-ask-act{display:flex;gap:10px;justify-content:center;margin-top:10px}`; document.head.appendChild(st); }
 }
 // shown as one list instead of one move at a time: CB_SHOW_ALL, plus White belt stances
+// a round section shown in its curriculum place (not at the end): Pad Sparring when the group has Yellow or Orange belts
+const cbInline=(comp,belts)=>comp==='Pad Sparring' && belts.some(b=>b==='Yellow'||b==='Orange') && belts.some(b=>CURR[b] && 'Pad Sparring' in (CURR[b].cats||{}));
 const cbAllAtOnce=(comp,belts)=>CB_SHOW_ALL.has(comp)||(comp==='Stances'&&belts.includes('White'));
 function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu.cats||{}, out=[];
   COMPONENTS.forEach(comp=>{ if(!(comp in cats)) return; const items=cats[comp]||[];   // only components this belt actually lists
@@ -1845,7 +1847,8 @@ function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu
 // one shared step list for the whole group, aligned by COMPONENT so two belts are never on different components
 // (e.g. one on Self-Defence while the other is on Kicks). Round sections (Pad/Free/etc) are the shared tail, handled below.
 function cbSteps(g){ if(!g) return []; const bs=beltsOf(g).filter(b=>CURR[b]), steps=[];
-  COMPONENTS.forEach(comp=>{ if(CB_ACTIVITY.has(comp)) return;                                   // round sections -> shared tail
+  COMPONENTS.forEach(comp=>{ if(cbInline(comp,bs)){ steps.push({comp, section:true}); return; }  // Pad Sparring for Yellow/Orange: in its place, after Kick Boxing
+    if(CB_ACTIVITY.has(comp)) return;                                   // round sections -> shared tail
     if(!bs.some(b=>((CURR[b].cats||{})[comp]||[]).length)) return;                                // no belt lists this component
     if(cbAllAtOnce(comp,bs)){ steps.push({comp, all:true}); }                                    // one-step / self-defence: all at once
     else { const mx=Math.max(1,...bs.map(b=>((CURR[b].cats||{})[comp]||[]).length)); for(let i=0;i<mx;i++) steps.push({comp, i}); } });
@@ -1854,13 +1857,14 @@ function cbSteps(g){ if(!g) return []; const bs=beltsOf(g).filter(b=>CURR[b]), s
 function cbPartsFor(g){ if(!g) return []; const steps=cbSteps(g);
   return beltsOf(g).filter(b=>CURR[b]).map(b=>{ const cats=CURR[b].cats||{};
     const moves=steps.map(st=>{ const items=cats[st.comp]||[];
+      if(st.section) return (st.comp in cats) ? {comp:st.comp, head:st.comp, text:CB_ACTIVITY.get(st.comp), section:true} : {comp:st.comp, head:st.comp, none:true};
       if(st.all) return items.length ? {comp:st.comp, head:st.comp, all:true, items:items.map((t,ix)=>({ix, ...ageInfo(t)}))} : {comp:st.comp, head:st.comp, none:true};
       const raw=items[st.i]; if(raw==null) return {comp:st.comp, head:st.comp, none:true};
       const a=ageInfo(raw); return {comp:st.comp, ix:st.i, head:st.comp, text:a.text, age:a.age}; });
     return {belt:b, moves}; }); }
 // the round sections (Pad/Free/Group/Board Sparring) any belt in the group has — once each, in curriculum order; shown together for the whole group
-function cbSharedSections(g){ if(!g) return []; const seen=new Set(), out=[];
-  beltsOf(g).filter(b=>CURR[b]).forEach(b=>cbMovesFor(b).forEach(m=>{ if(m.section && !seen.has(m.comp)){ seen.add(m.comp); out.push(m); } }));
+function cbSharedSections(g){ if(!g) return []; const seen=new Set(), out=[], bs=beltsOf(g).filter(b=>CURR[b]);
+  bs.forEach(b=>cbMovesFor(b).forEach(m=>{ if(m.section && !seen.has(m.comp) && !cbInline(m.comp,bs)){ seen.add(m.comp); out.push(m); } }));
   return out.sort((a,b)=>COMPONENTS.indexOf(a.comp)-COMPONENTS.indexOf(b.comp)); }
 function cbCurrMax(g){ const p=cbPartsFor(g); return Math.max(0, ...p.map(x=>x.moves.length)); }
 function cbMax(g){ return Math.max(1, cbCurrMax(g)+cbSharedSections(g).length); }
@@ -1918,6 +1922,9 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   let mid;
   if(cbpMove>=currMax && shared.length){ const sec=shared[Math.min(cbpMove-currMax, shared.length-1)];
     mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(beltsOf(g).join(' + '))}</div><div class="pz-head">${esc(sec.comp)}</div><div class="pz-move" style="font-size:${mvSize(sec.text)}">${esc(sec.text)}</div><div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div><div class="pz-next-lbl">Whole group together</div></div></div>`;
+  } else if(parts.length && parts.every(p=>{ const m=p.moves[cbpMove]; return m && (m.section||m.none); }) && parts.some(p=>p.moves[cbpMove].section)){
+    const sec=parts.map(p=>p.moves[cbpMove]).find(m=>m.section);   // an in-place round section (Pad Sparring): one card for the whole group
+    mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(beltsOf(g).join(' + '))}</div><div class="pz-head">${esc(sec.comp)}</div><div class="pz-move" style="font-size:${mvSize(sec.text)}">${esc(sec.text)}</div><div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div></div></div>`;
   } else {
     const adults=cbGroupHasAdults(g);
     mid=`<div class="pz-mid${parts.length>2?' many':''}">${parts.map(p=>cbMovePanel(p,adults).replace('<div class="pz-bname">',`<div class="pz-bname" data-bc style="--bc:${beltC(p.belt)}">`)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
