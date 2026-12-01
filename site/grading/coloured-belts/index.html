@@ -605,7 +605,7 @@ function vars(e, s, d, extra = {}) {
     school: d && d.bb ? d.location : (x => x === 'Sydenham' ? 'Marrickville' : x)((d && d.location) || (s && s.location) || ''), date: d ? longDate(d.grading_date) : '',
     time: (t => t ? ' at ' + fmtTime(t) : '')(d ? ((d.belt_times || {})[d.bb ? (e && e.belt_to) : (e ? e.belt_from : s && s.belt)] || d.start_time) : null),
     link: e ? bookingLink(e) : '', photo: e ? photoLink(e) : '', distinction: e && e.result === 'distinction' ? ' with distinction' : '', note: (s && s.approval_note) || '',
-    video: videoFor(s, e) ? 'Grading video: ' + videoFor(s, e) : '', prep: prepFor(s), ...extra };
+    video: videoFor(s, e) ? 'Grading video: ' + videoFor(s, e) : '', prep: prepFor(s), with: (d && d.photo_with) || 'the Grandmaster', ...extra };   // {with}: who's in the grading photo (cb_days.photo_with)
 }
 // Age and list order (youngest first by default, as gradings line up by age)
 const yrs = s => s && s.age != null ? s.age : null;
@@ -930,7 +930,7 @@ const KIND_NAME = { invite: 'Invitations', not_booked: 'Reminder to book', remin
 const KIND_TPL = { invite: 'invite_text', not_booked: 'not_booked_text', reminder: 'reminder_text', unpaid: 'unpaid_text', congrats: 'congrats_text', photo: 'photo_text', retest: 'retest_text', not_ready: 'not_ready_text', bbc_followup: 'bbc_followup_text', makeup: 'makeup_text' };
 // Settings: each message, in the order they're used
 const KIND_HELP = { invite: 'Sent from a grading day to students marked ready. Include {link}.', not_booked: 'For families invited but not booked yet. Include {link}.',
-  reminder: 'For booked families, a day or two before.', unpaid: 'For booked families whose fee isn\'t marked paid.', congrats: 'After results: everyone who passed.', photo: 'After photos are taken on the grading day. Include {photo}: each family\'s link to their photo.',
+  reminder: 'For booked families, a day or two before.', unpaid: 'For booked families whose fee isn\'t marked paid.', congrats: 'After results: everyone who passed.', photo: 'After photos are taken on the grading day. Include {photo}: each family\'s link to their photo. {with}: who the photo is with (set on the grading day, the Grandmaster if blank).',
   retest: 'After results: a kind message for anyone who failed.', not_ready: 'From Who\'s ready, for a student marked not yet. {note} is the instructor\'s note.',
   bbc_followup: 'From Cards to write, two weeks after a Black Belt Club card is written, for anyone who hasn\'t joined.',
   makeup: 'Sent when you move a student to a makeup day. Include {link} so they can book the new date.' };
@@ -1066,6 +1066,7 @@ function openDayForm(d = null) {
     <label class="check"><input type="checkbox" id="dPrivate" ${d && d.private ? 'checked' : ''}> Private grading (never invite or text anyone automatically; add students by hand)</label>
     <div class="row" style="gap:12px;flex-wrap:wrap;align-items:end"><div class="field" style="flex:0 0 160px"><label class="label" for="dCap">Most people (optional)</label><input type="number" id="dCap" min="1" step="1" value="${d && d.cap != null ? d.cap : ''}" placeholder="No limit"></div>
       <label class="check" style="flex:1 1 220px"><input type="checkbox" id="dOwnerOnly" ${d && d.owner_email ? 'checked' : ''}> Only ${esc(d && d.owner_email ? ownerName(d) : 'I')} can add people once it's full</label></div>
+    <div class="field"><label class="label" for="dPhotoWith">Grading photos are with</label><input id="dPhotoWith" value="${esc((d && d.photo_with) || '')}" placeholder="the Grandmaster"></div>
     <label class="check" id="dMakeupField"><input type="checkbox" id="dMakeup" ${d && d.makeup ? 'checked' : ''}> Makeup grading day (shown as a makeup option for students who can't make their grading)</label>
     <div class="field"><label for="dNotes">Notes</label><textarea id="dNotes" rows="2">${esc(d ? d.notes || '' : '')}</textarea></div>
     <div class="dlg-actions">${d ? '<button type="button" class="btn danger" id="dDel" style="margin-right:auto">Delete</button>' : ''}<button type="button" class="btn" data-close>Cancel</button><button class="btn primary" type="submit" id="dGo">${d ? 'Save' : 'Add grading day'}</button></div>
@@ -1126,7 +1127,7 @@ function openDayForm(d = null) {
     const sessByBelt = () => { const o = {}; if (beltBox) beltBox.querySelectorAll('.dSessBeltInput').forEach(i => { const v = i.value.trim(); if (v) o[i.dataset.belt] = v; }); return o; };
     const mu = $('#dMoveUp');
     const capV = $('#dCap') ? parseInt($('#dCap').value, 10) : NaN, ownOnly = $('#dOwnerOnly') && $('#dOwnerOnly').checked;
-    const rec = { cap: Number.isFinite(capV) && capV > 0 ? capV : null, owner_email: ownOnly ? ((d && d.owner_email) || state.me) : null, ...(d ? {} : { programme: state.programme }), move_up: !!(mu && mu.checked), makeup: !!($('#dMakeup') && $('#dMakeup').checked), ...($('#dPrivate') ? { private: $('#dPrivate').checked } : {}), schools: from.length === 1 ? null : SCHOOLS.filter(x => from.includes(x)), belts: picked.length === state.belts.length ? null : picked, location: $('#dSchool').value, grading_date: $('#dDate').value, start_time: $('#dTime').value || null, efc_session: $('#dSess').value.trim() || null, efc_session_id: $('#dSessId').value.trim() || null, efc_belt_sessions: sessByBelt(), efc_school_belt_sessions: sessBySchoolBelt(), notes: $('#dNotes').value.trim() || null, book_by: $('#dBookBy').value ? new Date($('#dBookBy').value).toISOString() : null };
+    const rec = { photo_with: ($('#dPhotoWith') && $('#dPhotoWith').value.trim()) || null, cap: Number.isFinite(capV) && capV > 0 ? capV : null, owner_email: ownOnly ? ((d && d.owner_email) || state.me) : null, ...(d ? {} : { programme: state.programme }), move_up: !!(mu && mu.checked), makeup: !!($('#dMakeup') && $('#dMakeup').checked), ...($('#dPrivate') ? { private: $('#dPrivate').checked } : {}), schools: from.length === 1 ? null : SCHOOLS.filter(x => from.includes(x)), belts: picked.length === state.belts.length ? null : picked, location: $('#dSchool').value, grading_date: $('#dDate').value, start_time: $('#dTime').value || null, efc_session: $('#dSess').value.trim() || null, efc_session_id: $('#dSessId').value.trim() || null, efc_belt_sessions: sessByBelt(), efc_school_belt_sessions: sessBySchoolBelt(), notes: $('#dNotes').value.trim() || null, book_by: $('#dBookBy').value ? new Date($('#dBookBy').value).toISOString() : null };
     try {
       let id = d && d.day_id;
       if (d) await run(sb.from('cb_days').update(rec).eq('day_id', id), 'Saved');
@@ -1779,7 +1780,7 @@ function renderPhotos(d, shown) {
     const done = es.filter(e => e.photo_path).length, nx = nextUp();
     const unsent = es.filter(e => e.photo_path && !sentTo('photo', e.entry_id));
     v.innerHTML = `<div><button class="back" id="backDay">‹ ${esc(schoolLabel(d.location))}, ${esc(fmtDate(d.grading_date))}</button>
-        <div class="view-head"><h2>Photos with the Grandmaster</h2><span class="sub">${done} of ${es.length} taken</span></div></div>
+        <div class="view-head"><h2>Photos with ${esc(d.photo_with || 'the Grandmaster')}</h2><span class="sub">${done} of ${es.length} taken</span></div></div>
       <p class="hint">Tap Take photo and it saves straight away. The next student is outlined in gold. Photos are removed after 30 days.</p>
       <div class="row"><button class="btn primary" id="phSend" ${unsent.length ? '' : 'disabled'}>Text photos${unsent.length ? ' (' + unsent.length + ')' : ''}</button></div>
       <div class="bigcards">${es.length ? es.map(e => `<div class="phcard${nx && nx.entry_id === e.entry_id ? ' next' : ''}" style="${beltVar(e.belt_from)}" id="ph-${e.entry_id}">
