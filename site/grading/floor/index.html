@@ -1938,6 +1938,15 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   el.querySelectorAll('.pz-belt[data-ix]').forEach(p=>p.onclick=()=>tog(p.dataset.belt,p.dataset.comp,p.dataset.ix));   // single-move cards: tap anywhere
   el.querySelectorAll('.pz-row[data-ix]').forEach(r=>r.onclick=e=>{ e.stopPropagation(); tog(r.dataset.belt,r.dataset.comp,r.dataset.ix); });   // show-all cards: tap each step
   const cbFloor=el.querySelector('#cbFloor'); if(cbFloor && !BBMODE()) wireFloor(cbpGi, g, cbFloor);   // drag to move + tap a dot for the profile / BBC invite
+  cbFitList(el);
+}
+// a long list (self-defence, one-steps, stances): shrink the floor plan, step by step, until the whole list shows without scrolling
+window.addEventListener('resize',()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden) cbFitList(el); });
+function cbFitList(el){
+  const lay=el.querySelector('.pz-layout'); if(!lay) return;
+  const over=()=>[...el.querySelectorAll('.pz-allwrap')].some(w=>w.scrollHeight>w.clientHeight+2);
+  lay.style.flex=''; if(!el.querySelector('.pz-allwrap')) return;
+  for(const f of [0.8,0.62,0.48,0.36,0.26]){ if(!over()) break; lay.style.flex=String(f); void lay.offsetWidth; }
 }
 
 // ---- Run sheet builder: create / edit run sheets and assign them to a day's gradings ----
