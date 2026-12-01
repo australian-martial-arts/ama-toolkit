@@ -1812,10 +1812,12 @@ function cbGroupHasAdults(g){ return !!(g && (g.slots||[]).some(id=>{ const s=id
 const CB_ACTIVITY=new Map([['Pad Sparring','Pad sparring round'],['Free Sparring','Free sparring round'],['Group Sparring','Group sparring'],['Board Breaking','Board breaking']]);
 // ---- Coloured belt Present mode: the selected group's belt curriculum (CURR) big, one move at a time ----
 let cbpGi=0, cbpMove=0;
+// shown as one list instead of one move at a time: CB_SHOW_ALL, plus White belt stances
+const cbAllAtOnce=(comp,belts)=>CB_SHOW_ALL.has(comp)||(comp==='Stances'&&belts.includes('White'));
 function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu.cats||{}, out=[];
   COMPONENTS.forEach(comp=>{ if(!(comp in cats)) return; const items=cats[comp]||[];   // only components this belt actually lists
     if(!items.length){ if(CB_ACTIVITY.has(comp)) out.push({comp, ix:0, head:comp, text:CB_ACTIVITY.get(comp), section:true}); return; }
-    if(CB_SHOW_ALL.has(comp)) out.push({comp, head:comp, all:true, items:items.map((t,ix)=>({ix, ...ageInfo(t)})) });
+    if(cbAllAtOnce(comp,[belt])) out.push({comp, head:comp, all:true, items:items.map((t,ix)=>({ix, ...ageInfo(t)})) });
     else items.forEach((text,ix)=>{ const a=ageInfo(text); out.push({comp, ix, head:comp, text:a.text, age:a.age}); }); });
   return out; }
 // one shared step list for the whole group, aligned by COMPONENT so two belts are never on different components
@@ -1823,7 +1825,7 @@ function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu
 function cbSteps(g){ if(!g) return []; const bs=beltsOf(g).filter(b=>CURR[b]), steps=[];
   COMPONENTS.forEach(comp=>{ if(CB_ACTIVITY.has(comp)) return;                                   // round sections -> shared tail
     if(!bs.some(b=>((CURR[b].cats||{})[comp]||[]).length)) return;                                // no belt lists this component
-    if(CB_SHOW_ALL.has(comp)){ steps.push({comp, all:true}); }                                    // one-step / self-defence: all at once
+    if(cbAllAtOnce(comp,bs)){ steps.push({comp, all:true}); }                                    // one-step / self-defence: all at once
     else { const mx=Math.max(1,...bs.map(b=>((CURR[b].cats||{})[comp]||[]).length)); for(let i=0;i<mx;i++) steps.push({comp, i}); } });
   return steps; }
 // per-belt columns, every belt aligned to the SAME component steps; a belt with no item at a step gets a {none} filler so the columns stay in lock-step
