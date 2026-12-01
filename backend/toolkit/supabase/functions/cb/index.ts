@@ -3121,6 +3121,10 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (!unit) return json({ ok: false, pick_area: true, error: 'Which Deputy area should these shifts go in?', areas: (atLoc.length ? atLoc : units).map(u => ({ id: u.id, name: u.name, location: u.company })) });
       const dayFrom = Math.round(sydMs(r.date, '00:00') / 1000), dayTo = dayFrom + 86400;
       const slots = (r.slots || []).map((x: any) => ({ ...x }));
+      // shifts that belong to another school's roster this day: never deleted from here (they're rostered at both)
+      const { data: others } = await db.from('cb_day_rosters').select('location, slots').eq('date', r.date).neq('location', r.location);
+      const keepIds: Record<number, string> = {};
+      for (const o of others || []) for (const z of (o.slots || [])) if (+z.deputy_id > 0) keepIds[+z.deputy_id] = o.location;
       const res = [];
       for (const sl of slots) {
         if (!sl.name) continue;
@@ -3149,8 +3153,10 @@ export async function handle(req, db, env = {}, http = fetch) {
           const overlap = theirs.filter(x => +x.StartTime < en && +x.EndTime > st);
           const here = overlap.find(x => +x.OperationalUnit === unit.id);
           if (here) { sl.deputy_id = here.Id; sl.deputy_emp = emp.Id; sl.deputy_span = `${sl.start}-${sl.end}`; sl.deputy_unit = unit.id; res.push({ name: sl.name, status: 'already had this shift in Deputy' }); continue; }
+          const kept = overlap.filter(x => keepIds[+x.Id]);
+          if (kept.length) { res.push({ name: sl.name, status: 'times clash', error: `rostered at ${kept.map(x => SCHOOL(keepIds[+x.Id])).join(', ')} at the same time: change one of the times, then Add to Deputy again` }); continue; }
           const moved = [];
-          for (const x of overlap) {   // their shift at another school at the same time comes off
+          for (const x of overlap) {   // their usual shift at another school at the same time comes off (not one on another roster: see keepIds)
             await dep('resource/Roster/' + x.Id, { method: 'DELETE' });
             const u = units.find(u => u.id === +x.OperationalUnit); moved.push(u ? SCHOOL(u.school || u.name) : 'another area');
           }

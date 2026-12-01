@@ -1338,6 +1338,10 @@ function fillFrom(sl, p){
   if(here){ sl.usual = true; sl.extra = false; }   // usually works here this weekday: a usual, not an extra
   if(here && (!sl.start || (RO.location === 'Sydenham' && mins(here.start) > mins(sl.start)))) sl.start = here.start;   // e.g. seniors start later at Sydenham
   if(here && !sl.end) sl.end = here.end;
+  // they also usually work at another school this day at a different time (e.g. Sylvania morning, Sydenham afternoon):
+  // keep to their usual hours here, so this shift doesn't run into the other one and take it off them
+  const other = here && (p.usual || []).filter(u => u.location !== RO.location && !(mins(u.start) < mins(here.end) && mins(u.end) > mins(here.start)));
+  if(other && other.length && sl.start && sl.end && other.some(u => mins(u.start) < mins(sl.end) && mins(u.end) > mins(sl.start))){ sl.start = here.start; sl.end = here.end; }
   if(p.avail && p.avail.status === 'part' && p.avail.from && (!sl.start || mins(p.avail.from) > mins(sl.start))) sl.start = p.avail.from;
 }
 // everyone to pick from, best first: free, usually here, part free, helpers, not free last
