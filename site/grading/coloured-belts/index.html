@@ -1771,7 +1771,8 @@ async function shrinkPhoto(file, max = 2400) {
 }
 function renderPhotos(d, shown) {
   const v = $('#view-day');
-  const es = shown.filter(e => e.result !== 'retest');
+  // same order as the floor check-in list and the certificates: belt, then name
+  const es = shown.filter(e => e.result !== 'retest').slice().sort((a, b) => ((beltOf(a.belt_from).sort || 99) - (beltOf(b.belt_from).sort || 99)) || String(a.full_name).localeCompare(String(b.full_name)));
   const thumbs = {};
   const nextUp = () => es.find(e => !e.photo_path && !e.photo_removed_at);
   const draw = () => {
