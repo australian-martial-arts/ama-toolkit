@@ -745,6 +745,8 @@ const initials=n=>n.split(/\s+/).map(w=>w[0]).slice(0,2).join('').toUpperCase();
 const packageOf=n=>n>=5?'Unlimited':n+'× / week';   // package = how many classes a week they're enrolled for (from EFC enrolment)
 // show first name + last initial only when two students share a first name (Bob N / Bob C)
 function floorName(s){ const fn=s.name.split(' ')[0]; if(STUDENTS.filter(x=>x.name.split(' ')[0]===fn).length>1){ const li=(s.name.split(' ')[1]||'')[0]; return fn+(li?' '+li:''); } return fn; }
+const CONES={Yellow:'#f2c200',Green:'#2e9d4c',Red:'#d93025',Blue:'#1e6fd9',Orange:'#f28c28',Purple:'#7b3fb5',Pink:'#e85a9a',White:'#eeeeee'};   // cone colours on the floor (group opts.cc)
+const coneSt=g=>g&&g.cc&&CONES[g.cc]?`background:${CONES[g.cc]};color:${/Yellow|White/.test(g.cc)?'#222':'#fff'}`:`background:${g&&g.belt?beltC(g.belt):'var(--ink)'}`;
 const beltC=b=>(BELTS[b]||(/dan|black/i.test(b||'')?{c:'#1c1c1c'}:{c:'#999'})).c;
 const beltR=b=>(BELTS[b]||{r:0}).r;
 // ---- black belt (line) mode ----
@@ -910,8 +912,8 @@ function renderKiosk(){
     k.innerHTML=`<div class="ki-wrap done"><div class="ki-card">
       <div class="ki-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 6"/></svg></div>
       <div class="ki-name">${s.name}</div><div class="ki-msg">You're checked in</div>
-      ${g?`<div class="ki-group" style="--bc:${g.belt?beltC(g.belt):'var(--accent)'}"><div class="ki-cone">${g.cone}</div><div class="ki-gi"><b>${kgr?`Grading ${kgr.num} · `:''}${gword()} ${g.cone}</b><span>${kgr&&kgr.label?esc(kgr.label)+' · ':''}${g.name}</span></div></div>
-        <div class="ki-find">${kgr?`You're in <b>Grading ${kgr.num}</b>${kgr.label?` (${esc(kgr.label)})`:''} — head to <b>Line ${g.cone}</b> and line up there`:BBMODE()?`Head to <b>Line ${g.cone}</b> and line up there`:`Head to the <b>Group ${g.cone}</b> cones and wait there`}</div>`:`<div class="ki-find">Please see a staff member for your group.</div>`}
+      ${g?`<div class="ki-group" style="--bc:${g.belt?beltC(g.belt):'var(--accent)'}"><div class="ki-cone"${g.cc?` style="${coneSt(g)}"`:''}>${g.cone}</div><div class="ki-gi"><b>${kgr?`Grading ${kgr.num} · `:''}${gword()} ${g.cone}</b><span>${kgr&&kgr.label?esc(kgr.label)+' · ':''}${g.name}</span></div></div>
+        <div class="ki-find">${kgr?`You're in <b>Grading ${kgr.num}</b>${kgr.label?` (${esc(kgr.label)})`:''} — head to <b>Line ${g.cone}</b> and line up there`:BBMODE()?`Head to <b>Line ${g.cone}</b> and line up there`:(g.cc?`Head to the <b>${g.cc} cones</b> (Group ${g.cone}) and wait there`:`Head to the <b>Group ${g.cone}</b> cones and wait there`)}</div>`:`<div class="ki-find">Please see a staff member for your group.</div>`}
       ${(()=>{ const sib=siblingsOf(s); if(!sib.length) return '';
         return `<div class="ki-fam"><div class="ki-fh">Checking in family too?</div>${sib.map(x=>{ const here=!absentIds.has(x.id);
           return `<button class="ki-fb${here?' on':''}" data-also="${x.id}" ${here?'disabled':''}><span class="ki-av" style="background:${beltC(x.belt)}${phS(x)}">${initials(x.name)}</span><b>${esc(x.name.split(' ')[0])}</b><span>${here?'Checked in ✓':'Check in ›'}</span></button>`; }).join('')}</div>`; })()}
@@ -964,7 +966,7 @@ function renderStaff(){
         const here=mem.filter(s=>!absentIds.has(s.id)).length;
         const tag=g.status==='current'?' · LIVE':g.status==='past'?' · done':'';
         return `<div class="sg ${g.status}">
-          <div class="sg-h"><span class="cone" style="background:${g.belt?beltC(g.belt):'var(--ink)'}">${g.cone||'?'}</span>
+          <div class="sg-h"><span class="cone" style="${coneSt(g)}"${g.cc?` title="${g.cc} cones"`:''}>${g.cone||'?'}</span>
             <div class="sg-t"><b>${g.name}</b><small>${mem.length} booked · ${here} here${tag}</small></div></div>
           <div class="sg-list">${mem.length?mem.map(s=>{ const asg=HELPERS.assign[id2entry[s.id]], hereS=!absentIds.has(s.id);
             return `<button class="sg-row ${hereS?'':'away'} ${asg?'asg':''}" data-s="${s.id}">
@@ -1069,7 +1071,7 @@ function render(){
     const foot=g.status==='current'?'<span class="gbadge live">● LIVE</span>':g.status==='past'?'<span class="gbadge done">✓ Done</span>':`<div class="gdots">${belts.slice(0,6).map(b=>`<i style="background:${beltC(b)}"></i>`).join('')}</div>`;
     return `<button class="gtab ${ST[g.status]}" data-g="${i}" aria-selected="${i===state.active}">
       <span class="gcount">${fids.length}/${g.spots}</span>
-      <div class="gname"><span class="cone" style="background:${g.belt?beltC(g.belt):'var(--ink)'}">${g.cone||'?'}</span>${g.name}</div>
+      <div class="gname"><span class="cone" style="${coneSt(g)}"${g.cc?` title="${g.cc} cones"`:''}>${g.cone||'?'}</span>${g.name}</div>
       <div class="gmeta">${fids.length?`ages ${Math.min(...fids.map(s=>s.age))}–${Math.max(...fids.map(s=>s.age))} · ${belts.length} belt${belts.length>1?'s':''}`:'empty'}</div>
       ${foot}</button>`;
   }).join('');
@@ -1129,7 +1131,7 @@ function render(){
     floor.className='floor callout';
     const futs=groups.map((gg,i)=>({gg,i})).filter(o=>o.gg.status==='future');
     floor.innerHTML = futs.length ? `<div class="whonext">${futs.map(o=>{ const mem=o.gg.slots.filter(x=>x!=null), here=mem.filter(id=>!absentIds.has(id)).length;
-        return `<button class="wn-row" data-call="${o.i}"><span class="cone" style="background:${o.gg.belt?beltC(o.gg.belt):'var(--ink)'}">${o.gg.cone||'?'}</span>
+        return `<button class="wn-row" data-call="${o.i}"><span class="cone" style="${coneSt(o.gg)}">${o.gg.cone||'?'}</span>
           <span class="wn-main"><b>${o.gg.name}</b><small>${here} of ${mem.length} here</small></span>
           <span class="wn-go">Call out ›</span></button>`; }).join('')}</div>`
       : `<div class="co-done">All groups done — great work. ✓</div>`;
@@ -1344,6 +1346,7 @@ function renderSettings(){
     <div class="seg"><button data-rows="${i}" data-v="1" class="${g.rows===1?'on':''}">One line</button><button data-rows="${i}" data-v="2" class="${g.rows===2?'on':''}">Two rows</button><button data-rows="${i}" data-v="3" class="${g.rows>=3?'on':''}">Three rows</button></div>
     <div class="gx">
       <label class="gx-f"><span>Name</span><input type="text" data-title="${i}" value="${(g.title||'').replace(/"/g,'&quot;')}" placeholder="${autoName(g).replace(/"/g,'&quot;')}" maxlength="40"></label>
+      <label class="gx-f"><span>Cone colour</span><select data-cc="${i}"><option value="">None</option>${Object.keys(CONES).map(k=>`<option${g.cc===k?' selected':''}>${k}</option>`).join('')}</select></label>
       <label class="gx-f"><span>Order</span><select data-order="${i}">${Object.entries(ORDERS).map(([k,t])=>`<option value="${k}"${(g.order||'young')===k?' selected':''}>${t}</option>`).join('')}</select></label>
       <div class="gx-f gx-belts"><span>Belts${g.status!=='future'?' (locked once started)':''}</span><div class="gx-chips">${dayBelts().map(b=>{ const on=beltsOf(g).includes(b); return `<button class="gx-chip${on?' on':''}" data-gbelt="${i}" data-b="${b}" style="--bc:${beltC(b)}"${g.status!=='future'?' disabled':''}>${b}</button>`; }).join('')}</div></div>
     </div></div>`).join('');
@@ -1352,6 +1355,7 @@ function renderSettings(){
   $$('#grpEdit [data-rm]').forEach(b=>b.onclick=()=>{manual();state.groups.splice(+b.dataset.rm,1);recone();state.active=Math.min(state.active,state.groups.length-1);renderSettings();render();persistGroups();});
   $$('#grpEdit [data-rows]').forEach(b=>b.onclick=()=>{state.groups[+b.dataset.rows].rows=+b.dataset.v;renderSettings();render();persistGroups();});
   $$('#grpEdit [data-title]').forEach(inp=>inp.onchange=()=>{ const g=state.groups[+inp.dataset.title]; g.title=inp.value.trim().slice(0,40); recone(); renderSettings(); render(); persistGroups(); });
+  $$('#grpEdit [data-cc]').forEach(sel=>sel.onchange=()=>{ state.groups[+sel.dataset.cc].cc=sel.value||null; renderSettings(); render(); persistGroups(); });
   $$('#grpEdit [data-order]').forEach(sel=>sel.onchange=()=>{ const g=state.groups[+sel.dataset.order]; g.order=sel.value; if(g.status==='future') reflowFuture(g); renderSettings(); render(); persistGroups(); });
   $$('#grpEdit [data-gbelt]').forEach(b=>b.onclick=()=>{ manual(); setGroupBelt(+b.dataset.gbelt, b.dataset.b, !b.classList.contains('on')); renderSettings(); render(); persistGroups(); });
   $('#superTools').innerHTML = state.role==='super' ? `<div class="supertools"><div class="st-h">Super override</div><button class="btn ghost block" id="resetGrading">Reset grading — clear all statuses, scores and check-ins</button></div>` : '';
@@ -1451,7 +1455,7 @@ const HUB = { sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY, form: '#siForm' 
 try { if (window.AmaIdle) AmaIdle.watch({ sb, minutes: 720 }); } catch (e) {}   // the floor is used all day on grading days: 12 hours before an idle sign-out
 
 const slotEntries = g => g.slots.map(id => id == null ? null : (id2entry[id] || null));
-function groupsJson() { return state.groups.map((g, i) => ({ ord: i, cone: g.cone, belt: beltsOf(g)[0] || null, spots: g.spots, rows: g.rows, status: g.status, slots: slotEntries(g), opts: { title: g.title || '', belts: beltsOf(g), order: g.order || 'young' } })); }
+function groupsJson() { return state.groups.map((g, i) => ({ ord: i, cone: g.cone, belt: beltsOf(g)[0] || null, spots: g.spots, rows: g.rows, status: g.status, slots: slotEntries(g), opts: { title: g.title || '', belts: beltsOf(g), order: g.order || 'young', ...(g.cc ? { cc: g.cc } : {}) } })); }
 let saveT = null, groupsSaveUntil = 0;   // while set, the poll must not overwrite local group arrangement (a save is pending/just-sent)
 function persistGroups() { if (!DAYID || loading) return; groupsSaveUntil = Date.now() + 4000; clearTimeout(saveT);
   saveT = setTimeout(async () => { groupsSaveUntil = Date.now() + 4000;
@@ -2020,11 +2024,11 @@ function loadGroups(gs) {
       const gi = first ? (hasGradings() ? gradingIdxOf(first) : 0) : 0;
       // a named line (e.g. the Beyond 4th Dan groups A1 / A2 / M, set up by the grading event) keeps its name; run sheet steps can name it
       const title = (g.opts && g.opts.title) || '';
-      return { name: title ? `Group ${title}${tgt ? ' · ' + tgt : ''}` : (tgt || 'Grading'), belt: null, bb: true, tier: first ? bbTierOf(first) : 99, target: tgt, gslot: gi, belts: [], title, order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, slots };
+      return { name: title ? `Group ${title}${tgt ? ' · ' + tgt : ''}` : (tgt || 'Grading'), belt: null, bb: true, tier: first ? bbTierOf(first) : 99, target: tgt, gslot: gi, belts: [], title, order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, cc: (g.opts && g.opts.cc) || null, slots };
     }
     return {
       name: '', belt: g.belt, belts: (g.opts && Array.isArray(g.opts.belts) && g.opts.belts.length) ? g.opts.belts : (g.belt ? [g.belt] : []),
-      title: (g.opts && g.opts.title) || '', order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, slots
+      title: (g.opts && g.opts.title) || '', order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, cc: (g.opts && g.opts.cc) || null, slots
     };
   });
   state.active = Math.min(state.active, Math.max(0, state.groups.length - 1)); recone();

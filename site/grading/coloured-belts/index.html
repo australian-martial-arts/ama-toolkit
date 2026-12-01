@@ -1168,7 +1168,10 @@ function renderDay() {
   const unpaid = es.filter(e => e.booked_at && !e.paid && !e.result);
   const payable = es.filter(e => !e.paid && !e.result && !e.cant_make_at);   // everyone who could be marked paid (bulk Record payments)
   const people = list => list.map(e => ({ member_key: e.member_key, entry_id: e.entry_id, e, s: student(e.member_key), d }));
-  const needs = {}; es.filter(e => e.result !== 'retest' && e.paid).forEach(e => { needs[toText(e)] = (needs[toText(e)] || 0) + 1; });
+  // belts to bring, by size: under SMALL_AGE gets a small belt, everyone else a big one (no age in EFC counts as big)
+  const SMALL_AGE = 12, needs = {}, needT = { s: 0, b: 0 }; let noAge = 0;
+  es.filter(e => e.result !== 'retest' && e.paid).forEach(e => { const k = toText(e), a = yrs(student(e.member_key)), z = a != null && a < SMALL_AGE ? 's' : 'b'; if (a == null) noAge++;
+    (needs[k] = needs[k] || { s: 0, b: 0 })[z]++; needT[z]++; });
   const cnt = (label, list) => `${label}${list.length ? ` (${list.length})` : ''}`;
   // What to do, in order: before the day, on the day, after. It opens on the one that fits the date.
   const stages = [];
@@ -1214,9 +1217,10 @@ function renderDay() {
       return `<li data-name="${esc(String(e.full_name || '').toLowerCase())}"><button class="item" style="${beltVar(e.belt_from)}" data-entry="${e.entry_id}"><div class="main"><div class="name">${esc(e.full_name)}</div>
         <div class="meta">${esc(short(e.belt_from))} to ${esc(short(toText(e)))}, ${esc(ageText(s))}${s.location && s.location !== d.location ? ', from ' + esc(schoolLabel(s.location)) : ''}</div>${warn ? `<div class="meta bad-text">${warn}</div>` : ''}</div>
         <div class="side"><span class="tags">${tags}</span>${s.black_belt_club ? '<span class="tag bbc">BBC</span>' : s.bbc_invited_at ? `<span class="tag bbcinv">${s.bbc_written_at ? 'BBC card written' : 'BBC card to write'}</span>` : ''}</div></button></li>`; }).join('') : '<li class="empty">No students on this day yet.</li>'}</ul>
-    ${es.length ? `<details class="fold"><summary>Getting ready: belts and certificates</summary><div class="fold-body">
-      <table class="grid"><thead><tr><th>New belt</th><th>Belts</th><th>Certificates</th></tr></thead><tbody>${Object.entries(needs).sort((a, b) => (beltOf(a[0]).sort || 99) - (beltOf(b[0]).sort || 99)).map(([b, c]) => `<tr><td>${esc(b)}</td><td>${c}</td><td>${c}</td></tr>`).join('')}</tbody></table>
-      <p class="hint">Everyone who's paid and not failed${n(e => e.result) ? '' : ', until results are in'}. EFC doesn't hold belt sizes, so check sizes against the list.</p>
+    ${es.length ? `<details class="fold"><summary>Getting ready: belts</summary><div class="fold-body">
+      <table class="grid"><thead><tr><th>New belt</th><th>Small</th><th>Big</th><th>Total</th></tr></thead><tbody>${Object.entries(needs).sort((a, b) => (beltOf(a[0]).sort || 99) - (beltOf(b[0]).sort || 99)).map(([b, c]) => `<tr><td>${esc(b)}</td><td>${c.s}</td><td>${c.b}</td><td>${c.s + c.b}</td></tr>`).join('')}
+        <tr><td><b>Total</b></td><td><b>${needT.s}</b></td><td><b>${needT.b}</b></td><td><b>${needT.s + needT.b}</b></td></tr></tbody></table>
+      <p class="hint">Everyone who's paid and not failed${n(e => e.result) ? '' : ', until results are in'}. Small is under ${SMALL_AGE}, big is ${SMALL_AGE} and over${noAge ? ` (${noAge} with no age in EFC counted as big)` : ''}. Check sizes against the list.</p>
       <div class="row"><button class="btn sm" id="printList">Print the list</button><button class="btn sm" id="csvAll">Certificates CSV, everyone paid</button></div></div></details>` : ''}`;
   $('#backDays').onclick = () => go('days');
   $$('#view-day [data-stage]').forEach(b => b.onclick = () => { dayFilt.stage = b.dataset.stage; $$('#view-day [data-stage]').forEach(x => x.setAttribute('aria-pressed', String(x === b))); $$('#view-day [data-panel]').forEach(p => p.hidden = p.dataset.panel !== b.dataset.stage); });
