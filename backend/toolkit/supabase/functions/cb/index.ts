@@ -3211,9 +3211,10 @@ export async function handle(req, db, env = {}, http = fetch) {
         let ended: any = null;
         if (t.IsInProgress) ended = await dep('supervise/timesheet/end', { method: 'POST', body: JSON.stringify({ intTimesheetId: +t.Id, intMealbreakMinute: 0 }) });
         let after: any = ended || t;
-        if (body.end) { const en = Math.round(sydMs(date, body.end) / 1000); after = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify({ EndTime: en, TotalTime: Math.round((en - +t.StartTime) / 36) / 100 }) }); }
+        if (body.end || body.note) { const en = body.end ? Math.round(sydMs(date, body.end) / 1000) : null;   // note: the team member note on the timesheet
+          after = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify({ ...(en ? { EndTime: en, TotalTime: Math.round((en - +t.StartTime) / 36) / 100 } : {}), ...(body.note ? { EmployeeComment: String(body.note).slice(0, 2000) } : {}) }) }); }
         const chk: any = await dep('resource/Timesheet/' + (+t.Id), { method: 'GET' });
-        return json({ ok: true, employee: emp.DisplayName, timesheet: t.Id, was_open: !!t.IsInProgress, open_now: !!(chk && chk.IsInProgress), start: sydSec(+chk.StartTime).hm, end: sydSec(+chk.EndTime).hm, hours: chk.TotalTime });
+        return json({ ok: true, employee: emp.DisplayName, timesheet: t.Id, was_open: !!t.IsInProgress, open_now: !!(chk && chk.IsInProgress), start: sydSec(+chk.StartTime).hm, end: sydSec(+chk.EndTime).hm, hours: chk.TotalTime, note: chk.EmployeeComment || null });
       } catch (er) { return fail(String(er.message || er)); }
     }
 
