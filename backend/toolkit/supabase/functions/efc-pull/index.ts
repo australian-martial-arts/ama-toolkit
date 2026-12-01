@@ -344,6 +344,32 @@ Deno.serve(async (req) => {
   // --- Cancel stale GRADING bookings for members: any grading booking whose date isn't keepDay. ---
   // Safe by construction: only touches bookings whose session name contains 'grading', and never the
   // one on keepDay. dryRun=1 lists what it would cancel. members = comma-separated EFC member guids.
+  // read-only: each member's EFC status and their latest class bookings. ?school=&members=id1,id2&n=3&days=120[&raw=1]
+  if (op === 'recent') {
+    const schoolName = (url.searchParams.get('school') || '').trim();
+    const locId = EFC_LOCATIONS[schoolName] || '';
+    const key = Deno.env.get('EFC_API_KEY_' + String(schoolName || '').toUpperCase());
+    if (!locId || !key) return json({ error: 'need school (mapped+key)' }, 400);
+    const members = (url.searchParams.get('members') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 60);
+    const n = Math.min(10, +(url.searchParams.get('n') || 3) || 3), days = Math.min(365, +(url.searchParams.get('days') || 120) || 120);
+    const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const raw = url.searchParams.get('raw') === '1';
+    const one = async mid => {
+      const [m, b] = await Promise.all([efcGet(key, `/locations/${locId}/members/${mid}`), efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}`)]);
+      const arr = Array.isArray(b.body) ? b.body : ((b.body && b.body.records) || []);
+      const nameOf = bk => (bk && bk.bookable && bk.bookable.name) || (bk && bk.name) || '';
+      const past = arr.filter(bk => String(bk.date || '').slice(0, 10) <= today && !/grading/i.test(nameOf(bk)))
+        .sort((x, y) => String(y.date).localeCompare(String(x.date)));
+      const mb = m.body || {};
+      return { member: mid, status: b.status, memberStatus: mb.status || mb.membershipStatus || mb.memberStatus || null, total: past.length,
+        recent: past.slice(0, n).map(bk => ({ date: String(bk.date).slice(0, 16), name: nameOf(bk), attended: bk.attended ?? bk.checkedIn ?? bk.status ?? null })),
+        ...(raw ? { rawBooking: past[0] || arr[0] || null, rawMemberKeys: Object.keys(mb) } : {}) };
+    };
+    const out = [];
+    for (let i = 0; i < members.length; i += 5) out.push(...await Promise.all(members.slice(i, i + 5).map(one)));
+    return json({ ok: true, op: 'recent', from, to: today, out });
+  }
+
   if (op === 'cleanstale') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const keepDay = (url.searchParams.get('keepDay') || '').trim();
