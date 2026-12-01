@@ -3004,7 +3004,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     if (isRosterAction && !cronOk && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
     const SCHOOL = (l: string) => l === 'West' ? 'Auburn' : l;
     const t12 = (t: string) => { const m = /^(\d{1,2}):(\d{2})/.exec(t || ''); if (!m) return ''; const h = +m[1]; return ((h + 11) % 12 + 1) + (m[2] === '00' ? '' : ':' + m[2]) + (h < 12 ? 'am' : 'pm'); };
-    const sydParts = (sec: number) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date(sec * 1000));
+    const sydSec = (sec: number) => { const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short' }).formatToParts(new Date(sec * 1000));
       const g = (t: string) => (p.find(x => x.type === t) || {} as any).value; const wd = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(g('weekday'));
       return { date: `${g('year')}-${g('month')}-${g('day')}`, hm: `${g('hour') === '24' ? '00' : g('hour')}:${g('minute')}`, wd }; };
     // Deputy access: a permanent token in the DEPUTY_TOKEN secret, or (preferred) the sign-in made with the client ID and secret
@@ -3177,7 +3177,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         const unit = units.find(u => u.name.toLowerCase() === want) || units.find(u => u.name.toLowerCase().includes(want)) || units.find(u => /staff/i.test(u.name)) || units[0];
         if (!unit) return fail('No Deputy area at ' + body.location);
         const t: any = await dep('resource/Timesheet', { method: 'PUT', body: JSON.stringify({ Employee: +emp.Id, StartTime: st, EndTime: en, OperationalUnit: unit.id, Mealbreak: 0, TotalTime: Math.round((en - st) / 36) / 100, IsInProgress: false, EmployeeComment: String(body.comment || '') || undefined }) });
-        return json({ ok: true, id: t && t.Id, employee: emp.DisplayName, area: unit.name, start: sydParts(st).hm, end: sydParts(en).hm, hours: Math.round((en - st) / 36) / 100 });
+        return json({ ok: true, id: t && t.Id, employee: emp.DisplayName, area: unit.name, start: sydSec(st).hm, end: sydSec(en).hm, hours: Math.round((en - st) / 36) / 100 });
       } catch (er) { return fail(String(er.message || er)); }
     }
 
@@ -3187,7 +3187,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         const emp = empFor(await depEmps(), String(body.name || '')); if (!emp) return fail('Not found in Deputy: ' + body.name);
         const from = Math.round(sydMs(body.date, '00:00') / 1000);
         const ts: any[] = await dep('resource/Timesheet/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'Employee', type: 'eq', data: +emp.Id }, s2: { field: 'StartTime', type: 'ge', data: from }, s3: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 20 }) });
-        const view = (t: any) => ({ id: t.Id, start: sydParts(+t.StartTime).hm, end: sydParts(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, paid: !!t.PayRuleApproved, locked: !!t.IsLocked || !!t.Exported, comment: t.EmployeeComment || null, supervisor_comment: t.SupervisorComment || null, roster: t.Roster || null });
+        const view = (t: any) => ({ id: t.Id, start: sydSec(+t.StartTime).hm, end: sydSec(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, paid: !!t.PayRuleApproved, locked: !!t.IsLocked || !!t.Exported, comment: t.EmployeeComment || null, supervisor_comment: t.SupervisorComment || null, roster: t.Roster || null });
         if (!body.start && !body.end && body.comment == null) return json({ ok: true, employee: emp.DisplayName, timesheets: ts.map(view) });
         const t = body.timesheet_id ? ts.find(x => +x.Id === +body.timesheet_id) : (ts.length === 1 ? ts[0] : null);
         if (!t) return fail(ts.length ? 'More than one timesheet that day: say which (timesheet_id).' : 'No timesheet that day.');
@@ -3213,7 +3213,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         let after: any = ended || t;
         if (body.end) { const en = Math.round(sydMs(date, body.end) / 1000); after = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify({ EndTime: en, TotalTime: Math.round((en - +t.StartTime) / 36) / 100 }) }); }
         const chk: any = await dep('resource/Timesheet/' + (+t.Id), { method: 'GET' });
-        return json({ ok: true, employee: emp.DisplayName, timesheet: t.Id, was_open: !!t.IsInProgress, open_now: !!(chk && chk.IsInProgress), start: sydParts(+chk.StartTime).hm, end: sydParts(+chk.EndTime).hm, hours: chk.TotalTime });
+        return json({ ok: true, employee: emp.DisplayName, timesheet: t.Id, was_open: !!t.IsInProgress, open_now: !!(chk && chk.IsInProgress), start: sydSec(+chk.StartTime).hm, end: sydSec(+chk.EndTime).hm, hours: chk.TotalTime });
       } catch (er) { return fail(String(er.message || er)); }
     }
 
@@ -3237,7 +3237,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         const tsId = started && (started.Id || started.id);
         let after: any = started;
         if (tsId && body.start) after = await dep('resource/Timesheet/' + (+tsId), { method: 'POST', body: JSON.stringify({ StartTime: Math.round(sydMs(date, body.start) / 1000) }) });
-        return json({ ok: true, employee: emp.DisplayName, timesheet: tsId, roster: ro ? { id: ro.Id, start: sydParts(+ro.StartTime).hm, end: sydParts(+ro.EndTime).hm } : null, start: after && after.StartTime ? sydParts(+after.StartTime).hm : null });
+        return json({ ok: true, employee: emp.DisplayName, timesheet: tsId, roster: ro ? { id: ro.Id, start: sydSec(+ro.StartTime).hm, end: sydSec(+ro.EndTime).hm } : null, start: after && after.StartTime ? sydSec(+after.StartTime).hm : null });
       } catch (er) { return fail(String(er.message || er)); }
     }
 
@@ -3281,7 +3281,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         const units = await depUnits(), emps = await depEmps(), from = Math.round(sydMs(body.date, '00:00') / 1000);
         const shifts: any[] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: from }, s2: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 500 }) });
         const rows = shifts.map(x => { const u = units.find(u => u.id === +x.OperationalUnit) || {} as any, e = emps.find(e => +e.Id === +x.Employee) || {} as any;
-          return { id: x.Id, name: e.DisplayName || (x.Employee ? 'Employee ' + x.Employee : 'Open shift'), school: u.school || null, area: u.name || null, start: sydParts(+x.StartTime).hm, end: sydParts(+x.EndTime).hm, note: x.Comment || null, published: !!x.Published }; })
+          return { id: x.Id, name: e.DisplayName || (x.Employee ? 'Employee ' + x.Employee : 'Open shift'), school: u.school || null, area: u.name || null, start: sydSec(+x.StartTime).hm, end: sydSec(+x.EndTime).hm, note: x.Comment || null, published: !!x.Published }; })
           .filter(r => !body.location || r.school === body.location).sort((a, b) => String(a.school).localeCompare(String(b.school)) || a.start.localeCompare(b.start));
         return json({ ok: true, shifts: rows });
       } catch (er) { return fail(String(er.message || er)); }
@@ -3346,7 +3346,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       for (const x of shifts) {
         const sid = byEmp[x.Employee], loc = unitSchool[x.OperationalUnit];
         if (!sid || !loc || !x.StartTime || !x.EndTime) continue;
-        const a = sydParts(+x.StartTime), b = sydParts(+x.EndTime);
+        const a = sydSec(+x.StartTime), b = sydSec(+x.EndTime);
         const k = [sid, a.wd, loc, a.hm, b.hm].join('|');
         (seen[k] = seen[k] || { staff_id: sid, weekday: a.wd, location: loc, start_t: a.hm, end_t: b.hm, seen: 0 }).seen++;
       }
