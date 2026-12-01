@@ -688,8 +688,11 @@ const siblingsOf=s=>STUDENTS.filter(x=>x.fam===s.fam && x.fam && x.id!==s.id);
 
 const state={ fw:12, fh:10, spotsOut:13, autoBalance:true, groups:[], active:0, grading:0, sel:null, alert:null, profTab:'ov', role:'admin', baseRole:'admin', callout:null, staffHelper:null };
 let dragging=false;
+// Concord and Auburn are smaller halls: groups stand in three rows once there are more than 6
+const SMALL_HALL = () => ['Concord','West','Auburn'].includes(String((typeof DAYINFO!=='undefined'&&DAYINFO&&DAYINFO.location)||''));
+const defRows = n => SMALL_HALL() ? (n>6?3:n>3?2:1) : (n>8?2:1);
 function addGroup(belt){ if(BBMODE()){ state.groups.push({name:'Line '+(state.groups.length+1), belt:null, bb:true, tier:99, belts:[], title:'', order:'young', spots:13, rows:1, status:'future', slots:spotsArr(13)}); recone(); return state.groups[state.groups.length-1]; }
-  const spots=state.spotsOut; state.groups.push({name:'', belt:belt||null, belts:belt?[belt]:[], title:'', order:'young', spots, rows:spots>8?2:1, status:'future', slots:spotsArr(spots)}); recone(); return state.groups[state.groups.length-1]; }
+  const spots=state.spotsOut; state.groups.push({name:'', belt:belt||null, belts:belt?[belt]:[], title:'', order:'young', spots, rows:defRows(spots), status:'future', slots:spotsArr(spots)}); recone(); return state.groups[state.groups.length-1]; }
 // ---- group settings: its belts (several belts can share a group, each standing together), a name, and the order students stand in
 const beltsOf=g=>(g.belts&&g.belts.length)?g.belts:(g.belt?[g.belt]:[]);
 const ORDERS={young:'Youngest to oldest',old:'Oldest to youngest',az:'A to Z',manual:'Manual (drag to arrange)'};
@@ -799,7 +802,7 @@ function generateGroups(){ // belts in order; small belts share a group (each be
   if(BBMODE()) return generateGroupsBB();
   const spots=Math.max(1,state.spotsOut), p=roster();          // every booked student — cones are set before anyone arrives
   const belts=[...new Set(p.map(s=>s.belt))].sort((a,b)=>beltR(a)-beltR(b));
-  const groups=[], mk=(bs,ids)=>{ const g={name:'',belt:bs[0],belts:bs.slice(),title:'',order:'young',spots,rows:spots>8?2:1,status:'future',slots:spotsArr(spots)};
+  const groups=[], mk=(bs,ids)=>{ const g={name:'',belt:bs[0],belts:bs.slice(),title:'',order:'young',spots,rows:defRows(spots),status:'future',slots:spotsArr(spots)};
     ids.forEach((id,k)=>g.slots[k]=id); groups.push(g); return g; };
   let open=null;   // the last group, while it still has room for a whole belt
   for(const belt of belts){
@@ -813,7 +816,7 @@ function generateGroups(){ // belts in order; small belts share a group (each be
     else open=mk([belt],kids);
   }
   groups.forEach(reflowFuture);
-  state.groups=groups.length?groups:[{name:'',belt:null,belts:[],title:'',order:'young',spots,rows:spots>8?2:1,status:'future',slots:spotsArr(spots)}];
+  state.groups=groups.length?groups:[{name:'',belt:null,belts:[],title:'',order:'young',spots,rows:defRows(spots),status:'future',slots:spotsArr(spots)}];
   state.active=Math.min(state.active,state.groups.length-1); state.alert=null; recone();
 }
 function recone(){ if(BBMODE()){ let prev=null, n=0; state.groups.forEach(g=>{ const gi=(g.gslot!=null)?g.gslot:lineGrading(g).idx; if(gi!==prev){ prev=gi; n=0; } g.cone=String(++n); }); return; }   // bb: lines numbered 1,2,3… within each grading
@@ -854,6 +857,11 @@ const pad=x=>Math.max(6,Math.min(94,x));
 function positions(n,rows){
   if(n<=0) return [];
   if(rows===1 || n<=2) return Array.from({length:n},(_,i)=>({x:pad(4+(i+.5)/n*92),y:50}));   // evenly spaced inside the edge margin, so the end spots never bunch up
+  if(rows>=3 && n>=3){   // three rows (the smaller halls: Concord, Auburn), each row in line behind the one in front
+    const per=Math.ceil(n/3), ys=[22,50,78], pos=[];
+    for(let r=0,left=n;r<3&&left>0;r++){ const k=Math.min(per,left), off=(per-k)/2; for(let c=0;c<k;c++) pos.push({x:pad((c+off+.5)/per*100),y:ys[r]}); left-=k; }
+    return pos;
+  }
   const nf=Math.ceil(n/2), nb=n-nf, y1=32, y2=72, pos=[];
   for(let c=0;c<nf;c++) pos.push({x:pad((c+.5)/nf*100),y:y1});       // front row
   const off=(nf-nb)/2;                                                // a shorter back row is centred on the same columns
@@ -1086,7 +1094,7 @@ function render(){
     $('#flName').textContent=masterWaiting?'Ready':(hgr?`Grading ${hgr.num} · `:'')+(g.cone?`${gword()} ${g.cone} · `:'')+g.name;
     $('#flSub').textContent=masterWaiting?'The next group will show here the moment it starts'
       :cleanLive?`${hereIds.length} on the floor · ${booked.length} in this group`
-      :`${filled} on the floor · ${g.spots} spots out · ${g.rows===1?'one line':'two rows'}`; }
+      :`${filled} on the floor · ${g.spots} spots out · ${g.rows===1?'one line':g.rows>=3?'three rows':'two rows'}`; }
   // belt colour key
   { const lg=$('#flLegend'), belts=[...new Set(state.groups.flatMap(beltsOf))].sort((a,b)=>beltR(a)-beltR(b));
     if(belts.length && sMode!=='next'){ lg.hidden=false;
@@ -1140,7 +1148,7 @@ function render(){
   } else if(masterWaiting){ floor.className='floor empty'; floor.innerHTML='<div class="instr">Waiting for the next group to start…</div>'; }
   else if(!g.spots){ floor.className='floor empty'; floor.innerHTML='<div class="instr">No spots in this group</div>'; }
   else if(cleanLive){
-    const n=Math.max(hereIds.length,1), pos=slotPos({...g,slots:null},n,(BBMODE()?(g.rows||1):(hereIds.length>8?2:1))), cw=crowding(pos);   // black belt lines keep their own rows (a straight line by default)
+    const n=Math.max(hereIds.length,1), pos=slotPos({...g,slots:null},n,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))), cw=crowding(pos);   // black belt lines keep their own rows (a straight line by default)
     floor.className='floor live'+(cw.crowd?' crowd':'');
     floor.innerHTML='<div class="instr">Front · instructors</div>'+(hereIds.length?pos.map((p,i)=>{ const s=byId(hereIds[i]); if(!s) return '';
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%;cursor:pointer">
@@ -1331,7 +1339,7 @@ function renderSettings(){
     <div class="gi"><b>${g.name}</b><small>${occupied(g)} students on ${g.spots} spots${g.status!=='future'?' · '+(g.status==='current'?'LIVE':'done'):''}</small></div>
     <div class="stepper"><button data-dec="${i}">−</button><span class="n">${g.spots}</span><button data-inc="${i}">+</button></div>
     ${state.groups.length>1?`<button class="rm" data-rm="${i}">Remove</button>`:''}
-    <div class="seg"><button data-rows="${i}" data-v="1" class="${g.rows===1?'on':''}">One line</button><button data-rows="${i}" data-v="2" class="${g.rows===2?'on':''}">Two rows</button></div>
+    <div class="seg"><button data-rows="${i}" data-v="1" class="${g.rows===1?'on':''}">One line</button><button data-rows="${i}" data-v="2" class="${g.rows===2?'on':''}">Two rows</button><button data-rows="${i}" data-v="3" class="${g.rows>=3?'on':''}">Three rows</button></div>
     <div class="gx">
       <label class="gx-f"><span>Name</span><input type="text" data-title="${i}" value="${(g.title||'').replace(/"/g,'&quot;')}" placeholder="${autoName(g).replace(/"/g,'&quot;')}" maxlength="40"></label>
       <label class="gx-f"><span>Order</span><select data-order="${i}">${Object.entries(ORDERS).map(([k,t])=>`<option value="${k}"${(g.order||'young')===k?' selected':''}>${t}</option>`).join('')}</select></label>
@@ -1862,7 +1870,7 @@ function cbMovePanel(part, adults){ const tgt=esc(part.belt)+' → '+esc(nextOf(
   return `<div class="pz-belt" data-belt="${esc(part.belt)}" data-comp="${esc(mv.comp)}" data-ix="${mv.ix}"><div class="pz-bname">${tgt}</div>${head}<div class="pz-move${ticked?' ticked':''}" style="font-size:${mvSize(mv.text)}">${ticked?'✓ ':''}${esc(mv.text)}</div>${foot}</div>`;
 }
 // a live floor layout of the group being presented — draggable + tappable (open profile / invite to BBC), same as the main floor
-function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||(spots>7?2:1);
+function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots);
   const gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows), cw=crowding(pos);   // keep belts so multi-belt ordering matches the main floor (no mirror)
   return `<div class="floor${cw.crowd?' crowd':''}" id="cbFloor">`+'<div class="instr">Front · instructors</div>'+pos.map((p,i)=>{ const s=byId(lay[i]);
     if(!s) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
