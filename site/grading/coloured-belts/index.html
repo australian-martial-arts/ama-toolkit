@@ -1600,12 +1600,17 @@ function editBelt(e) {
   const curTo = `${e.belt_to}|${e.to_programme || (beltOf(e.belt_to, prog0).programme) || prog0 || ''}`;
   const toOpts = toList.map(t => { const v = `${t.belt}|${t.prog || ''}`, other = t.prog && t.prog !== prog0;
     return `<option value="${esc(v)}"${v === curTo ? ' selected' : ''}>${other ? esc(progLabel(t.prog) === 'Taekwondo' ? 'Dragons' : progLabel(t.prog)) + ' ' : ''}${esc(short(t.belt))}</option>`; }).join('');
+  // Little Dragons days: just the three tracks (the From belt goes with the track)
+  const LD_TRACKS = [['Red/Black Belt', 'Master Belt', LD, 'Little Dragon Red and Black Belt to Little Dragon Master Belt'], ['White Stripe Belt', 'Yellow Belt', 'Taekwondo', 'Little Dragon White Stripe Belt to Dragon Yellow Belt (moving up into Dragons)'], ['Master Belt', 'Orange Belt', 'Taekwondo', 'Little Dragon Master Belt to Dragon Orange Belt (moving up into Dragons)']];
+  const isLD = prog0 === LD;
   const pickTo = () => { const [to, pg] = String($('#ebTo').value || '').split('|'); return { to, toProg: pg && pg !== prog0 ? pg : (beltOf(to, prog0).programme || null) }; };   // same program: as before
   openDlg(`<form id="ebForm" class="dlg"><div class="dlg-head"><div><h3>Edit belt</h3><p class="sub">${esc(e.full_name)}</p></div><button class="x" data-close>Close</button></div>
-    <div class="field"><label class="label" for="ebFrom">Current belt</label><select id="ebFrom">${opts(e.belt_from)}</select></div>
-    <div class="field"><label class="label" for="ebTo">Grading for</label><select id="ebTo">${toOpts}</select></div>
+    ${isLD ? `<div class="field"><label class="label" for="ebTrack">Grading for</label><select id="ebTrack">${LD_TRACKS.map((t, i) => `<option value="${i}"${t[1] === e.belt_to ? ' selected' : ''}>${esc(t[3])}</option>`).join('')}</select></div>
+    <input type="hidden" id="ebFrom"><input type="hidden" id="ebTo">` : `<div class="field"><label class="label" for="ebFrom">Current belt</label><select id="ebFrom">${opts(e.belt_from)}</select></div>
+    <div class="field"><label class="label" for="ebTo">Grading for</label><select id="ebTo">${toOpts}</select></div>`}
     <p class="hint">Updates the fee, texts and booking link. <b>Save</b> moves them to the new belt's grading day (asking which, when there's a choice) and re-points their EFC booking. <b>Keep grading session</b> changes the belt but leaves them on this day and EFC session as-is. Either way the belt still needs fixing in EFC — it's flagged on Update EFC.</p>
-    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn" id="ebKeep">Keep grading session</button><button class="btn primary" id="ebGo" type="submit">Save</button></div></form>`);
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button>${isLD ? '<button type="button" class="btn primary" id="ebKeep">Save</button>' : '<button type="button" class="btn" id="ebKeep">Keep grading session</button><button class="btn primary" id="ebGo" type="submit">Save</button>'}</div></form>`);   // Little Dragons stay on the Little Dragons day whichever track
+  if (isLD) { const setTr = () => { const t = LD_TRACKS[+$('#ebTrack').value] || LD_TRACKS[0]; $('#ebFrom').value = t[0]; $('#ebTo').value = `${t[1]}|${t[2]}`; }; $('#ebTrack').onchange = setTr; setTr(); }
   // Picking a current belt suggests the usual next belt to grade for (still editable)
   $('#ebFrom').onchange = () => { const b = beltOf($('#ebFrom').value, state.programme); if (b && b.next_belt) { const v = `${b.next_belt}|${b.next_programme || b.programme || prog0 || ''}`; if ([...$('#ebTo').options].some(o => o.value === v)) $('#ebTo').value = v; } };
   const timeStr = t => { if (!t) return ''; const [h, mi] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(mi || 0).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
@@ -1659,6 +1664,7 @@ function editBelt(e) {
   };
   $('#ebKeep').onclick = () => keepSession($('#ebKeep'));
   $('#ebForm').onsubmit = async ev => {
+    if (isLD) { ev.preventDefault(); $('#ebKeep').click(); return; }
     ev.preventDefault();
     const from = $('#ebFrom').value, { to, toProg } = pickTo();
     if (!from || !to) { toast('Pick both belts'); return; }

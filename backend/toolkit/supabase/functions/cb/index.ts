@@ -1843,8 +1843,11 @@ export async function handle(req, db, env = {}, http = fetch) {
           const belt_to = beltOf(n.belt);
           if (!belt_to) { out.error = 'Unknown belt "' + String(n.belt || '') + '".'; continue; }
           if (!full_name) { out.error = "Missing the child's name."; continue; }
-          const belt_from = String(n.current_belt || '').trim() || 'White Belt';
-          const fields = { full_name, belt_from, belt_to, school: school || null, ld_nomination_id: n.nomination_id ? String(n.nomination_id) : null };
+          // The three Little Dragons grading tracks: Red/Black to LD Master; White Stripe to Dragons Yellow; Master to Dragons Orange (moving up into Dragons)
+          const TRACK = { 'Master Belt': ['Red/Black Belt', 'Taekwondo - Little Dragon'], 'Yellow Belt': ['White Stripe Belt', 'Taekwondo'], 'Orange Belt': ['Master Belt', 'Taekwondo'] };
+          const tr = TRACK[belt_to];
+          const belt_from = tr ? tr[0] : (String(n.current_belt || '').trim() || 'White Belt');
+          const fields = { full_name, belt_from, belt_to, to_programme: tr ? tr[1] : null, school: school || null, ld_nomination_id: n.nomination_id ? String(n.nomination_id) : null };
           if (ex) {
             await db.from('cb_entries').update(fields).eq('entry_id', ex.entry_id);
             out.ok = true; out.status = 'updated'; out.entry_id = ex.entry_id;
