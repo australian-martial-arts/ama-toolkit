@@ -358,11 +358,13 @@ Deno.serve(async (req) => {
       const [m, b] = await Promise.all([efcGet(key, `/locations/${locId}/members/${mid}`), efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}`)]);
       const arr = Array.isArray(b.body) ? b.body : ((b.body && b.body.records) || []);
       const nameOf = bk => (bk && bk.bookable && bk.bookable.name) || (bk && bk.name) || '';
-      const past = arr.filter(bk => String(bk.date || '').slice(0, 10) <= today && !/grading/i.test(nameOf(bk)))
-        .sort((x, y) => String(y.date).localeCompare(String(x.date)));
+      const seen = new Set();   // sign-ins only (attended), one per class
+      const past = arr.filter(bk => String(bk.date || '').slice(0, 10) <= today && !/grading/i.test(nameOf(bk)) && (bk.attended || (bk.checkIn && bk.checkIn.status === 'present')))
+        .sort((x, y) => (String(y.date) + (y.startTime || '')).localeCompare(String(x.date) + (x.startTime || '')))
+        .filter(bk => { const k = String(bk.date).slice(0, 10) + (bk.startTime || '') + nameOf(bk); if (seen.has(k)) return false; seen.add(k); return true; });
       const mb = m.body || {};
       return { member: mid, status: b.status, memberStatus: mb.status || mb.membershipStatus || mb.memberStatus || null, total: past.length,
-        recent: past.slice(0, n).map(bk => ({ date: String(bk.date).slice(0, 16), name: nameOf(bk), attended: bk.attended ?? bk.checkedIn ?? bk.status ?? null })),
+        recent: past.slice(0, n).map(bk => ({ date: String(bk.date).slice(0, 10), time: String(bk.startTime || '').slice(0, 5), name: nameOf(bk) })),
         ...(raw ? { rawBooking: past[0] || arr[0] || null, rawMemberKeys: Object.keys(mb) } : {}) };
     };
     const out = [];
