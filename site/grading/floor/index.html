@@ -689,8 +689,6 @@ const siblingsOf=s=>STUDENTS.filter(x=>x.fam===s.fam && x.fam && x.id!==s.id);
 const state={ fw:12, fh:10, spotsOut:13, autoBalance:true, groups:[], active:0, grading:0, sel:null, alert:null, profTab:'ov', role:'admin', baseRole:'admin', callout:null, staffHelper:null };
 let dragging=false;
 // Concord and Auburn are smaller halls, and so is Marrickville's Tuesday grading: groups stand in three rows once there are more than 6
-// Concord: the live group's floor only shows who's checked in, on every screen
-const HIDE_AWAY = () => String(((typeof DAYINFO!=='undefined'&&DAYINFO)||{}).location||'')==='Concord';
 const SMALL_HALL = () => { const di=(typeof DAYINFO!=='undefined'&&DAYINFO)||{}, loc=String(di.location||'');
   if(['Concord','West','Auburn'].includes(loc)) return true;
   return loc==='Marrickville' && !!di.date && new Date(String(di.date).slice(0,10)+'T12:00:00').getDay()===2; };
@@ -1091,7 +1089,7 @@ function render(){
   const lay=g.spots?layoutFor(g):[], filled=lay.filter(x=>x!=null).length;
   const booked=g.slots?g.slots.filter(x=>x!=null):[];                              // everyone assigned to this group
   const hereIds=booked.filter(id=>!absentIds.has(id));                             // of those, who's actually here
-  const cleanLive=(role==='sarah'||role==='master'||HIDE_AWAY()) && g.status==='current';       // live floor = present-only, packed (every screen at Concord)
+  const cleanLive=(role==='sarah'||role==='master') && g.status==='current';       // live floor = present-only, packed
   const masterWaiting = role==='master' && liveIdx<0;                              // Master with no group up yet
   // header
   if(sMode==='next'){ $('#flName').textContent='Who’s next?'; $('#flSub').textContent='Tap the next group to call it out'; }
