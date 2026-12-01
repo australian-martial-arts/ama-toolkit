@@ -2565,7 +2565,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_publish' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3239,6 +3239,17 @@ export async function handle(req, db, env = {}, http = fetch) {
         if (tsId && body.start) after = await dep('resource/Timesheet/' + (+tsId), { method: 'POST', body: JSON.stringify({ StartTime: Math.round(sydMs(date, body.start) / 1000) }) });
         return json({ ok: true, employee: emp.DisplayName, timesheet: tsId, roster: ro ? { id: ro.Id, start: sydParts(+ro.StartTime).hm, end: sydParts(+ro.EndTime).hm } : null, start: after && after.StartTime ? sydParts(+after.StartTime).hm : null });
       } catch (er) { return fail(String(er.message || er)); }
+    }
+
+    // ---- publish or unpublish Deputy shifts. { ids: [...], publish: true|false } ----
+    if (body.action === 'deputy_publish') {
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean).slice(0, 200), pub = !!body.publish, out = [];
+      for (const id of ids) {
+        try { const r: any = await dep('resource/Roster/' + id, { method: 'POST', body: JSON.stringify({ Published: pub }) }); out.push({ id, ok: true, published: !!(r && r.Published) }); }
+        catch (er) { out.push({ id, ok: false, error: String(er.message || er).slice(0, 200) }); }
+      }
+      return json({ ok: true, shifts: out });
     }
 
     // ---- read-only: every Deputy shift on a day, by school. { date, location? } ----
