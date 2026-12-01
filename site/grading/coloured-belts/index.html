@@ -2174,6 +2174,7 @@ async function renderCalls() {
       <div class="meta">Call <b>${esc(c.parent || '')}</b>${c.mobile ? ` on <a href="tel:${esc(c.mobile)}">${esc(c.mobile)}</a>` : ' (no mobile on file)'}${c.tries ? ` · ${c.tries} ${c.tries === 1 ? 'try' : 'tries'} so far` : ''}</div>
       ${c.reason || c.note ? `<div class="meta">${esc(c.reason || '')}${c.note ? ' — ' + esc(c.note) : ''}</div>` : ''}
       ${c.outcome ? `<div class="meta">Last: <b>${esc(CALL_OUT[c.outcome] || c.outcome)}</b>${c.outcome_note ? ' — ' + esc(c.outcome_note) : ''}${c.callback_on && !c.due ? ' · next call ' + esc(fmtDate(c.callback_on)) : ''}</div>` : ''}
+      ${c.mobile ? `<div class="callmsgs" data-ph="${esc(c.mobile)}">${threadHtml(c.mobile)}</div>` : ''}
       <div class="row" style="gap:6px;flex-wrap:wrap">${Object.entries(CALL_ACT).map(([k, t]) => `<button class="btn sm" data-out="${k}">${t.replace('…', '')}</button>`).join('')}</div>
     </li>`;
   v.innerHTML = `<div class="view-head"><div><h2>Calls</h2><p class="sub">Families who were invited but haven't booked. The same list as the hub: whatever you record here shows there too, and the other way round.</p></div><button class="btn sm" id="callsRefresh">Refresh</button></div>
@@ -2185,12 +2186,39 @@ async function renderCalls() {
     </div>
     <h3>To call now (${due.length})</h3>${due.length ? `<ul class="list" style="display:flex;flex-direction:column;gap:10px">${due.map(row).join('')}</ul>` : '<p class="empty">No calls due right now.</p>'}
     ${later.length ? `<details class="fold" style="margin-top:16px"><summary>Coming up (${later.length})</summary><div class="fold-body"><ul class="list" style="display:flex;flex-direction:column;gap:10px">${later.map(row).join('')}</ul></div></details>` : ''}`;
-  $('#callsRefresh').onclick = async () => { CALLS = null; renderCalls(); };
+  $('#callsRefresh').onclick = async () => { CALLS = null; THREADS = {}; THREADS_ASKED.clear(); renderCalls(); };
   let cfT; $('#cfQ').oninput = ev => { CALLF.q = ev.target.value; clearTimeout(cfT); cfT = setTimeout(() => { renderCalls().then(() => { const i = $('#cfQ'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 250); };
   $('#cfSchool').onchange = ev => { CALLF.school = ev.target.value; renderCalls(); };
   $('#cfDate').onchange = ev => { CALLF.date = ev.target.value; renderCalls(); };
   const cfc = $('#cfClear'); if (cfc) cfc.onclick = () => { CALLF = { q: '', school: '', date: '' }; renderCalls(); };
   $$('#view-calls [data-out]').forEach(b => b.onclick = () => callOutcome(b.closest('[data-call]').dataset.call, b.dataset.out));
+  loadThreads(shownList.map(c => c.mobile).filter(Boolean));
+}
+// latest GHL messages per family on the Calls tab (fetched once per phone, Refresh fetches again)
+let THREADS = {}; const THREADS_ASKED = new Set();
+function threadHtml(ph) {
+  const t = THREADS[ph];
+  if (!t) return '<div class="meta" style="opacity:.6">Loading messages…</div>';
+  const when = x => x ? new Date(x).toLocaleString('en-AU', { timeZone: 'Australia/Sydney', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const link = t.url ? `<a href="${esc(t.url)}" target="_blank" rel="noopener">Open in GHL</a>` : '';
+  if (t.error) return `<div class="meta">Couldn't load messages (${esc(t.error)}) ${link}</div>`;
+  if (t.none) return '<div class="meta" style="opacity:.6">No GHL contact for this number.</div>';
+  const ms = (t.msgs || []).slice(0, 4).reverse();
+  return `<div style="display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--line);padding-left:10px">
+    ${ms.length ? ms.map(m => `<div class="meta" style="${m.dir === 'in' ? 'color:var(--ink,inherit)' : 'opacity:.7'}"><b>${m.dir === 'in' ? 'They said' : 'We sent'}</b> <span style="opacity:.7">${esc(when(m.at))}</span><br>${esc(m.body)}</div>`).join('') : '<div class="meta" style="opacity:.6">No messages yet.</div>'}
+    <div class="meta">${link}</div></div>`;
+}
+async function loadThreads(phones) {
+  const need = [...new Set(phones)].filter(p => !THREADS_ASKED.has(p)); if (!need.length) return;
+  need.forEach(p => THREADS_ASKED.add(p));
+  for (let i = 0; i < need.length; i += 30) {
+    try {
+      const { data, error } = await sb.functions.invoke('cb', { body: { action: 'ghl_threads', phones: need.slice(i, i + 30) } });
+      if (error) throw error;
+      Object.assign(THREADS, (data && data.threads) || {});
+    } catch (e) { need.slice(i, i + 30).forEach(p => { THREADS[p] = { msgs: [], error: errMsg(e) }; }); }
+    $$('#view-calls .callmsgs').forEach(el => { if (THREADS[el.dataset.ph]) el.innerHTML = threadHtml(el.dataset.ph); });
+  }
 }
 function callOutcome(entryId, out) {
   const c = (CALLS || []).find(x => x.entry_id === entryId) || {};

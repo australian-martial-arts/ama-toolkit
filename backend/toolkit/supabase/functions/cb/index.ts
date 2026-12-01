@@ -3242,6 +3242,28 @@ export async function handle(req, db, env = {}, http = fetch) {
     }
 
     // ---- publish or unpublish Deputy shifts. { ids: [...], publish: true|false } ----
+    // Calls tab: each family's latest GHL messages and a link to the conversation. { phones: [...] } → { threads: { [phone]: { url, msgs: [{ dir, body, at }] } } }
+    if (body.action === 'ghl_threads') {
+      if (!(env.GHL_TOKEN && env.GHL_LOCATION_ID)) return fail('Texting is not set up.', 409);
+      const loc = env.GHL_LOCATION_ID, phones = [...new Set((Array.isArray(body.phones) ? body.phones : []).map(String).filter(Boolean))].slice(0, 60), out = {};
+      const one = async ph => {
+        try {
+          const e164 = phoneE164(ph); if (!e164) return;
+          const c = await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(loc)}&number=${encodeURIComponent(e164)}`, { method: 'GET' });
+          const cid = c && c.contact && c.contact.id; if (!cid) { out[ph] = { msgs: [], none: true }; return; }
+          const cs = await ghl(`/conversations/search?locationId=${encodeURIComponent(loc)}&contactId=${encodeURIComponent(cid)}`, { method: 'GET' }, '2021-04-15');
+          const conv = ((cs && cs.conversations) || [])[0];
+          const base = `https://app.gohighlevel.com/v2/location/${loc}`;
+          if (!conv) { out[ph] = { url: `${base}/contacts/detail/${cid}`, msgs: [] }; return; }
+          const mr = await ghl(`/conversations/${conv.id}/messages?limit=6`, { method: 'GET' }, '2021-04-15');
+          const arr = (mr && mr.messages && (Array.isArray(mr.messages) ? mr.messages : mr.messages.messages)) || [];
+          out[ph] = { url: `${base}/conversations/conversations/${conv.id}`, msgs: arr.filter(m => m && (m.body || m.message)).slice(0, 6).map(m => ({ dir: m.direction === 'inbound' ? 'in' : 'out', body: String(m.body || m.message || '').slice(0, 400), at: m.dateAdded || null, type: m.messageType || m.type || null })) };
+        } catch (er) { out[ph] = { msgs: [], error: String(er.message || er).slice(0, 150) }; }
+      };
+      for (let i = 0; i < phones.length; i += 6) await Promise.all(phones.slice(i, i + 6).map(one));
+      return json({ ok: true, threads: out });
+    }
+
     if (body.action === 'deputy_publish') {
       if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
       const ids = (Array.isArray(body.ids) ? body.ids : []).map(Number).filter(Boolean).slice(0, 200), pub = !!body.publish, out = [];
