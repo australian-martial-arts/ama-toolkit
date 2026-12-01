@@ -3223,8 +3223,17 @@ export async function handle(req, db, env = {}, http = fetch) {
         const emp = empFor(await depEmps(), String(body.name || '')); if (!emp) return fail('Not found in Deputy: ' + body.name);
         const date = body.date || new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }), from = Math.round(sydMs(date, '00:00') / 1000);
         const ros: any[] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'Employee', type: 'eq', data: +emp.Id }, s2: { field: 'StartTime', type: 'ge', data: from }, s3: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 10 }) });
-        const ro = ros.sort((a, b) => +a.StartTime - +b.StartTime)[0];
-        const started = await dep('supervise/timesheet/start', { method: 'POST', body: JSON.stringify({ intEmployeeId: +emp.Id, intOpunitId: ro ? +ro.OperationalUnit : undefined, intRosterId: ro ? +ro.Id : undefined }) });
+        // a school (and area, e.g. Admin) clocks them in there without a roster; otherwise today's rostered shift
+        let unitId: number | null = null;
+        if (body.location) {
+          const units = (await depUnits()).filter(u => u.school === String(body.location)), want = String(body.area || 'Staff').toLowerCase();
+          const u = units.find(u => u.name.toLowerCase() === want) || units.find(u => u.name.toLowerCase().includes(want)) || units.find(u => /staff/i.test(u.name)) || units[0];
+          if (!u) return fail('No Deputy area at ' + body.location);
+          unitId = u.id;
+        }
+        const ro = unitId ? null : ros.sort((a, b) => +a.StartTime - +b.StartTime)[0];
+        if (!unitId && !ro) return fail('No rostered shift today. Say which school (and area) to clock them in at.');
+        const started = await dep('supervise/timesheet/start', { method: 'POST', body: JSON.stringify({ intEmployeeId: +emp.Id, intOpunitId: unitId || +ro.OperationalUnit, ...(ro ? { intRosterId: +ro.Id } : {}) }) });
         const tsId = started && (started.Id || started.id);
         let after: any = started;
         if (tsId && body.start) after = await dep('resource/Timesheet/' + (+tsId), { method: 'POST', body: JSON.stringify({ StartTime: Math.round(sydMs(date, body.start) / 1000) }) });
