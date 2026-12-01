@@ -1925,7 +1925,11 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(beltsOf(g).join(' + '))}</div><div class="pz-head">${esc(sec.comp)}</div><div class="pz-move" style="font-size:${mvSize(sec.text)}">${esc(sec.text)}</div><div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div></div></div>`;
   } else {
     const adults=cbGroupHasAdults(g);
-    mid=`<div class="pz-mid${parts.length>2?' many':''}">${parts.map(p=>cbMovePanel(p,adults).replace('<div class="pz-bname">',`<div class="pz-bname" data-bc style="--bc:${beltC(p.belt)}">`)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
+    // every belt on the same move (same words): one card for the whole group, headed "Everyone"
+    const mvs=parts.map(p=>p.moves[cbpMove]), sig=m=>!m||m.none?null:m.all?'L|'+m.items.map(i=>i.text).join('|'):'T|'+m.text;
+    const same=parts.length>1 && mvs.every(m=>sig(m)!=null && sig(m)===sig(mvs[0]));
+    if(same) mid=`<div class="pz-mid">${cbMovePanel(parts[0],adults).replace(/<div class="pz-bname">[^<]*<\/div>/,'<div class="pz-bname">Everyone</div>')}</div>`;
+    else mid=`<div class="pz-mid${parts.length>2?' many':''}">${parts.map(p=>cbMovePanel(p,adults).replace('<div class="pz-bname">',`<div class="pz-bname" data-bc style="--bc:${beltC(p.belt)}">`)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
   }
   if(CBP_ASK){ cbAskNext(el); return; }
   const atEnd=cbpMove>=max-1, lastG=cbpGi>=state.groups.length-1;
@@ -1952,10 +1956,11 @@ function cbFitMoves(el){
 window.addEventListener('resize',()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden) cbFitList(el); });
 function cbFitList(el){
   const lay=el.querySelector('.pz-layout'); if(!lay) return;
-  cbFitMoves(el);
-  const over=()=>[...el.querySelectorAll('.pz-allwrap')].some(w=>w.scrollHeight>w.clientHeight+2);
-  lay.style.flex=''; if(!el.querySelector('.pz-allwrap')) return;
-  for(const f of [0.8,0.62,0.48,0.36,0.26]){ if(!over()) break; lay.style.flex=String(f); void lay.offsetWidth; }
+  el.querySelectorAll('.pz-move').forEach(mv=>{ if(mv.dataset.fs0!=null) mv.style.fontSize=mv.dataset.fs0; });   // own sizes back first
+  const over=()=>[...el.querySelectorAll('.pz-allwrap')].some(w=>w.scrollHeight>w.clientHeight+2) || [...el.querySelectorAll('.pz-belt')].some(c=>c.scrollHeight>c.clientHeight+1);
+  lay.style.flex='';
+  for(const f of [0.8,0.62,0.48,0.36,0.26]){ if(!over()) break; lay.style.flex=String(f); void lay.offsetWidth; }   // anything cut off or scrolling: shrink the floor plan
+  if(over()) cbFitMoves(el);   // still too long with the floor at its smallest: then make the words smaller
 }
 
 // ---- Run sheet builder: create / edit run sheets and assign them to a day's gradings ----
