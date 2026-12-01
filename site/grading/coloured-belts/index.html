@@ -2209,7 +2209,7 @@ function threadHtml(ph) {
   if (t.none) return '<div class="meta" style="opacity:.6">No GHL contact for this number.</div>';
   const ms = (t.msgs || []).slice(0, 4).reverse();
   return `<div style="display:flex;flex-direction:column;gap:4px;border-left:3px solid var(--line);padding-left:10px">
-    ${ms.length ? ms.map(m => `<div class="meta" style="${m.dir === 'in' ? 'color:var(--ink,inherit)' : 'opacity:.7'}"><b>${m.dir === 'in' ? 'They said' : 'We sent'}</b> <span style="opacity:.7">${esc(when(m.at))}</span><br>${esc(m.body)}</div>`).join('') : '<div class="meta" style="opacity:.6">No messages yet.</div>'}
+    ${ms.length ? ms.map(m => `<div class="meta" style="${m.dir === 'in' ? 'color:var(--ink,inherit)' : 'opacity:.7'}"><b>${m.dir === 'in' ? 'They said' : 'We sent'}</b> <span style="opacity:.7">${esc(when(m.at))}</span><br>${/EMAIL/.test(m.type || '') ? '<i>(email)</i> ' + esc(String(m.body).split('\n')[0].slice(0, 120)) : esc(m.body)}</div>`).join('') : '<div class="meta" style="opacity:.6">No messages yet.</div>'}
     <div class="meta">${link}</div></div>`;
 }
 async function loadThreads(phones) {
