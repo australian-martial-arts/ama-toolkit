@@ -1592,13 +1592,21 @@ async function cantMakeOffer(e, withMakeup) {
 function editBelt(e) {
   const belts = state.belts;
   const opts = sel => belts.map(b => `<option value="${esc(b.belt)}"${b.belt === sel ? ' selected' : ''}>${esc(short(b.belt))}</option>`).join('');
+  // Grading for: this program's belts, and from Little Dragons also the Dragons (Taekwondo) belts they can move up to. Value is "belt|program".
+  const LD = 'Taekwondo - Little Dragon', prog0 = state.programme;
+  const toList = belts.map(b => ({ belt: b.belt, prog: b.programme || prog0 || null }))
+    .concat(prog0 === LD ? state.all.belts.filter(b => (b.programme || 'Taekwondo') === 'Taekwondo').map(b => ({ belt: b.belt, prog: 'Taekwondo' })) : []);
+  const curTo = `${e.belt_to}|${e.to_programme || (beltOf(e.belt_to, prog0).programme) || prog0 || ''}`;
+  const toOpts = toList.map(t => { const v = `${t.belt}|${t.prog || ''}`, other = t.prog && t.prog !== prog0;
+    return `<option value="${esc(v)}"${v === curTo ? ' selected' : ''}>${other ? esc(progLabel(t.prog) === 'Taekwondo' ? 'Dragons' : progLabel(t.prog)) + ' ' : ''}${esc(short(t.belt))}</option>`; }).join('');
+  const pickTo = () => { const [to, pg] = String($('#ebTo').value || '').split('|'); return { to, toProg: pg && pg !== prog0 ? pg : (beltOf(to, prog0).programme || null) }; };   // same program: as before
   openDlg(`<form id="ebForm" class="dlg"><div class="dlg-head"><div><h3>Edit belt</h3><p class="sub">${esc(e.full_name)}</p></div><button class="x" data-close>Close</button></div>
     <div class="field"><label class="label" for="ebFrom">Current belt</label><select id="ebFrom">${opts(e.belt_from)}</select></div>
-    <div class="field"><label class="label" for="ebTo">Grading for</label><select id="ebTo">${opts(e.belt_to)}</select></div>
+    <div class="field"><label class="label" for="ebTo">Grading for</label><select id="ebTo">${toOpts}</select></div>
     <p class="hint">Updates the fee, texts and booking link. <b>Save</b> moves them to the new belt's grading day (asking which, when there's a choice) and re-points their EFC booking. <b>Keep grading session</b> changes the belt but leaves them on this day and EFC session as-is. Either way the belt still needs fixing in EFC — it's flagged on Update EFC.</p>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button type="button" class="btn" id="ebKeep">Keep grading session</button><button class="btn primary" id="ebGo" type="submit">Save</button></div></form>`);
   // Picking a current belt suggests the usual next belt to grade for (still editable)
-  $('#ebFrom').onchange = () => { const b = beltOf($('#ebFrom').value, state.programme); if (b && b.next_belt && belts.some(x => x.belt === b.next_belt)) $('#ebTo').value = b.next_belt; };
+  $('#ebFrom').onchange = () => { const b = beltOf($('#ebFrom').value, state.programme); if (b && b.next_belt) { const v = `${b.next_belt}|${b.next_programme || b.programme || prog0 || ''}`; if ([...$('#ebTo').options].some(o => o.value === v)) $('#ebTo').value = v; } };
   const timeStr = t => { if (!t) return ''; const [h, mi] = String(t).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(mi || 0).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
   // Belt edits go through efc-pull's setbelt: it moves the entry to the right grading day for the new
   // belt (asking which when an age split means several days host it) and re-points the EFC booking.
@@ -1641,10 +1649,9 @@ function editBelt(e) {
   };
   // Keep grading session: change the belt but stay on this day and EFC booking (no move, no re-point).
   const keepSession = async btn => {
-    const from = $('#ebFrom').value, to = $('#ebTo').value;
+    const from = $('#ebFrom').value, { to, toProg } = pickTo();
     if (!from || !to) { toast('Pick both belts'); return; }
-    if (from === e.belt_from && to === e.belt_to) { toast('No belt change to save'); return; }
-    const tb = belts.find(b => b.belt === to), toProg = (beltOf(to, state.programme).programme) || (tb && tb.programme) || null;
+    if (from === e.belt_from && to === e.belt_to && (toProg || null) === (e.to_programme || null)) { toast('No belt change to save'); return; }
     const lbl = btn.textContent; btn.disabled = true; btn.textContent = 'Saving…';
     try { await setBeltCall(from, to, toProg, null, true); dlg.close(); await refreshEntries(); render(); openEntry(e.entry_id); toast('Belt updated — kept this grading session — added to Update EFC', 6000); }
     catch (er) { toast(errMsg(er), 6000); btn.disabled = false; btn.textContent = lbl; }
@@ -1652,10 +1659,9 @@ function editBelt(e) {
   $('#ebKeep').onclick = () => keepSession($('#ebKeep'));
   $('#ebForm').onsubmit = async ev => {
     ev.preventDefault();
-    const from = $('#ebFrom').value, to = $('#ebTo').value;
+    const from = $('#ebFrom').value, { to, toProg } = pickTo();
     if (!from || !to) { toast('Pick both belts'); return; }
     const changed = from !== e.belt_from || to !== e.belt_to;
-    const tb = belts.find(b => b.belt === to), toProg = (beltOf(to, state.programme).programme) || (tb && tb.programme) || null;
     $('#ebGo').disabled = true; $('#ebGo').textContent = 'Saving…';
     if (!changed) {   // only a programme tweak; no belt change, no EFC move
       try { await run(sb.from('cb_entries').update({ to_programme: toProg }).eq('entry_id', e.entry_id), 'Saved'); dlg.close(); await refreshEntries(); render(); openEntry(e.entry_id); }
