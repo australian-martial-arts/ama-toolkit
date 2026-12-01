@@ -1431,7 +1431,7 @@ async function rosterCall(body){
   return data;
 }
 async function reloadRo(){ const { data } = await sb.rpc('cb_ops_day_roster', { p_date: RO.date, p_location: RO.location }); if(data && data.roster){ RO.r = data.roster; RO.slots = JSON.parse(JSON.stringify(RO.r.slots || [])); } $('#roStatus').innerHTML = roTag(RO.r); drawSlots(); drawRoActs(); }
-// approved: make each person's shift in Deputy (published); a usual shift at another school that day is moved, not doubled
+// approved: make each person's shift in Deputy (not published: publish it in Deputy when ready); a usual shift at another school that day is moved, not doubled
 async function deputyRoster(btn, opunit, force){
   if(btn){ btn.disabled = true; btn.textContent = 'Adding…'; }
   roErr('Adding the shifts to Deputy…', true);
@@ -1444,7 +1444,7 @@ async function deputyRoster(btn, opunit, force){
       if(btn){ btn.disabled = false; btn.textContent = 'Add to Deputy'; } return; }
     const bad = (j.results || []).filter(x => !/^shift made|^moved|already|updated in Deputy/.test(x.status)), moved = (j.results || []).filter(x => /^moved|updated in Deputy/.test(x.status));
     await reloadRo(); afterSave();
-    roErr(`Deputy (${j.area}): ${j.made} shift${j.made === 1 ? '' : 's'} made${moved.length ? `. ${moved.map(x => x.name + ' ' + x.status).join('; ')}` : ''}${bad.length ? `. Not added: ${bad.map(x => x.name + ' (' + (x.error || x.status) + ')').join(', ')}` : ''}`, !bad.length);
+    roErr(`Deputy (${j.area}): ${j.made} shift${j.made === 1 ? '' : 's'} added, not published yet${moved.length ? `. ${moved.map(x => x.name + ' ' + x.status).join('; ')}` : ''}${bad.length ? `. Not added: ${bad.map(x => x.name + ' (' + (x.error || x.status) + ')').join(', ')}` : ''}`, !bad.length);
     // Deputy refused because they marked themselves unavailable: Tate and Mark can roster them anyway
     const unav = bad.filter(x => /not available/i.test(x.error || ''));
     if(unav.length && canApprove()){ $('#roDec').hidden = false;
