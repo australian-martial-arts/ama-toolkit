@@ -688,8 +688,10 @@ const siblingsOf=s=>STUDENTS.filter(x=>x.fam===s.fam && x.fam && x.id!==s.id);
 
 const state={ fw:12, fh:10, spotsOut:13, autoBalance:true, groups:[], active:0, grading:0, sel:null, alert:null, profTab:'ov', role:'admin', baseRole:'admin', callout:null, staffHelper:null };
 let dragging=false;
-// Concord and Auburn are smaller halls: groups stand in three rows once there are more than 6
-const SMALL_HALL = () => ['Concord','West','Auburn'].includes(String((typeof DAYINFO!=='undefined'&&DAYINFO&&DAYINFO.location)||''));
+// Concord and Auburn are smaller halls, and so is Marrickville's Tuesday grading: groups stand in three rows once there are more than 6
+const SMALL_HALL = () => { const di=(typeof DAYINFO!=='undefined'&&DAYINFO)||{}, loc=String(di.location||'');
+  if(['Concord','West','Auburn'].includes(loc)) return true;
+  return loc==='Marrickville' && !!di.date && new Date(String(di.date).slice(0,10)+'T12:00:00').getDay()===2; };
 const defRows = n => SMALL_HALL() ? (n>6?3:n>3?2:1) : (n>8?2:1);
 function addGroup(belt){ if(BBMODE()){ state.groups.push({name:'Line '+(state.groups.length+1), belt:null, bb:true, tier:99, belts:[], title:'', order:'young', spots:13, rows:1, status:'future', slots:spotsArr(13)}); recone(); return state.groups[state.groups.length-1]; }
   const spots=state.spotsOut; state.groups.push({name:'', belt:belt||null, belts:belt?[belt]:[], title:'', order:'young', spots, rows:defRows(spots), status:'future', slots:spotsArr(spots)}); recone(); return state.groups[state.groups.length-1]; }
