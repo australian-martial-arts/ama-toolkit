@@ -1736,7 +1736,7 @@ function rsPresentInjectCSS(){ if(document.getElementById('rsPrezCSS')) return; 
   .pz-screen .pz-right{flex:1;min-width:0;display:flex;flex-direction:column}
   .pz-screen .pz-right .pz-mid{margin:0 0 12px}
   @media (max-width:820px){ .pz-screen .pz-split{flex-direction:column} }
-  .pz-screen .pz-allwrap{flex:1;display:flex;flex-direction:column;justify-content:center;gap:clamp(5px,1vh,10px);padding:4px 0;overflow-y:auto;min-height:0}
+  .pz-screen .pz-allwrap{flex:1;display:flex;flex-direction:column;justify-content:flex-start;gap:clamp(5px,1vh,10px);padding:4px 0;overflow-y:auto;min-height:0}
   .pz-screen .pz-allwrap.many{justify-content:flex-start;gap:clamp(4px,.8vh,8px)}
   .pz-screen .pz-row{display:flex;align-items:center;gap:10px;text-align:left;background:#15191700;border:1px solid #242a26;border-radius:12px;padding:clamp(7px,1.1vh,11px) clamp(10px,1.4vw,14px);cursor:pointer}
   .pz-screen .pz-row.on{border-color:var(--accent,#4fae6d);background:rgba(79,174,109,.08)}
@@ -1864,7 +1864,9 @@ function cbMovePanel(part, adults){ const tgt=esc(part.belt)+' → '+esc(nextOf(
     const shown=splitable && !adults ? mv.items.filter(it=>it.age) : mv.items;   // kids-only group: hide the adults-only items
     const badge=it=> splitable ? `<span class="pz-badge ${it.age?'all':'ad'}">${it.age?'Kids &amp; adults':'Adults only'}</span>` : '';
     // size rows to fit the page: more items / longer text -> smaller text, and shrink further on narrow screens (clamp with vw)
-    const maxLen=Math.max(0,...shown.map(it=>(it.text||'').length)), n=shown.length;
+    // sized across every belt on this screen, so side-by-side columns use the same text size
+    const sib=cbPartsFor(state.groups[cbpGi]).map(p=>p.moves[cbpMove]).filter(m=>m&&m.all).map(m=>splitable&&!adults?m.items.filter(it=>it.age):m.items).concat([shown]);
+    const maxLen=Math.max(0,...sib.flat().map(it=>(it.text||'').length)), n=Math.max(...sib.map(x=>x.length));
     const rfs = (n>=4||maxLen>150)?'clamp(12px,1.9vw,15px)' : (n===3||maxLen>90)?'clamp(13px,2.1vw,18px)' : (n===2||maxLen>50)?'clamp(14px,2.3vw,21px)' : 'clamp(15px,2.6vw,25px)';
     const rows=shown.map(it=>{ const on=said.has(saidKey(part.belt, mv.comp, it.ix));
       return `<div class="pz-row${on?' on':''}" data-belt="${esc(part.belt)}" data-comp="${esc(mv.comp)}" data-ix="${it.ix}">${badge(it)}<span class="pz-rtext" style="font-size:${rfs}">${on?'✓ ':''}${esc(it.text)}</span></div>`; }).join('')
