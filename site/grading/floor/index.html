@@ -1941,9 +1941,18 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   cbFitList(el);
 }
 // a long list (self-defence, one-steps, stances): shrink the floor plan, step by step, until the whole list shows without scrolling
+// any move too long for its card (three or four belts share the screen): shrink its text until the whole card shows
+function cbFitMoves(el){
+  el.querySelectorAll('.pz-belt').forEach(card=>{ const mv=card.querySelector('.pz-move'); if(!mv) return;
+    if(mv.dataset.fs0==null) mv.dataset.fs0=mv.style.fontSize||''; mv.style.fontSize=mv.dataset.fs0;   // back to its own size first (a resize may have room again)
+    let fs=parseFloat(getComputedStyle(mv).fontSize)||30, n=0;
+    while(card.scrollHeight>card.clientHeight+1 && fs>13 && n++<40){ fs=Math.max(13, fs*0.92); mv.style.setProperty('font-size', fs+'px', 'important'); }
+  });
+}
 window.addEventListener('resize',()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden) cbFitList(el); });
 function cbFitList(el){
   const lay=el.querySelector('.pz-layout'); if(!lay) return;
+  cbFitMoves(el);
   const over=()=>[...el.querySelectorAll('.pz-allwrap')].some(w=>w.scrollHeight>w.clientHeight+2);
   lay.style.flex=''; if(!el.querySelector('.pz-allwrap')) return;
   for(const f of [0.8,0.62,0.48,0.36,0.26]){ if(!over()) break; lay.style.flex=String(f); void lay.offsetWidth; }
