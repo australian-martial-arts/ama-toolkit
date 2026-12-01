@@ -137,7 +137,7 @@ function show(r) {
   $('#title').textContent = `${r.first}'s grading photo`;
   $('#sub').textContent = [r.belt_to ? `Congratulations on your ${r.belt_to}!` : '', r.date ? `AMA ${r.school || ''}, ${fmtDate(r.date)}` : ''].filter(Boolean).join(' ');
   if (r.photo) {
-    $('#img').src = r.url; $('#img').alt = `${r.first} with the Grandmaster`; $('#img').hidden = false;
+    $('#img').src = r.url; $('#img').alt = `${r.first}'s grading photo`; $('#img').hidden = false;
     $('#save').hidden = false; $('#tip').hidden = false;
   }
   // Several photos (the black belt gradings): a gallery with select + zip download, full-size viewer
