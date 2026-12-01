@@ -1759,6 +1759,9 @@ function rsPresentInjectCSS(){ if(document.getElementById('rsPrezCSS')) return; 
   .pz-screen .pz-mid.many .pz-bname{font-size:clamp(18px,2vw,26px)}.pz-screen .pz-mid.many .pz-head{font-size:clamp(13px,1.3vw,17px);margin:2px 0}
   .pz-screen .pz-mid.many .pz-count{font-size:13px;margin-top:4px}
   .pz-screen .floor .instr.front-bot{top:auto;bottom:8px}
+  .pz-screen .pz-mid.zoomed{display:flex}.pz-screen .pz-mid.zoomed .pz-belt{display:none}.pz-screen .pz-mid.zoomed .pz-belt.zoom{display:flex;flex:1}   /* number key: one belt full size */
+  .pz-screen .pz-mid.zoomed .pz-belt.zoom .pz-move{font-size:clamp(26px,3vw,46px)!important}.pz-screen .pz-mid.zoomed .pz-belt.zoom .pz-next-lbl,.pz-screen .pz-mid.zoomed .pz-belt.zoom .pz-bar{display:block}
+  .pz-screen .pz-keys{color:#5f685f;font-size:12px;text-align:center;margin-top:2px}.pz-screen .pz-keys kbd{font:inherit;font-weight:700;color:#9aa39a;border:1px solid #333a35;border-radius:4px;padding:0 5px}
   .pz-screen .pz-mid.many .pz-move{font-size:clamp(20px,2.6vw,38px) !important;padding:6px 0}
   .pz-screen .pz-bname[data-bc]{border-top:6px solid var(--bc);padding-top:6px;border-radius:4px}
   @media (max-width:640px){.pz-screen .pz-mid{flex-direction:column;gap:12px}.pz-screen .pz-mid.many{grid-template-columns:1fr}.pz-screen .pz-move{font-size:clamp(30px,9vw,48px)}}`;
@@ -1873,7 +1876,19 @@ function cbMax(g){ return Math.max(1, cbCurrMax(g)+cbSharedSections(g).length); 
 function openCbPresent(gi, move){ const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a]; if(!g||!cbPartsFor(g).length) return toast('No curriculum for this group.',3500);
   cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=false; rsPresentInjectCSS();
   let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; renderCbPresent(); }
-function cbPresentClose(){ const el=document.getElementById('cbPresent'); if(el) el.hidden=true; savePos(); render(); }
+let CBP_ZOOM=null;   // index of the belt card enlarged with a number key, or null
+// keyboard on the present screens: Space / Enter / → next, ← back, 1-4 enlarge one belt (same key again or Esc to go back), Esc close
+document.addEventListener('keydown',e=>{
+  const cb=document.getElementById('cbPresent'), rs=document.getElementById('rsPresent');
+  const scr=(cb&&!cb.hidden)?cb:(rs&&!rs.hidden)?rs:null; if(!scr) return;
+  if(e.ctrlKey||e.metaKey||e.altKey||/^(INPUT|TEXTAREA|SELECT)$/.test((e.target&&e.target.tagName)||'')||(e.target&&e.target.isContentEditable)) return;
+  const click=sel=>{ const b=scr.querySelector(sel); if(b&&!b.disabled){ e.preventDefault(); b.click(); return true; } return false; };
+  if(e.key===' '||e.key==='Enter'||e.key==='ArrowRight'||e.key==='PageDown'){ click('#cbNext')||click('#pzNext'); return; }
+  if(e.key==='ArrowLeft'||e.key==='PageUp'){ click('#cbPrev')||click('#pzPrev'); return; }
+  if(e.key==='Escape'){ e.preventDefault(); if(scr===cb&&CBP_ZOOM!=null){ CBP_ZOOM=null; renderCbPresent(); } else click('.pz-x'); return; }
+  if(scr===cb && /^[1-4]$/.test(e.key)){ const n=+e.key-1, cards=cb.querySelectorAll('.pz-mid > .pz-belt'); if(cards.length<2||n>=cards.length) return; e.preventDefault(); CBP_ZOOM=(CBP_ZOOM===n?null:n); renderCbPresent(); }
+});
+function cbPresentClose(){ CBP_ZOOM=null; const el=document.getElementById('cbPresent'); if(el) el.hidden=true; savePos(); render(); }
 // remember which group tab / present position you were on, so a reload comes back to it (per day, this device)
 function savePos(){ try{ const el=document.getElementById('cbPresent'), rl=document.getElementById('rsLive'), rp=document.getElementById('rsPresent');
   const rs=(RS&&rl&&!rl.hidden)?{slot:RS.slot,gnum:RS.gnum,glabel:RS.glabel,present:!!(rp&&!rp.hidden)}:null;
@@ -1938,8 +1953,9 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   }
   if(CBP_ASK){ cbAskNext(el); return; }
   const atEnd=cbpMove>=max-1, lastG=cbpGi>=state.groups.length-1;
-  const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext">${atEnd?'Finish group ›':'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div>`;
+  const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext">${atEnd?'Finish group ›':'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div><div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back${parts.length>1?' · <kbd>1</kbd>–<kbd>'+Math.min(4,parts.length)+'</kbd> enlarge a belt':''} · <kbd>Esc</kbd> ${CBP_ZOOM!=null?'show all belts':'close'}</div>`;
   el.innerHTML=top+`<div class="pz-split">${layout}<div class="pz-right">${mid}${foot}</div></div>`; savePos();
+  { const cards=[...el.querySelectorAll('.pz-mid > .pz-belt')]; if(CBP_ZOOM!=null && cards[CBP_ZOOM]){ cards[CBP_ZOOM].classList.add('zoom'); cards[CBP_ZOOM].parentElement.classList.add('zoomed'); } else CBP_ZOOM=null; }
   el.querySelector('.pz-x').onclick=cbPresentClose;
   el.querySelector('#cbNext').onclick=()=>{ if(cbpMove<max-1) cbpMove++; else { CBP_ASK=true; } renderCbPresent(); };   // end of a group: finish it and ask who's next
   el.querySelector('#cbPrev').onclick=()=>{ if(cbpMove>0) cbpMove--; else if(cbpGi>0){ cbpGi--; cbpMove=cbMax(state.groups[cbpGi])-1; } renderCbPresent(); };
