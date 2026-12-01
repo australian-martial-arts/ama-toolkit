@@ -1813,7 +1813,27 @@ function cbGroupHasAdults(g){ return !!(g && (g.slots||[]).some(id=>{ const s=id
 // round-style components that carry no move checklist — shown as a section to run on the floor
 const CB_ACTIVITY=new Map([['Pad Sparring','Pad sparring round'],['Free Sparring','Free sparring round'],['Group Sparring','Group sparring'],['Board Breaking','Board breaking']]);
 // ---- Coloured belt Present mode: the selected group's belt curriculum (CURR) big, one move at a time ----
-let cbpGi=0, cbpMove=0;
+let cbpGi=0, cbpMove=0, CBP_ASK=false;
+// end of a group on the present screen: mark it finished, then pick which group goes next (not just the next tab)
+function cbAskNext(el){
+  const gi=cbpGi, g=state.groups[gi]; if(g && g.status!=='past') setStatus(gi,'past');
+  const left=state.groups.map((x,i)=>({x,i})).filter(o=>o.i!==gi && o.x.status!=='past' && o.x.slots.some(v=>v!=null));
+  const card=o=>{ const mem=o.x.slots.filter(v=>v!=null), here=mem.filter(id=>!absentIds.has(id)).length;
+    return `<button class="pz-pick" data-gi="${o.i}"><span class="cone" style="${coneSt(o.x)}">${o.x.cone||'?'}</span><span class="pk-t"><b>${o.x.cc?esc(o.x.cc)+' Cone':gword()+' '+(o.x.cone||'?')}</b><small>${esc(beltsOf(o.x).join(' + '))} · ${here} of ${mem.length} here</small></span></button>`; };
+  el.innerHTML=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${g?(g.cc?esc(g.cc)+' Cone':gword()+' '+(g.cone||'?'))+' finished':''}</span><button class="pz-x" title="Close">✕</button></div>
+    <div class="pz-ask"><h2>${left.length?'Who’s next?':'All groups are done'}</h2>${left.map(card).join('')}
+    <div class="pz-ask-act"><button class="pz-prev" id="cbUndoFin">‹ Back to this group</button><button class="pz-prev" id="cbAskClose">Close</button></div></div>`;
+  el.querySelector('.pz-x').onclick=()=>{ CBP_ASK=false; cbPresentClose(); };
+  el.querySelector('#cbAskClose').onclick=()=>{ CBP_ASK=false; cbPresentClose(); };
+  el.querySelector('#cbUndoFin').onclick=()=>{ CBP_ASK=false; setStatus(gi,'current'); renderCbPresent(); };
+  el.querySelectorAll('.pz-pick').forEach(b=>b.onclick=()=>{ const n=+b.dataset.gi; CBP_ASK=false; setStatus(n,'current'); cbpGi=n; cbpMove=0; renderCbPresent(); });
+  if(!document.getElementById('pzAskCSS')){ const st=document.createElement('style'); st.id='pzAskCSS';
+    st.textContent=`.pz-ask{max-width:720px;margin:4vh auto;display:flex;flex-direction:column;gap:12px;padding:0 16px}.pz-ask h2{font-size:clamp(28px,4vw,44px);margin:0 0 8px;text-align:center}
+    .pz-pick{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:16px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit;text-align:left;cursor:pointer}
+    .pz-pick:active{transform:scale(.99)}.pz-pick .cone{width:52px;height:52px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:24px;flex:none}
+    .pz-pick .pk-t{display:flex;flex-direction:column;gap:3px}.pz-pick b{font-size:24px}.pz-pick small{font-size:16px;opacity:.75}
+    .pz-ask-act{display:flex;gap:10px;justify-content:center;margin-top:10px}`; document.head.appendChild(st); }
+}
 // shown as one list instead of one move at a time: CB_SHOW_ALL, plus White belt stances
 const cbAllAtOnce=(comp,belts)=>CB_SHOW_ALL.has(comp)||(comp==='Stances'&&belts.includes('White'));
 function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu.cats||{}, out=[];
@@ -1845,7 +1865,7 @@ function cbSharedSections(g){ if(!g) return []; const seen=new Set(), out=[];
 function cbCurrMax(g){ const p=cbPartsFor(g); return Math.max(0, ...p.map(x=>x.moves.length)); }
 function cbMax(g){ return Math.max(1, cbCurrMax(g)+cbSharedSections(g).length); }
 function openCbPresent(gi, move){ const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a]; if(!g||!cbPartsFor(g).length) return toast('No curriculum for this group.',3500);
-  cbpGi=a; cbpMove=Math.max(0,move|0); rsPresentInjectCSS();
+  cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=false; rsPresentInjectCSS();
   let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; renderCbPresent(); }
 function cbPresentClose(){ const el=document.getElementById('cbPresent'); if(el) el.hidden=true; savePos(); render(); }
 // remember which group tab / present position you were on, so a reload comes back to it (per day, this device)
@@ -1902,11 +1922,12 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     const adults=cbGroupHasAdults(g);
     mid=`<div class="pz-mid${parts.length>2?' many':''}">${parts.map(p=>cbMovePanel(p,adults).replace('<div class="pz-bname">',`<div class="pz-bname" data-bc style="--bc:${beltC(p.belt)}">`)).join('')||'<div class="pz-belt"><div class="pz-move done">No curriculum for this group.</div></div>'}</div>`;
   }
+  if(CBP_ASK){ cbAskNext(el); return; }
   const atEnd=cbpMove>=max-1, lastG=cbpGi>=state.groups.length-1;
-  const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext" ${(atEnd&&lastG)?'disabled':''}>${atEnd?(lastG?'Done':'Next group ›'):'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div>`;
+  const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext">${atEnd?'Finish group ›':'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div>`;
   el.innerHTML=top+`<div class="pz-split">${layout}<div class="pz-right">${mid}${foot}</div></div>`; savePos();
   el.querySelector('.pz-x').onclick=cbPresentClose;
-  el.querySelector('#cbNext').onclick=()=>{ if(cbpMove<max-1) cbpMove++; else if(cbpGi<state.groups.length-1){ cbpGi++; cbpMove=0; } renderCbPresent(); };
+  el.querySelector('#cbNext').onclick=()=>{ if(cbpMove<max-1) cbpMove++; else { CBP_ASK=true; } renderCbPresent(); };   // end of a group: finish it and ask who's next
   el.querySelector('#cbPrev').onclick=()=>{ if(cbpMove>0) cbpMove--; else if(cbpGi>0){ cbpGi--; cbpMove=cbMax(state.groups[cbpGi])-1; } renderCbPresent(); };
   const tog=(b,c,i)=>{ const k=saidKey(b,c,+i); said.has(k)?said.delete(k):said.add(k); renderCbPresent(); };
   el.querySelectorAll('.pz-belt[data-ix]').forEach(p=>p.onclick=()=>tog(p.dataset.belt,p.dataset.comp,p.dataset.ix));   // single-move cards: tap anywhere
