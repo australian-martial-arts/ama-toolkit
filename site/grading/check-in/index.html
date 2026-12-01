@@ -16,7 +16,7 @@
   --bg:#0f1713; --panel:#15201a; --raise:#1b2821; --ink:#edf2ee; --ink-2:#a3b5a9; --ink-3:#74897b;
   --line:#253629; --line-2:#31473a; --accent:#f5c518; --accent-ink:#14130a;
   --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 30px rgba(0,0,0,.45);
-  --danger:#ef8a73; --ok:#2f9e5b; --key:#1b2821; --key-press:#31473a;
+  --danger:#ef8a73; --ok:#2f9e5b; --key:var(--raise); --key-press:var(--line-2);   /* keys follow the light/dark theme (theme.css sets --raise) */
   color-scheme:dark;
 }
 *{box-sizing:border-box}
@@ -39,10 +39,22 @@ h1{font-family:"Barlow Semi Condensed";font-weight:600;font-size:30px;margin:18p
   display:grid;place-items:center;font-family:"Barlow Semi Condensed";font-weight:700;font-size:30px}
 .code-cell.filled{border-color:var(--accent)}
 .code-err{color:var(--danger);font-weight:600;font-size:14px;height:20px;margin:6px 0 0}
-.kp{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;width:min(320px,100%);margin:18px auto 0}
-.kp button{height:58px;border:1px solid var(--line);background:var(--key);color:var(--ink);border-radius:12px;
-  font-family:"Barlow Semi Condensed";font-weight:600;font-size:24px;box-shadow:var(--shadow)}
-.kp button:active{background:var(--key-press)}
+.kp{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;width:min(380px,100%);margin:18px auto 0}
+.kp button{height:64px;border:2px solid var(--line-2);background:var(--key);color:var(--ink);border-radius:14px;
+  font-family:"Barlow Semi Condensed";font-weight:700;font-size:30px;box-shadow:0 1px 2px rgba(0,0,0,.15);-webkit-tap-highlight-color:transparent}
+.kp button:active{background:var(--key-press);transform:scale(.97)}
+.kp button.l{background:color-mix(in srgb,var(--accent) 22%,var(--key));color:var(--ink);border-color:color-mix(in srgb,var(--accent) 55%,var(--line-2))}
+.kp button.del{font-size:24px}
+.kp button.ok{grid-column:span 2;background:var(--ok);border-color:var(--ok);color:#fff;font-size:24px}
+.kp button.ok:disabled{opacity:.4}
+.code-cell{width:56px;height:70px;font-size:36px}
+.code-cell.cur{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 35%,transparent)}
+/* landscape tablets: title and code on the left, keypad on the right */
+@media (orientation:landscape) and (min-width:700px){
+  .code-card{width:min(900px,100%);display:grid;grid-template-columns:1fr 1fr;gap:10px 48px;align-items:center;text-align:left}
+  .code-card .intro{grid-column:1}.code-card .kp{grid-column:2;grid-row:1;margin:0;width:100%}
+  .code-card .logo{margin:0}.code-box{justify-content:flex-start}
+}
 .kp .wide{grid-column:span 1}
 
 /* ---- kiosk (name) screen ---- */
@@ -112,11 +124,13 @@ h1{font-family:"Barlow Semi Condensed";font-weight:600;font-size:30px;margin:18p
 <!-- CODE SCREEN -->
 <section id="codeScreen" class="screen on">
   <div class="code-card">
+    <div class="intro">
     <div class="logo">A</div>
     <h1>Grading Check-In</h1>
-    <p class="sub">Enter the code shown on the grading screen to start this station.</p>
+    <p class="sub">Enter the 5-character code shown on the grading screen to start this station. It only uses 0–9 and A–F.</p>
     <div class="code-box" id="codeBox"></div>
     <p class="code-err" id="codeErr"></p>
+    </div>
     <div class="kp" id="codeKp"></div>
   </div>
 </section>
@@ -167,23 +181,22 @@ const fmtDay=d=>{ if(!d) return ''; const [y,m,dd]=String(d).slice(0,10).split('
 
 // ---------- state ----------
 let CODE='', STUDENTS=[], DAY={}, q='', feedT=null, doneT=null, codeChars='', DONE=null;
-const CODE_LEN=4;   // display cells (code is 4–8; cells grow as typed, min 4)
+const CODE_LEN=5;   // codes are 5 characters, 0-9 and A-F (cb_floor_set_code); it checks as soon as the 5th is in
 
 // ---------- code screen ----------
 function renderCodeBox(){
   const n=Math.max(CODE_LEN,codeChars.length||CODE_LEN), box=$('#codeBox'); box.innerHTML='';
-  for(let i=0;i<n;i++){ const c=document.createElement('div'); c.className='code-cell'+(codeChars[i]?' filled':''); c.textContent=codeChars[i]||''; box.appendChild(c); }
+  for(let i=0;i<n;i++){ const c=document.createElement('div'); c.className='code-cell'+(codeChars[i]?' filled':'')+(i===codeChars.length?' cur':''); c.textContent=codeChars[i]||''; box.appendChild(c); }
+  const ok=$('#codeKp .ok'); if(ok) ok.disabled=codeChars.length<4;
 }
 function buildCodeKp(){
-  const kp=$('#codeKp'); const keys=['1','2','3','4','5','6','7','8','9','⌫','0','OK'];
-  kp.innerHTML=keys.map(k=>`<button data-k="${k}">${k}</button>`).join('');
-  // a second compact alpha strip for letter codes
-  const alpha='ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
-  const strip=document.createElement('div'); strip.className='kp'; strip.style.gridTemplateColumns='repeat(9,1fr)'; strip.style.marginTop='10px'; strip.style.width='min(360px,100%)';
-  strip.innerHTML=alpha.map(a=>`<button data-k="${a}" style="height:42px;font-size:17px">${a}</button>`).join('');
-  kp.after(strip);
-  const all=[...kp.querySelectorAll('button'),...strip.querySelectorAll('button')];
-  all.forEach(b=>tap(b,()=>codeKey(b.dataset.k)));
+  // one pad with just the characters a code can have: 0-9 and A-F
+  const kp=$('#codeKp'); const keys=['1','2','3','A','4','5','6','B','7','8','9','C','D','0','E','F','⌫','OK'];
+  kp.innerHTML=keys.map(k=>`<button data-k="${k}" class="${/[A-F]/.test(k)?'l':k==='OK'?'ok':k==='⌫'?'del':''}">${k==='⌫'?'Delete':k}</button>`).join('');
+  kp.querySelectorAll('button').forEach(b=>tap(b,()=>codeKey(b.dataset.k)));
+  // a physical keyboard works too
+  document.addEventListener('keydown',e=>{ if(!$('#codeScreen').classList.contains('on')) return;
+    if(e.key==='Backspace') codeKey('⌫'); else if(e.key==='Enter') codeKey('OK'); else if(/^[0-9a-f]$/i.test(e.key)) codeKey(e.key); });
 }
 function codeKey(k){
   $('#codeErr').textContent='';
@@ -191,7 +204,7 @@ function codeKey(k){
   if(k==='OK'){ submitCode(); return; }
   if(codeChars.length>=8) return;
   codeChars+=k.toUpperCase(); renderCodeBox();
-  if(codeChars.length>=4){}  // allow OK any time ≥4
+  if(codeChars.length===CODE_LEN) submitCode();   // checks straight away once all 5 are in
 }
 async function submitCode(){
   const code=codeChars.trim();
