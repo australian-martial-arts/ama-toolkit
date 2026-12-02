@@ -200,7 +200,7 @@ function show(r) {
   $('#error').hidden = true;
   const money = n => '$' + Number(n).toFixed(n % 1 ? 2 : 0);
   const fee = r.fee != null ? money(r.fee) : '';
-  const hasFee = r.fee > 0, done = !!(r.booked || r.paid), open = !r.closed && !r.booking_closed;
+  const hasFee = r.fee > 0, done = !!(r.booked || r.paid), open = !r.closed && !r.booking_closed && !r.overdue;   // overdue: pay that with us first
   const day = fmtDate(r.date);
   $('#school').textContent = r.school ? `AMA ${r.school}` : 'Grading booking';
   $('#info').hidden = false;
@@ -253,6 +253,7 @@ function show(r) {
   if (open && hasFee && !r.card && !r.paid && !r.booked) showError(`Online payment isn't available for this grading. Please call us on ${r.phone || PHONE} to book.`, r.phone);
   if (r.closed && !done) showError('This grading has finished.');
   else if (r.booking_closed && !done) showError(`Bookings for this grading have closed. Please call us on ${r.phone || PHONE}.`, r.phone);
+  if (r.overdue && !done && !r.closed) showError(r.overdue_msg, r.phone);
   if (r.error && r.first) showError(r.error, r.phone);
 }
 // An error, with the phone number as a tap-to-call link

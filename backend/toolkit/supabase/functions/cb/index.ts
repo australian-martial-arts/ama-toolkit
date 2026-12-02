@@ -865,7 +865,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: m } = await db.from('efc_members').select('member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email').eq('member_key', e.member_key).maybeSingle();
       const email = m && [m.email, m.guardian_email].find(v => v && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v));
       if (!email) return;
-      const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring').eq('id', 1).maybeSingle();
+      const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring, overdue_block, overdue_from, overdue_min').eq('id', 1).maybeSingle();
       const when = new Date(d.grading_date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const et = entryTime(d, e); const t = et ? String(et).slice(0, 5).split(':').map(Number) : null;
       const HOW = { card: 'card', cash: 'cash', eftpos: 'EFTPOS', transfer: 'bank transfer', other: '' };
@@ -881,6 +881,19 @@ export async function handle(req, db, env = {}, http = fetch) {
         await log('sent');
       } catch (er) { await log('failed', { error: String(er.message || er).slice(0, 500) }); }
     } catch (er) { console.error(er); }
+  };
+  // What the member owes AMA that's overdue in EFC (their own school's record), or null if it can't be checked
+  const efcOverdue = async (e, d) => {
+    try {
+      const memberId = e.member_key && e.member_key.startsWith('efc:') ? e.member_key.slice(4) : null; if (!memberId) return null;
+      const { data: m } = await db.from('efc_members').select('efc_reference, location').eq('member_key', e.member_key).maybeSingle();
+      const own = e.school || (m && m.location) || refSchool(m && m.efc_reference) || d.location;
+      const locId = EFC_LOCATIONS[own], key = env['EFC_API_KEY_' + String(own || '').toUpperCase()];
+      if (!locId || !key) return null;
+      const r = await http(`https://api.efcaquila.net/version/1/locations/${locId}/members/${memberId}`, { headers: { 'X-API-KEY': key, 'Accept': 'application/json' } });
+      if (!r.ok) return null;
+      const j = await r.json().catch(() => null); return j ? (+j.overdueBalance || 0) : null;
+    } catch (er) { console.error(er); return null; }
   };
   // Send the booking to the booking sheet (or a Zapier hook); a Zap then books the EFC session
   const bookEntry = async (e, d) => {
@@ -1289,7 +1302,7 @@ export async function handle(req, db, env = {}, http = fetch) {
 
     // ---- Families (no sign-in): the booking link ----
     if (body.action === 'info' || body.action === 'book' || body.action === 'pay') {
-      const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring').eq('id', 1).maybeSingle();
+      const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring, overdue_block, overdue_from, overdue_min').eq('id', 1).maybeSingle();
       const phone = (cs && cs.contact_phone) || '(02) 9569 1943';
       const bring = String((cs && cs.email_bring) || BRING).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
       let x = await entryByToken(db, body.token);
@@ -1320,7 +1333,16 @@ export async function handle(req, db, env = {}, http = fetch) {
       // Black belt essay still to submit (shown on the booking page as its own section)
       if (d.bb) { const eu = await essayUrlFor(db, e, d); if (eu) info.essay_url = eu; }
       const shutMsg = `Bookings for this grading have closed. Please call us on ${phone}.`;
+      // Overdue fees first (Settings > Overdue balances, off until switched on; only gradings from the chosen date)
+      if (cs && cs.overdue_block && !e.paid && !e.booked_at && !info.closed && (!cs.overdue_from || String(d.grading_date) >= String(cs.overdue_from))) {
+        const owe = await efcOverdue(e, d);
+        if (owe != null && owe >= (+cs.overdue_min || 1)) {
+          info.overdue = Math.round(owe * 100) / 100;
+          info.overdue_msg = `There's an overdue balance of $${owe.toFixed(owe % 1 ? 2 : 0)} on ${first(e.full_name)}'s account. Please pay it with us first, then you can book the grading. Call us on ${phone} or pay at the front desk.`;
+        }
+      }
       if (body.action === 'info') return json(info);
+      if (info.overdue && !e.paid && !e.booked_at) return json({ ...info, ok: false, error: info.overdue_msg });
       if (body.action === 'book') {
         if (e.booked_at) return json({ ...info, booked: true });
         if (info.closed) return json({ ...info, ok: false, error: 'This grading has finished.' });
@@ -3719,7 +3741,7 @@ export async function handle(req, db, env = {}, http = fetch) {
           const dayBy = Object.fromEntries((ds || []).map(d => [d.day_id, d]));
           const ms = await selectIn('efc_members', 'member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth', 'member_key', (ents || []).map(e => e.member_key));
           const memBy = Object.fromEntries((ms || []).map(m => [m.member_key, m]));
-          const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring').eq('id', 1).maybeSingle();
+          const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring, overdue_block, overdue_from, overdue_min').eq('id', 1).maybeSingle();
           const bring = String((cs && cs.email_bring) || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean);
           const prepOpen = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' }) <= PREP.closes;
           const emailOf = m => [m && m.guardian_email, m && m.email].find(v => v && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) || null;

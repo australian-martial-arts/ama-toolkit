@@ -2787,6 +2787,9 @@ function renderSettings() {
       <div class="field"><label for="sHook">Booking sheet address</label><input type="url" id="sHook" value="${esc(st.booking_webhook || '')}" placeholder="https://script.google.com/macros/s/.../exec">
         <p class="hint">Bookings are added to your Google Sheet, and the Zap books the EFC session. Set it up with <a href="https://github.com/theggatonklenner/theggatonklenner.github.io/blob/main/tools/booking-sheet.gs" target="_blank" rel="noopener">the booking sheet script</a>. A Zapier Catch Hook address also works.</p>
         <div class="row"><span class="hint">Key for the script:</span><code id="sKey" style="user-select:all;overflow-wrap:anywhere">${esc(st.booking_key || 'run coloured-belts-7.sql')}</code><button type="button" class="btn sm" id="copyKey">Copy key</button></div></div>
+      <div class="field"><label><input type="checkbox" id="sOverdue" ${st.overdue_block ? 'checked' : ''}> Overdue fees must be paid before booking a grading</label>
+        <div class="row"><span class="hint">For gradings from</span><input type="date" id="sOverdueFrom" value="${esc(st.overdue_from || '')}" style="max-width:170px"><span class="hint">if they owe at least $</span><input type="number" id="sOverdueMin" min="1" step="1" value="${esc(st.overdue_min ?? 1)}" style="max-width:80px"></div>
+        <p class="hint">Off until ticked. When on, the booking link checks EFC: anyone with an overdue balance sees how much they owe and is asked to pay it with us first, and can't pay or book online until it's cleared. Payments staff record at the desk aren't blocked.</p></div>
       <div class="row"><button class="btn primary" type="submit" id="saveMsgs">Save</button><button class="btn" type="button" id="checkTexts">Check texting</button></div></form>
     <section class="panel" id="notifyPanel">
       <h3>Phone notifications</h3>
@@ -2828,7 +2831,7 @@ function renderSettings() {
     const hook = $('#sHook').value.trim();
     if (hook && !/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(hook) && !/^https:\/\/hooks\.zapier\.com\//.test(hook)) return toast('The booking sheet address should look like https://script.google.com/macros/s/.../exec (or a Zapier hook address)', 7000);
     const tpl = {}; $$('#msgForm textarea[data-col]').forEach(t => { if (t.value.trim()) tpl[t.dataset.col] = t.value.trim(); });
-    const f = { ...tpl, booking_webhook: hook || null, contact_phone: $('#sPhone').value.trim() || '(02) 9569 1943', alert_phone: $('#sAlert').value.trim() || null, ...($('#sBring').value.trim() ? { email_bring: $('#sBring').value.trim() } : {}), updated_at: new Date().toISOString() };
+    const f = { ...tpl, booking_webhook: hook || null, contact_phone: $('#sPhone').value.trim() || '(02) 9569 1943', alert_phone: $('#sAlert').value.trim() || null, ...($('#sBring').value.trim() ? { email_bring: $('#sBring').value.trim() } : {}), overdue_block: $('#sOverdue').checked, overdue_from: $('#sOverdueFrom').value || null, overdue_min: Math.max(1, +$('#sOverdueMin').value || 1), updated_at: new Date().toISOString() };
     try { await run(sb.from('cb_settings').update(f).eq('id', 1), 'Saved'); Object.assign(state.settings, f); }
     catch (er) { toast(errMsg(er), 6000); }
   };
