@@ -854,6 +854,11 @@ function fillCardFull(gi){ const g=state.groups[gi]; if(!g) return;
 function setStatus(gi,st){ if(st==='current'){ state.groups.forEach((g,j)=>{ if(j!==gi && g.status==='current'){ g.status='future'; persistGroup(j,{status:'future'}); } }); state.active=gi; } /* starting a group never marks another finished: only Finish does */ if(st==='past') fillCardFull(gi); state.groups[gi].status=st; persistGroup(gi,{status:st}); render(); }
 function setSpots(g,n){ n=Math.max(1,Math.min(40,n)); const ids=g.slots.filter(x=>x!=null); g.spots=n; g.slots=spotsArr(n);
   ids.slice(0,n).forEach((id,k)=>g.slots[k]=id); ids.slice(n).forEach(id=>{ if(!placeLate(id)) state.alert=byId(id); }); }
+// students in the order they stand: front row first, then left to right as the instructors at the front see them
+function floorOrder(g){ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
+  const out=pos.map((p,i)=>({p,s:byId(lay[i])})).filter(o=>o.s).sort((a,b)=>Math.round(a.p.y)-Math.round(b.p.y)||b.p.x-a.p.x).map(o=>o.s);
+  const seen=new Set(out.map(s=>s.id)); g.slots.filter(x=>x!=null&&!seen.has(x)).map(byId).filter(Boolean).forEach(s=>out.push(s));   // anyone past the last spot goes on the end
+  return out; }
 function layoutFor(g){ const a=g.slots.slice(0,g.spots); while(a.length<g.spots) a.push(null); return a; }
 const pad=x=>Math.max(6,Math.min(94,x));
 // stand them in one line, or two rows in line — the back row stands directly behind the front row (same columns),
@@ -962,7 +967,7 @@ function renderStaff(){
     </div>
     <div class="staff-groups">
       ${groups.map(g=>{
-        const mem=g.slots.filter(x=>x!=null).map(byId).filter(Boolean).sort((a,b)=>a.age-b.age||beltR(a.belt)-beltR(b.belt)||a.name.localeCompare(b.name));
+        const mem=floorOrder(g);   // same order as they stand on the floor
         const here=mem.filter(s=>!absentIds.has(s.id)).length;
         const tag=g.status==='current'?' · LIVE':g.status==='past'?' · done':'';
         return `<div class="sg ${g.status}">
@@ -1138,7 +1143,7 @@ function render(){
     $$('#floor .wn-row').forEach(b=>b.onclick=()=>{ state.callout=+b.dataset.call; render(); });
   } else if(sMode==='callout'){
     floor.className='floor callout';
-    const mem=booked.map(byId).filter(Boolean).sort((a,b)=>a.age-b.age||beltR(a.belt)-beltR(b.belt)||a.name.localeCompare(b.name));
+    const mem=floorOrder(g).filter(x=>booked.includes(x.id));   // same order as they stand on the floor
     floor.innerHTML=`<div class="colist">
       <div class="co-head"><span>Tap anyone who’s arrived to check them in</span><span class="co-count">${hereIds.length}/${mem.length} here</span></div>
       ${mem.map(s=>{ const here=!absentIds.has(s.id); return `<button class="co-row ${here?'here':'away'}" data-co="${s.id}">
@@ -1824,17 +1829,18 @@ const CB_ACTIVITY=new Map([['Pad Sparring','Pad sparring round'],['Free Sparring
 let cbpGi=0, cbpMove=0, CBP_ASK=false;
 // end of a group on the present screen: mark it finished, then pick which group goes next (not just the next tab)
 function cbAskNext(el){
-  const gi=cbpGi, g=state.groups[gi]; if(g && g.status!=='past') setStatus(gi,'past');
-  const left=state.groups.map((x,i)=>({x,i})).filter(o=>o.i!==gi && o.x.status!=='past' && o.x.slots.some(v=>v!=null));
+  const start=CBP_ASK==='start';   // just opened: pick which group goes first (nothing is finished)
+  const gi=cbpGi, g=start?null:state.groups[gi]; if(g && g.status!=='past') setStatus(gi,'past');
+  const left=state.groups.map((x,i)=>({x,i})).filter(o=>(start||o.i!==gi) && o.x.status!=='past' && o.x.slots.some(v=>v!=null) && cbPartsFor(o.x).length);
   const card=o=>{ const mem=o.x.slots.filter(v=>v!=null), here=mem.filter(id=>!absentIds.has(id)).length;
-    return `<button class="pz-pick" data-gi="${o.i}"><span class="cone" style="${coneSt(o.x)}">${o.x.cone||'?'}</span><span class="pk-t"><b>${o.x.cc?esc(o.x.cc)+' Cone':gword()+' '+(o.x.cone||'?')}</b><small>${esc(beltsOf(o.x).join(' + '))} · ${here} of ${mem.length} here</small></span></button>`; };
-  el.innerHTML=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${g?(g.cc?esc(g.cc)+' Cone':gword()+' '+(g.cone||'?'))+' finished':''}</span><button class="pz-x" title="Close">✕</button></div>
-    <div class="pz-ask"><h2>${left.length?'Who’s next?':'All groups are done'}</h2>${left.map(card).join('')}
-    <div class="pz-ask-act"><button class="pz-prev" id="cbUndoFin">‹ Back to this group</button><button class="pz-prev" id="cbAskClose">Close</button></div></div>`;
+    return `<button class="pz-pick" data-gi="${o.i}"><span class="cone" style="${coneSt(o.x)}">${o.x.cone||'?'}</span><span class="pk-t"><b>${o.x.cc?esc(o.x.cc)+' Cone':gword()+' '+(o.x.cone||'?')}</b><small>${esc(beltsOf(o.x).join(' + '))} · ${here} of ${mem.length} here${o.x.status==='current'?' · live now':''}</small></span></button>`; };
+  el.innerHTML=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${g?(g.cc?esc(g.cc)+' Cone':gword()+' '+(g.cone||'?'))+' finished':'Present'}</span><button class="pz-x" title="Close">✕</button></div>
+    <div class="pz-ask"><h2>${!left.length?'All groups are done':start?(state.groups.some(x=>x.status==='past')?'Which group?':'Which group first?'):'Who’s next?'}</h2>${left.map(card).join('')}
+    <div class="pz-ask-act">${start?'':'<button class="pz-prev" id="cbUndoFin">‹ Back to this group</button>'}<button class="pz-prev" id="cbAskClose">Close</button></div></div>`;
   el.querySelector('.pz-x').onclick=()=>{ CBP_ASK=false; cbPresentClose(); };
   el.querySelector('#cbAskClose').onclick=()=>{ CBP_ASK=false; cbPresentClose(); };
-  el.querySelector('#cbUndoFin').onclick=()=>{ CBP_ASK=false; setStatus(gi,'current'); renderCbPresent(); };
-  el.querySelectorAll('.pz-pick').forEach(b=>b.onclick=()=>{ const n=+b.dataset.gi; CBP_ASK=false; setStatus(n,'current'); cbpGi=n; cbpMove=0; renderCbPresent(); });
+  if(!start) el.querySelector('#cbUndoFin').onclick=()=>{ CBP_ASK=false; setStatus(gi,'current'); renderCbPresent(); };
+  el.querySelectorAll('.pz-pick').forEach(b=>b.onclick=()=>{ const n=+b.dataset.gi; CBP_ASK=false; if(state.groups[n].status!=='current') setStatus(n,'current'); cbpGi=n; cbpMove=0; renderCbPresent(); });
   if(!document.getElementById('pzAskCSS')){ const st=document.createElement('style'); st.id='pzAskCSS';
     st.textContent=`.pz-ask{max-width:720px;margin:4vh auto;display:flex;flex-direction:column;gap:12px;padding:0 16px}.pz-ask h2{font-size:clamp(28px,4vw,44px);margin:0 0 8px;text-align:center}
     .pz-pick{display:flex;align-items:center;gap:16px;padding:18px 20px;border-radius:16px;border:2px solid rgba(255,255,255,.12);background:rgba(255,255,255,.05);color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -1876,8 +1882,10 @@ function cbSharedSections(g){ if(!g) return []; const seen=new Set(), out=[], bs
   return out.sort((a,b)=>COMPONENTS.indexOf(a.comp)-COMPONENTS.indexOf(b.comp)); }
 function cbCurrMax(g){ const p=cbPartsFor(g); return Math.max(0, ...p.map(x=>x.moves.length)); }
 function cbMax(g){ return Math.max(1, cbCurrMax(g)+cbSharedSections(g).length); }
-function openCbPresent(gi, move){ const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a]; if(!g||!cbPartsFor(g).length) return toast('No curriculum for this group.',3500);
-  cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=false; rsPresentInjectCSS();
+function openCbPresent(gi, move){ const ask=gi==null;   // the Present button: ask which group first; reopening after a refresh goes straight back
+  const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a];
+  if(ask ? !state.groups.some(x=>x.slots.some(v=>v!=null)&&cbPartsFor(x).length) : (!g||!cbPartsFor(g).length)) return toast('No curriculum for this group.',3500);
+  cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=ask?'start':false; rsPresentInjectCSS();
   let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; renderCbPresent(); }
 let CBP_ZOOM=null;   // index of the belt card enlarged with a number key, or null
 // keyboard on the present screens: Space / Enter / → next, ← back, 1-4 enlarge one belt (same key again or Esc to go back), Esc close
