@@ -3218,14 +3218,17 @@ export async function handle(req, db, env = {}, http = fetch) {
         const emp = empFor(await depEmps(), String(body.name || '')); if (!emp) return fail('Not found in Deputy: ' + body.name);
         const from = Math.round(sydMs(body.date, '00:00') / 1000);
         const ts: any[] = await dep('resource/Timesheet/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'Employee', type: 'eq', data: +emp.Id }, s2: { field: 'StartTime', type: 'ge', data: from }, s3: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 20 }) });
-        const view = (t: any) => ({ id: t.Id, start: sydSec(+t.StartTime).hm, end: sydSec(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, paid: !!t.PayRuleApproved, locked: !!t.IsLocked || !!t.Exported, comment: t.EmployeeComment || null, supervisor_comment: t.SupervisorComment || null, roster: t.Roster || null });
-        if (!body.start && !body.end && body.comment == null) return json({ ok: true, employee: emp.DisplayName, timesheets: ts.map(view) });
+        const view = (t: any) => ({ id: t.Id, roster: t.Roster || null, unit: t.OperationalUnit || null, open: !!t.IsInProgress, start: sydSec(+t.StartTime).hm, end: sydSec(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, paid: !!t.PayRuleApproved, locked: !!t.IsLocked || !!t.Exported, comment: t.EmployeeComment || null, supervisor_comment: t.SupervisorComment || null, roster: t.Roster || null });
+        if (!body.start && !body.end && body.comment == null && body.roster_id == null && !body.area) return json({ ok: true, employee: emp.DisplayName, timesheets: ts.map(view) });
         const t = body.timesheet_id ? ts.find(x => +x.Id === +body.timesheet_id) : (ts.length === 1 ? ts[0] : null);
         if (!t) return fail(ts.length ? 'More than one timesheet that day: say which (timesheet_id).' : 'No timesheet that day.');
         const st = body.start ? Math.round(sydMs(body.date, body.start) / 1000) : +t.StartTime, en = body.end ? Math.round(sydMs(body.date, body.end) / 1000) : +t.EndTime;
         const brk = +(t.Mealbreak ? 0 : 0), total = Math.round(((en - st) / 3600 - (+t.TotalTimeInv || 0) * 0) * 100) / 100;
         const patch: any = { StartTime: st, EndTime: en, TotalTime: total };
         if (body.comment != null) patch.EmployeeComment = String(body.comment).slice(0, 1000);
+        if (body.roster_id != null) patch.Roster = +body.roster_id || 0;   // link to a rostered shift (0 unlinks)
+        if (body.area) { const us = (await depUnits()).filter(u => u.school === String(body.location || '')), w = String(body.area).toLowerCase();
+          const u = us.find(u => u.name.toLowerCase() === w) || us.find(u => u.name.toLowerCase().includes(w)); if (!u) return fail(`No "${body.area}" area at ${body.location}`); patch.OperationalUnit = u.id; }
         const up = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify(patch) });
         return json({ ok: true, employee: emp.DisplayName, before: view(t), after: view(up || {}) });
       } catch (er) { return fail(String(er.message || er)); }
@@ -3328,7 +3331,9 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '') || !/^\d{1,2}:\d{2}$/.test(body.start || '') || !/^\d{1,2}:\d{2}$/.test(body.end || '')) return fail('Need a date, start and end.');
       try {
         const units = await depUnits(), emps = await depEmps();
-        const loc = body.location || 'Marrickville', atLoc = units.filter(u => u.school === loc), unit = atLoc.find(u => /^staff$/i.test(String(u.name).trim())) || atLoc.find(u => /staff/i.test(u.name)) || atLoc[0];
+        const loc = body.location || 'Marrickville', atLoc = units.filter(u => u.school === loc), wantA = String(body.area || '').toLowerCase().trim();   // area: e.g. Admin (default Staff)
+        const unit = (wantA && (atLoc.find(u => u.name.toLowerCase().trim() === wantA) || atLoc.find(u => u.name.toLowerCase().includes(wantA)))) || atLoc.find(u => /^staff$/i.test(String(u.name).trim())) || atLoc.find(u => /staff/i.test(u.name)) || atLoc[0];
+        if (wantA && !unit.name.toLowerCase().includes(wantA)) return fail(`No "${body.area}" area at ${loc}`);
         if (!unit) return fail('No Deputy area for ' + loc);
         const emp = empFor(emps, String(body.name || ''));
         if (!emp) return fail('Not found in Deputy: ' + body.name);
