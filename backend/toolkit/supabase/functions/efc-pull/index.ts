@@ -345,6 +345,32 @@ Deno.serve(async (req) => {
   // Safe by construction: only touches bookings whose session name contains 'grading', and never the
   // one on keepDay. dryRun=1 lists what it would cancel. members = comma-separated EFC member guids.
   // read-only: each member's EFC status and their latest class bookings. ?school=&members=id1,id2&n=3&days=120[&raw=1]
+  // ---- read only: members at a school with money owing (overdueBalance > 0). ?school=&all=1 (all: any unpaid balance too) ----
+  if (op === 'overdue') {
+    const schoolName = (url.searchParams.get('school') || '').trim();
+    const locId = EFC_LOCATIONS[schoolName] || '';
+    const key = Deno.env.get('EFC_API_KEY_' + String(schoolName || '').toUpperCase());
+    if (!locId || !key) return json({ error: 'need school (mapped+key)' }, 400);
+    const SIZE = 200, all = [], tried = [];
+    for (const base of [`/locations/${locId}/members/query?`, `/locations/${locId}/members?`]) {
+      let page = 1, got = 0;
+      while (page <= 60) {
+        const r = await efcGet(key, `${base}pageSize=${SIZE}&pageNumber=${page}`);
+        const recs = Array.isArray(r.body) ? r.body : ((r.body && r.body.records) || []);
+        if (page === 1) tried.push({ base, status: r.status, n: recs.length, keys: r.body && !Array.isArray(r.body) ? Object.keys(r.body).slice(0, 12) : null });
+        if (r.status !== 200 || !recs.length) break;
+        all.push(...recs); got += recs.length; if (recs.length < SIZE) break; page++;
+      }
+      if (got) break;
+    }
+    const wantAll = url.searchParams.get('all') === '1';
+    const owing = all.filter(m => (+m.overdueBalance || 0) > 0 || (wantAll && (+m.unpaidBalance || 0) > 0))
+      .map(m => ({ id: m.id, name: `${String(m.firstName || '').trim()} ${String(m.lastName || '').trim()}`.trim(), status: m.status, overdue: +m.overdueBalance || 0, unpaid: +m.unpaidBalance || 0,
+        paidToDate: m.paidToDate ?? null, dueToDate: m.dueToDate ?? null, contact: `${String(m.contactFirstName || '').trim()} ${String(m.contactLastName || '').trim()}`.trim() || null, mobile: m.telephoneMobile || null, email: m.email || null, archived: !!m.archived }))
+      .sort((a, b) => b.overdue - a.overdue);
+    return json({ ok: true, op: 'overdue', school: schoolName, members: all.length, owing, tried });
+  }
+
   if (op === 'recent') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const locId = EFC_LOCATIONS[schoolName] || '';
