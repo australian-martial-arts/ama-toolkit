@@ -1408,16 +1408,19 @@ let ciFilter=null, ciUndoT=null;
 const fold=t=>String(t||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
 // names that start with what's typed (first or last name) come first, then any other match
 function nameRank(name,q){ const n=fold(name), w=fold(q).trim(); if(!w) return 1; if(n.startsWith(w)) return 0; if(n.split(/[\s'-]+/).some(p=>p.startsWith(w))) return 1; return n.includes(w)?2:-1; }
+// black belt days with more than one grading: the check-in list only shows the grading picked at the top
+function ciPool(){ if(!BBMODE() || state.grading==null || gradingsPresent().length<2) return {list:STUDENTS, label:''};
+  return {list:STUDENTS.filter(s=>gradingIdxOf(s)===state.grading), label:'Grading '+gradingInfo(state.grading).num+': '}; }
 function renderRoster(){
-  const p=present(), todo=STUDENTS.length-p.length;
+  const {list:POOL, label:gLbl}=ciPool(), p=POOL.filter(s=>!absentIds.has(s.id)), todo=POOL.length-p.length;
   if(ciFilter==null) ciFilter = p.length && todo ? 'todo' : 'all';
   if(ciFilter==='todo' && !todo) ciFilter='all';
-  $('#ciSub').textContent = !STUDENTS.length ? 'Nobody on this grading yet' : todo ? `${p.length} of ${STUDENTS.length} checked in` : `Everyone's here (${STUDENTS.length})`;
-  $('#ciBar').style.width = STUDENTS.length ? (p.length/STUDENTS.length*100)+'%' : '0';
+  $('#ciSub').textContent = gLbl + (!POOL.length ? 'Nobody on this grading yet' : todo ? `${p.length} of ${POOL.length} checked in` : `Everyone's here (${POOL.length})`);
+  $('#ciBar').style.width = POOL.length ? (p.length/POOL.length*100)+'%' : '0';
   $('#ciNTodo').textContent=todo; $('#ciNHere').textContent=p.length;
   $$('#ciSeg button').forEach(b=>b.classList.toggle('on', b.dataset.f===ciFilter));
   const q=$('#ciQ').value||'';
-  let list=STUDENTS.filter(s=>{ const here=!absentIds.has(s.id); return q.trim() ? true : ciFilter==='all' || (ciFilter==='here')===here; })
+  let list=POOL.filter(s=>{ const here=!absentIds.has(s.id); return q.trim() ? true : ciFilter==='all' || (ciFilter==='here')===here; })
     .map(s=>({s,r:nameRank(s.name,q)})).filter(o=>o.r>=0);
   list.sort((a,b)=>a.r-b.r || (q.trim()?0:beltR(a.s.belt)-beltR(b.s.belt)) || a.s.name.localeCompare(b.s.name));
   const tm=t=>{ try{ return new Date(t).toLocaleTimeString('en-AU',{hour:'numeric',minute:'2-digit'}).replace(' ',''); }catch(e){ return ''; } };
