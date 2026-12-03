@@ -1930,10 +1930,29 @@ function bbItemsHtml(items){ let h='<ol>';
 function bbTableHtml(tb){ return `<div class="bbp-lv n${tb.cols.length}">`+tb.cols.map((c,ci)=>{ let last='', li='';
     tb.rows.forEach(r=>{ const lines=(r[ci]||[]).slice(); if(!lines.length) return; if(lines.length>1 && BB_LBL.test(lines[0].trim())){ const l=bbCalm(lines.shift()); if(l!==last){ li+=`<li class="lbl2">${esc(l)}</li>`; last=l; } } lines.forEach(x=>li+=`<li>${esc(bbCalm(x))}</li>`); });
     return `<div><h4>${esc(c)}</h4><ul>${li}</ul></div>`; }).join('')+'</div>'; }
-// the floor lines a slot is about: "Group Two & Three" -> the 2nd and 3rd lines of this grading
-function bbLinesFor(title){ const W={One:1,Two:2,Three:3,Four:4,Five:5,Six:6,Seven:7,Eight:8}, m=String(title).match(/^Groups?\s+([\w\s,&]+?)(?=\s+(?:\(|Probationary|First|Second|Third|\d|ALL|Black)|,?\s*then|$)/i); if(!m) return [];
-  const nums=(m[1].match(/\b(One|Two|Three|Four|Five|Six|Seven|Eight|\d)\b/gi)||[]).map(x=>W[x[0].toUpperCase()+x.slice(1).toLowerCase()]||+x).filter(Boolean);
-  const lines=state.groups.filter(g=>lineGrading(g).idx===(state.grading||0)); return nums.map(n=>lines[n-1]).filter(Boolean); }
+// the floor lines a slot is about. The document numbers its groups its own way (Group One may be the 3rd Dans), so match by rank:
+// "Group Three" = the 2nd Probationary group in the document -> the 2nd Probationary line on the floor. If the document and the floor
+// split a rank into a different number of groups, every line of that rank is shown.
+const BB_NUM={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10};
+function bbRankNorm(t){ const W={one:1,two:2,three:3,four:4,five:5}; return String(t).replace(/\bFirst\b/gi,'1st').replace(/\bSecond\b/gi,'2nd').replace(/\bThird\b/gi,'3rd').replace(/\bFourth\b/gi,'4th').replace(/\bFifth\b/gi,'5th')
+  .replace(/Level (One|Two|Three|Four|Five)\b/gi,(m,w)=>'Level '+W[w.toLowerCase()]).replace(/\s+/g,' ').trim().toLowerCase(); }
+function bbGroupRanks(G){ const out={};   // doc group number -> [target belts]
+  (G.groups||[]).forEach(x=>{ const m=x.match(/^Group (\w+):\s*\d+\s+Students?\s+(.*)$/i); if(!m) return; const n=BB_NUM[m[1].toLowerCase()]||+m[1]; if(!n) return;
+    let r=bbRankNorm(m[2].replace(/\(.*\)/,'')); out[n]= /levels$/.test(r) ? [1,2,3,4,5].map(k=>r.replace(/levels$/,'level '+k)) : [r]; });
+  return out; }
+function bbLinesFor(title, G){
+  const m=String(title).match(/^Groups?\s+(.+)$/i); if(!m) return [];
+  const head=m[1].replace(/,?\s*then.*$/i,'').split(/\(|\b(?:Probationary|First|Second|Third|ALL|Black|Dan|Levels?|\d+(?:st|nd|rd|th))\b/i)[0];   // "Group Three First Dan Level One": only "Three"
+  const nums=(head.match(/\b(one|two|three|four|five|six|seven|eight|nine|ten|\d+)\b/gi)||[]).map(x=>BB_NUM[x.toLowerCase()]||+x).filter(Boolean);
+  if(!nums.length) return [];
+  const ranks=bbGroupRanks(G), lines=state.groups.filter(g=>lineGrading(g).idx===(state.grading||0) && g.slots.some(v=>v!=null));
+  const lineRank=g=>{ const c={}; g.slots.map(byId).filter(Boolean).forEach(s=>{ const r=bbRankNorm(s.target||''); c[r]=(c[r]||0)+1; }); return Object.keys(c).sort((a,b)=>c[b]-c[a])[0]||''; };
+  const out=[];
+  nums.forEach(n=>{ const rs=ranks[n]; if(!rs) return;
+    rs.forEach(r=>{ const docSame=Object.keys(ranks).map(Number).sort((a,b)=>a-b).filter(k=>ranks[k].length===1&&ranks[k][0]===r), floorSame=lines.filter(g=>lineRank(g)===r);
+      const pick = (rs.length===1 && docSame.length===floorSame.length) ? [floorSame[docSame.indexOf(n)]] : floorSame;
+      pick.forEach(g=>{ if(g && !out.includes(g)) out.push(g); }); }); });
+  return out; }
 function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; const G=(window.BB_GRADINGS||[])[BBP.g]; if(!G){ cbPresentClose(); return; }
   const sl=bbSlots(G); BBP.i=Math.max(0,Math.min(BBP.i,sl.length-1)); const s=sl[BBP.i], nx=sl[BBP.i+1];
   const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
@@ -1942,8 +1961,9 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const n=s.items.filter(x=>!x.head).reduce((a,x)=>a+1+x.sub.length,0), tbl=(s.tables||[]).length;
   const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
-  const lines=tbl?[]:bbLinesFor(s.title);   // level tables need the whole width
-  const floor=lines.length ? `<div class="pz-layout" style="flex:.62"><div class="pz-lh">Floor · ${lines.map(g=>esc(g.name||'')).join(' + ')}</div>${cbPresentFloorHtml(lines[0])}</div>` : '';
+  const lines=tbl?[]:bbLinesFor(s.title,G);   // level tables need the whole width
+  const lname=g=>g.cc?esc(g.cc)+' Cone':gword()+' '+esc(g.cone||'?');
+  const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null).length} people</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
