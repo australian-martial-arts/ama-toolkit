@@ -1183,7 +1183,7 @@ function render(){
   const bbStaff = BBMODE() && (role==='admin'||role==='super'||role==='master'||role==='sarah');
   const rsStaff = (role==='admin'||role==='super'||role==='master'||role==='sarah');
   $('#rsBtn').hidden = !bbStaff;                                   // printable runsheet: black belt days only
-  $('#rsLiveBtn').hidden = !(bbStaff && hasGradings());            // live run sheet: black belt days with gradings
+  $('#rsLiveBtn').hidden = true;                                   // black belt days use Present (the running order) instead of the live run sheet
   $('#cbPresentBtn').hidden = !(rsStaff && (BBMODE() ? state.groups.length : (state.groups[state.active] && cbPartsFor(state.groups[state.active]).length)));   // black belt days: the grading's running order   // present curriculum: coloured belt days
   const curSide = role==='sarah' && sMode==='floor' && !BBMODE();   // curriculum only once a group is live (coloured belts only)
   $('#checkinCard').hidden = (role==='sarah');                 // Sarah checks people in from the call-out list, not the roster
@@ -2242,7 +2242,7 @@ async function loadDay(dayId) {
   if (!(data.groups && data.groups.length)) persistGroups();
   // come back to the group tab / present position you were on before a reload (same day, this device)
   let reopen=null, reRs=null; try{ const pos=JSON.parse(localStorage.getItem('cb_floor_pos')||'null');
-    if(pos && pos.day===DAYID){ if(pos.rs && BBMODE() && hasGradings()) reRs=pos.rs; if(Number.isInteger(pos.active) && pos.active>=0 && pos.active<state.groups.length) state.active=pos.active;
+    if(pos && pos.day===DAYID){ /* live run sheet retired for Present: don't reopen it */ if(Number.isInteger(pos.active) && pos.active>=0 && pos.active<state.groups.length) state.active=pos.active;
       if(pos.cbp && !BBMODE() && state.groups[pos.active] && cbPartsFor(state.groups[pos.active]).length) reopen=pos.cbp; } }catch(e){}
   $('#gate').hidden = true; render();
   loadPhotos(dayId);   // photos in the circles (from this device straight away, then refreshed)
