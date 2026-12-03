@@ -1184,7 +1184,7 @@ function render(){
   const rsStaff = (role==='admin'||role==='super'||role==='master'||role==='sarah');
   $('#rsBtn').hidden = !bbStaff;                                   // printable runsheet: black belt days only
   $('#rsLiveBtn').hidden = !(bbStaff && hasGradings());            // live run sheet: black belt days with gradings
-  $('#cbPresentBtn').hidden = !(!BBMODE() && rsStaff && state.groups[state.active] && cbPartsFor(state.groups[state.active]).length);   // present curriculum: coloured belt days
+  $('#cbPresentBtn').hidden = !(rsStaff && (BBMODE() ? state.groups.length : (state.groups[state.active] && cbPartsFor(state.groups[state.active]).length)));   // black belt days: the grading's running order   // present curriculum: coloured belt days
   const curSide = role==='sarah' && sMode==='floor' && !BBMODE();   // curriculum only once a group is live (coloured belts only)
   $('#checkinCard').hidden = (role==='sarah');                 // Sarah checks people in from the call-out list, not the roster
   $('#currCard').hidden = !curSide;
@@ -1383,7 +1383,7 @@ async function loadRoster(){ const f=$('#rosterField'); if(!f||!DAYID) return;
   }catch(e){ f.hidden=true; } }
 $('#rsBtn').onclick=openRunsheet;
 $('#rsLiveBtn').onclick=openRsLive;
-$('#cbPresentBtn').onclick=()=>openCbPresent();
+$('#cbPresentBtn').onclick=()=>BBMODE()?openBbPresent():openCbPresent();
 $('#rsEditBtn').onclick=()=>{ $('#modal').classList.remove('open'); openRsEdit(); };
 $('#mClose').onclick=$('#mDone').onclick=()=>$('#modal').classList.remove('open');
 $('#modal').onclick=e=>{if(e.target===$('#modal'))$('#modal').classList.remove('open');};
@@ -1886,7 +1886,82 @@ function openCbPresent(gi, move){ const ask=gi==null;   // the Present button: a
   const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a];
   if(ask ? !state.groups.some(x=>x.slots.some(v=>v!=null)&&cbPartsFor(x).length) : (!g||!cbPartsFor(g).length)) return toast('No curriculum for this group.',3500);
   cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=ask?'start':false; rsPresentInjectCSS();
-  let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; renderCbPresent(); }
+  let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; el.dataset.bb=''; renderCbPresent(); }
+// ---- black belt days: Present steps through the picked grading's running order (from /grading/black-belt/curriculum.js), one slot at a time ----
+let BBP={g:0, i:0};
+function bbLoad(){ return window.BB_GRADINGS ? Promise.resolve(window.BB_GRADINGS) : new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src='/grading/black-belt/curriculum.js?v='+Date.now(); sc.onload=()=>ok(window.BB_GRADINGS||[]); sc.onerror=no; document.head.appendChild(sc); }); }
+const bbHM=t=>{ const m=String(t||'').match(/(\d+):(\d+)\s*([ap])m/i); if(!m) return String(t||'').slice(0,5); const h=(+m[1]%12)+(m[3].toLowerCase()==='p'?12:0); return String(h).padStart(2,'0')+':'+m[2]; };
+const bbCalm=t=>String(t).replace(/\b[A-Z][A-Z0-9 &'\-]{2,}[A-Z]\b/g,w=>w.charAt(0)+w.slice(1).toLowerCase()).replace(/^\w/,c=>c.toUpperCase()).replace(/:$/,'');
+const BB_LBL=/^(hand techniques|hand combos|combo kicks|re-breakable board kicks|patterns:?|knife defence:?|self defence|kicking pads|bo staff|kama skills|on foam boards|terminology)$/i;
+function bbSlots(G){ return (G.slots||[]).filter(s=>!/^finish$/i.test(s.title)); }
+async function openBbPresent(){
+  let all; try{ all=await bbLoad(); }catch(e){ return toast('Could not load the black belt running order.',4000); }
+  if(!all.length) return toast('No black belt running order yet.',3500);
+  const t=gradingInfo(state.grading||0).time, gi=Math.max(0, all.findIndex(G=>bbHM(G.from)===t));
+  BBP={g: all.findIndex(G=>bbHM(G.from)===t)>=0 ? gi : Math.min(state.grading||0, all.length-1), i:0};
+  const sl=bbSlots(all[BBP.g]), now=new Date().toLocaleTimeString('en-GB',{timeZone:'Australia/Sydney',hour:'2-digit',minute:'2-digit'});   // on the day: start at what's on now
+  sl.forEach((s,i)=>{ if(bbHM(s.time)<=now && DAYINFO && String(DAYINFO.grading_date||'')===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})) BBP.i=i; });
+  rsPresentInjectCSS(); bbInjectCSS();
+  let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; el.dataset.bb='1'; renderBbPresent(); }
+function bbInjectCSS(){ if(document.getElementById('bbpCSS')) return; const st=document.createElement('style'); st.id='bbpCSS';
+  st.textContent=`.pz-screen .bbp-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin-top:10px}.pz-screen .bbp-chips::-webkit-scrollbar{display:none}
+  .pz-screen .bbp-chips button{flex:none;border:1px solid #2c322e;background:#141816;color:#9aa39a;border-radius:9px;padding:6px 10px;font:700 13px inherit;cursor:pointer;font-variant-numeric:tabular-nums}
+  .pz-screen .bbp-chips button.on{background:var(--accent,#4fae6d);border-color:var(--accent,#4fae6d);color:#06240f}.pz-screen .bbp-chips button.geo{border-color:#5a4e26;color:#e8c766}.pz-screen .bbp-chips button.done{opacity:.5}
+  .pz-screen .bbp-card{flex:1;min-height:0;display:flex;flex-direction:column;background:#121513;border:1px solid #242a26;border-radius:18px;padding:20px 26px;overflow:hidden}
+  .pz-screen .bbp-card.geo{border-color:#5a4e26;background:#16140c}
+  .pz-screen .bbp-h{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.pz-screen .bbp-h b{font-weight:800;font-size:clamp(26px,3.6vw,44px);color:var(--gold,#e8c766);line-height:1.05}
+  .pz-screen .bbp-h span{color:#cdd5cd;font-weight:700;font-size:clamp(17px,2vw,24px)}.pz-screen .bbp-h em{margin-left:auto;font-style:normal;color:#9aa39a;font-weight:800;font-size:clamp(15px,1.7vw,20px)}
+  .pz-screen .bbp-body{flex:1;min-height:0;overflow-y:auto;margin-top:12px;font-size:var(--fs,26px);font-weight:700;line-height:1.22}
+  .pz-screen .bbp-body ol{margin:0;padding:0 0 0 1.5em;columns:var(--cols,1);column-gap:40px}.pz-screen .bbp-body li{break-inside:avoid;padding:.18em 0}.pz-screen .bbp-body li::marker{color:#6c756c;font-size:.8em}
+  .pz-screen .bbp-body ul{margin:.1em 0 .2em;padding-left:1.1em;color:#b4bdb4;font-size:.85em;list-style:disc}
+  .pz-screen .bbp-body .lbl{counter-increment:list-item 0;list-style:none;margin:.5em 0 .05em -1.5em;color:#9aa39a;font-size:.62em;letter-spacing:.06em}.pz-screen .bbp-body .lbl:first-child{margin-top:0}
+  .pz-screen .bbp-body .note{color:#9aa39a;font-style:italic;font-size:.75em;margin:0 0 .4em}.pz-screen .bbp-body .who{color:#e8c766;font-size:.8em;margin:.6em 0 .2em}
+  .pz-screen .bbp-lv{display:grid;gap:12px;height:100%}.pz-screen .bbp-lv.n2{grid-template-columns:1fr 1fr}.pz-screen .bbp-lv.n3{grid-template-columns:repeat(3,1fr)}
+  .pz-screen .bbp-lv > div{background:#0f1211;border:1px solid #242a26;border-radius:14px;padding:12px 14px;overflow-y:auto;min-height:0}
+  .pz-screen .bbp-lv h4{margin:0 0 6px;color:var(--gold,#e8c766);font-size:1em}.pz-screen .bbp-lv ul{list-style:none;margin:0;padding:0;color:#fff;font-size:.82em}
+  .pz-screen .bbp-lv li{padding:.22em 0;border-top:1px solid #1d221f}.pz-screen .bbp-lv li:first-child{border-top:0}.pz-screen .bbp-lv li.lbl2{border-top:0;color:#9aa39a;font-size:.72em;padding-top:.6em}
+  .pz-screen .bbp-empty{flex:1;display:flex;align-items:center;justify-content:center;color:#cdd5cd;font-weight:800;font-size:clamp(34px,6vw,70px);text-align:center}`;
+  document.head.appendChild(st); }
+function bbItemsHtml(items){ let h='<ol>';
+  items.forEach(it=>{ if(it.head){ h+= /^Georgia/.test(it.t) ? `</ol><div class="who">${esc(it.t)}</div><ol>` : `</ol><p class="note">${esc(it.t)}</p><ol>`; return; }
+    if(it.sub.length && (BB_LBL.test(it.t.trim())||/:$/.test(it.t)||it.t===it.t.toUpperCase())){ h+=`<li class="lbl">${esc(bbCalm(it.t))}</li>`+it.sub.map(x=>`<li>${esc(bbCalm(x))}</li>`).join(''); return; }
+    h+=`<li>${esc(bbCalm(it.t))}${it.sub.length?'<ul>'+it.sub.map(x=>`<li>${esc(bbCalm(x))}</li>`).join('')+'</ul>':''}</li>`; });
+  return (h+'</ol>').replace(/<ol><\/ol>/g,''); }
+function bbTableHtml(tb){ return `<div class="bbp-lv n${tb.cols.length}">`+tb.cols.map((c,ci)=>{ let last='', li='';
+    tb.rows.forEach(r=>{ const lines=(r[ci]||[]).slice(); if(!lines.length) return; if(lines.length>1 && BB_LBL.test(lines[0].trim())){ const l=bbCalm(lines.shift()); if(l!==last){ li+=`<li class="lbl2">${esc(l)}</li>`; last=l; } } lines.forEach(x=>li+=`<li>${esc(bbCalm(x))}</li>`); });
+    return `<div><h4>${esc(c)}</h4><ul>${li}</ul></div>`; }).join('')+'</div>'; }
+// the floor lines a slot is about: "Group Two & Three" -> the 2nd and 3rd lines of this grading
+function bbLinesFor(title){ const W={One:1,Two:2,Three:3,Four:4,Five:5,Six:6,Seven:7,Eight:8}, m=String(title).match(/^Groups?\s+([\w\s,&]+?)(?=\s+(?:\(|Probationary|First|Second|Third|\d|ALL|Black)|,?\s*then|$)/i); if(!m) return [];
+  const nums=(m[1].match(/\b(One|Two|Three|Four|Five|Six|Seven|Eight|\d)\b/gi)||[]).map(x=>W[x[0].toUpperCase()+x.slice(1).toLowerCase()]||+x).filter(Boolean);
+  const lines=state.groups.filter(g=>lineGrading(g).idx===(state.grading||0)); return nums.map(n=>lines[n-1]).filter(Boolean); }
+function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; const G=(window.BB_GRADINGS||[])[BBP.g]; if(!G){ cbPresentClose(); return; }
+  const sl=bbSlots(G); BBP.i=Math.max(0,Math.min(BBP.i,sl.length-1)); const s=sl[BBP.i], nx=sl[BBP.i+1];
+  const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
+  const tt=s.title.match(/^(.*?)(\s+(?:\(?ALL.*|Probationary Black Belt|First Dan.*|Second Dan.*|3rd Dan.*|2nd Dan.*|Third Dan|\d(?:st|nd|rd|th) Dan.*))$/);
+  const head=tt&&/^Group/.test(tt[1]) ? `<b>${esc(tt[1])}</b><span>${esc(bbCalm(tt[2].trim().replace(/^\(|\)$/g,'')))}</span>` : `<b>${esc(bbCalm(s.title))}</b>`;
+  const n=s.items.filter(x=>!x.head).reduce((a,x)=>a+1+x.sub.length,0), tbl=(s.tables||[]).length;
+  const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
+  const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
+  const lines=tbl?[]:bbLinesFor(s.title);   // level tables need the whole width
+  const floor=lines.length ? `<div class="pz-layout" style="flex:.62"><div class="pz-lh">Floor · ${lines.map(g=>esc(g.name||'')).join(' + ')}</div>${cbPresentFloorHtml(lines[0])}</div>` : '';
+  const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
+  el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
+    <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}</div>
+    <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
+    <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
+    <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
+  el.querySelector('.pz-x').onclick=cbPresentClose;
+  el.querySelector('#cbNext').onclick=()=>{ if(nx){ BBP.i++; renderBbPresent(); } else cbPresentClose(); };
+  el.querySelector('#cbPrev').onclick=()=>{ if(BBP.i>0){ BBP.i--; renderBbPresent(); } };
+  el.querySelectorAll('.bbp-chips button').forEach(b=>b.onclick=()=>{ BBP.i=+b.dataset.i; renderBbPresent(); });
+  const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
+  bbFit(el); }
+// shrink the text until the whole slot fits without scrolling (biggest that fits)
+function bbFit(el){ const b=el.querySelector('.bbp-body'); if(!b) return; let fs=parseFloat(getComputedStyle(b).fontSize)||24;
+  const over=()=>b.scrollHeight>b.clientHeight+1 || [...b.querySelectorAll('.bbp-lv > div')].some(d=>d.scrollHeight>d.clientHeight+1);
+  for(let k=0;k<30 && over() && fs>13;k++){ fs=Math.max(13,fs*0.93); b.style.setProperty('--fs',fs+'px'); void b.offsetHeight; } }
+addEventListener('resize',()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden&&el.dataset.bb==='1') renderBbPresent(); });
 let CBP_ZOOM=null;   // index of the belt card enlarged with a number key, or null
 // keyboard on the present screens: Space / Enter / → next, ← back, 1-4 enlarge one belt (same key again or Esc to go back), Esc close
 document.addEventListener('keydown',e=>{
@@ -1941,7 +2016,7 @@ function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x
     if(!s) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
     return `<div class="spot${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%"><div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div><div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
   }).join('')+`</div>`; }
-function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return;
+function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; if(el.dataset.bb==='1') return renderBbPresent();   // black belt running order instead
   if(cbpGi>state.groups.length-1) cbpGi=state.groups.length-1; let g=state.groups[cbpGi]; if(!g){ cbPresentClose(); return; }
   const parts=cbPartsFor(g), max=cbMax(g); if(cbpMove>=max) cbpMove=max-1;
   const top=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${gword()} ${g.cone||'?'} · ${esc(beltsOf(g).join(' + '))}</span><button class="pz-x" title="Close">✕</button></div>`;
