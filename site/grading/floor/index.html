@@ -1863,7 +1863,7 @@ function cbMovesFor(belt){ const cu=CURR[belt]; if(!cu) return []; const cats=cu
 // (e.g. one on Self-Defence while the other is on Kicks). Round sections (Pad/Free/etc) are the shared tail, handled below.
 function cbSteps(g){ if(!g) return []; const bs=beltsOf(g).filter(b=>CURR[b]), steps=[];
   COMPONENTS.forEach(comp=>{ if(cbInline(comp,bs)){ steps.push({comp, section:true}); return; }  // Pad Sparring for Yellow/Orange: in its place, after Kick Boxing
-    if(CB_ACTIVITY.has(comp)) return;                                   // round sections -> shared tail
+    if(CB_ACTIVITY.has(comp)){ if(bs.some(b=>comp in (CURR[b].cats||{}))) steps.push({comp, section:true}); return; }   // round sections (Pad/Free/Group Sparring, Board Breaking): in curriculum order, so before Meditation and Life Skill
     if(!bs.some(b=>((CURR[b].cats||{})[comp]||[]).length)) return;                                // no belt lists this component
     if(cbAllAtOnce(comp,bs)){ steps.push({comp, all:true}); }                                    // one-step / self-defence: all at once
     else { const mx=Math.max(1,...bs.map(b=>((CURR[b].cats||{})[comp]||[]).length)); for(let i=0;i<mx;i++) steps.push({comp, i}); } });
@@ -1878,7 +1878,8 @@ function cbPartsFor(g){ if(!g) return []; const steps=cbSteps(g);
       const a=ageInfo(raw); return {comp:st.comp, ix:st.i, head:st.comp, text:a.text, age:a.age}; });
     return {belt:b, moves}; }); }
 // the round sections (Pad/Free/Group/Board Sparring) any belt in the group has — once each, in curriculum order; shown together for the whole group
-function cbSharedSections(g){ if(!g) return []; const seen=new Set(), out=[], bs=beltsOf(g).filter(b=>CURR[b]);
+function cbSharedSections(g){ return []; }   // round sections are now steps in their curriculum place (see cbSteps)
+function cbSharedSectionsTail(g){ if(!g) return []; const seen=new Set(), out=[], bs=beltsOf(g).filter(b=>CURR[b]);
   bs.forEach(b=>cbMovesFor(b).forEach(m=>{ if(m.section && !seen.has(m.comp) && !cbInline(m.comp,bs)){ seen.add(m.comp); out.push(m); } }));
   return out.sort((a,b)=>COMPONENTS.indexOf(a.comp)-COMPONENTS.indexOf(b.comp)); }
 function cbCurrMax(g){ const p=cbPartsFor(g); return Math.max(0, ...p.map(x=>x.moves.length)); }
