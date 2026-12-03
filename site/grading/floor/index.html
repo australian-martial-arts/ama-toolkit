@@ -525,6 +525,7 @@ body.stand .stand-tag{display:inline}
 .cv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 .cv-row{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;min-height:58px}
 .cv-row .cv-t{flex:1;min-width:0}.cv-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cv-row small{color:var(--muted);font-size:12px}
+.cv-pay{flex:none;font-size:11px;font-weight:800;color:#fff;background:#c0392b;border-radius:7px;padding:4px 7px;cursor:pointer}
 .cv-row .cv-ck{width:30px;height:30px;border-radius:9px;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-weight:800}
 .cv-row.here{border-color:#1f8a4c;background:rgba(31,138,76,.08)}.cv-row.here .cv-ck{background:#1f8a4c;border-color:#1f8a4c;color:#fff}
 .cv-add{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:8vh 12px}
@@ -986,12 +987,28 @@ function renderCheckinView(){
     <div class="cv-grid">${list.map((s,i)=>{ const h=!absentIds.has(s.id), hd=(i===0||bl(list[i-1])!==bl(s)) ? `<div class="cv-h"><span class="sw" style="background:${beltC(s.belt)}"></span>${esc(bl(s))}<small>${list.filter(x=>bl(x)===bl(s)&&!absentIds.has(x.id)).length} of ${list.filter(x=>bl(x)===bl(s)).length} here</small></div>` : ''; return hd+`<button class="cv-row ${h?'here':''}" data-s="${s.id}">
         <span class="sg-dot" style="background:${beltC(s.belt)}${phS(s)}">${initials(s.name)}</span>
         <span class="cv-t"><b>${esc(s.name)}</b><small>${esc(s.belt)}${s.target?' → '+esc(String(s.target).replace(/ Belt$/,'')):''} · ${s.age?s.age+' · ':''}${esc(grpOf(s))}</small></span>
-        <span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
+        ${s.paid?'':`<span class="cv-pay" data-pay="${s.id}" role="button" tabindex="0">Unpaid · Pay</span>`}<span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
   const qi=$('#cvQ'); qi.oninput=()=>{ CV.q=qi.value; renderCheckinView(); }; if(focused){ qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(e){} }
   $$('#staffView .cv-seg button').forEach(b=>b.onclick=()=>{ CV.show=b.dataset.v; renderCheckinView(); });
-  $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ ciToggle(+b.dataset.s); if(CV.q){ CV.q=''; } renderCheckinView(); });
+  $$('#staffView .cv-pay').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPay(+b.dataset.pay); });
+  $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ const id=+b.dataset.s, s0=byId(id), arriving=absentIds.has(id); ciToggle(id); if(CV.q){ CV.q=''; } renderCheckinView();
+    if(arriving && s0 && !s0.paid) setTimeout(()=>toast(`${s0.name.split(' ')[0]} hasn't paid.`, 8000, 'Record payment', ()=>openPay(id)), 50); });
   const ad=$('#cvAdd'); if(ad) ad.onclick=openAddPerson;
 }
+async function cbFn(body){ const { data:{ session } }=await sb.auth.getSession(); if(!session) throw new Error('Signed out');
+  const r=await fetch(CFG.SUPABASE_URL+'/functions/v1/cb',{ method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.SUPABASE_KEY, Authorization:'Bearer '+session.access_token }, body:JSON.stringify(body) });
+  const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status)); return j; }
+// record a grading payment from the floor (same as Record payment in the grading app: marks paid and books them in EFC)
+function openPay(id){ const s=byId(id); if(!s) return;
+  const w=document.createElement('div'); w.className='cv-add'; w.innerHTML=`<div class="box"><h3>Record payment</h3><div class="meta" style="margin-bottom:10px">${esc(s.name)} · ${esc(s.belt)} → ${esc(String(s.target||'').replace(/ Belt$/,''))}</div>
+    <div class="row" style="gap:8px;flex-wrap:wrap">${[['cash','Cash'],['eftpos','EFTPOS'],['transfer','Bank transfer'],['credit','Credit'],['other','Other']].map(([k,t])=>`<button class="btn" data-how="${k}">${t}</button>`).join('')}</div>
+    <p class="meta" style="margin:10px 0 0">Credit: they already paid before (e.g. missed a grading) — marks them paid without taking money.</p>
+    <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="pyX">Cancel</button></div></div>`;
+  document.body.appendChild(w); const close=()=>w.remove(); w.onclick=e=>{ if(e.target===w) close(); }; w.querySelector('#pyX').onclick=close;
+  w.querySelectorAll('[data-how]').forEach(b=>b.onclick=async()=>{ w.querySelectorAll('button').forEach(x=>x.disabled=true); b.textContent='Saving…';
+    try{ const r=await cbFn({ action:'record_payment', entry_id:s.entry_id, how:b.dataset.how }); s.paid=true; close(); render();
+      toast(r.booked===false&&r.booking_error?`Paid. EFC booking failed: ${r.booking_error}`:r.byHand?'Paid. Book them in EFC by hand.':`${s.name.split(' ')[0]} marked paid.`, 6000); }
+    catch(er){ toast('Payment not recorded: '+er.message, 6000); close(); } }); }
 function openAddPerson(){
   const w=document.createElement('div'); w.className='cv-add'; w.innerHTML=`<div class="box"><h3>Add someone to this grading</h3>
     <input class="inp" id="apQ" type="search" placeholder="Search EFC by student or parent name" autocomplete="off"><ul id="apList"><li class="meta">Type at least 2 letters.</li></ul>
@@ -1201,6 +1218,15 @@ function render(){
       ? `<span class="statustag">${SEL.size} picked</span><select class="sbtn re" id="stMoveTo" style="max-width:170px"${SEL.size?'':' disabled'}><option value="">Move to…</option>${state.groups.map((x,i)=>i===state.active?'':`<option value="${i}">${esc(lbl(x))}</option>`).join('')}</select><button class="sbtn re" id="stSelX">Done</button>`
       : `<button class="sbtn re" id="stSel" title="Tick people, then move them to another group">Select</button>${others.length?`<select class="sbtn re" id="stComb" style="max-width:150px" title="Bring another group up with this one, standing together"><option value="">Combine…</option>${others.map(o=>`<option value="${o.i}">with ${esc(lbl(o.x))}</option>`).join('')}</select>`:''}`;
   }
+  // black belt days: pass everyone here in this line in one go (then change the few who didn't)
+  if(resultsHere() && (role==='admin'||role==='super'||role==='master') && sMode!=='next' && sMode!=='callout' && g){
+    const todo=g.slots.filter(x=>x!=null && !absentIds.has(x)).map(byId).filter(s=>s && !s.result);
+    if(todo.length) $('#flCtrl').innerHTML += `<button class="sbtn start" id="stPassAll" title="Mark everyone here in this line as passed">✓ Pass all ${todo.length}</button>`;
+  }
+  { const pa=$('#stPassAll'); if(pa) pa.onclick=()=>{ if(pa.dataset.sure!=='1'){ pa.dataset.sure='1'; const was=pa.textContent; pa.textContent='Tap again to pass all'; pa.style.outline='2px solid #f2b705'; clearTimeout(pa._t); pa._t=setTimeout(()=>{ pa.dataset.sure=''; pa.textContent=was; pa.style.outline=''; },4000); return; }
+      const ids=g.slots.filter(x=>x!=null && !absentIds.has(x)).map(byId).filter(s=>s && !s.result).map(s=>s.id);
+      ids.forEach(id=>persistResult(id,'pass'));
+      toast(`Passed ${ids.length}. Change anyone who didn't on their card.`, 10000, 'Undo', ()=>ids.forEach(id=>persistResult(id,null))); }; }
   { const sb=$('#stSel'), sx=$('#stSelX'), mv=$('#stMoveTo'), cb=$('#stComb');
     if(sb) sb.onclick=()=>{ SELMODE=true; SEL.clear(); render(); };
     if(sx) sx.onclick=()=>{ SELMODE=false; SEL.clear(); render(); };
