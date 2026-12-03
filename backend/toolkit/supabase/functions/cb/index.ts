@@ -596,7 +596,7 @@ export function seqVars(e, d, m, o = {}) {
   const video = videoForBelt(d.programme, e.belt_from);
   const dl = addDaysYmd(d.grading_date, -(o.deadlineDays ?? 7));
   const deadline = new Date(dl + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
-  return { parent: firstWord(m && m.guardian_name) || 'there', first: firstWord((m && m.full_name) || e.full_name), next: e.belt_to, school: venueOf(d.location),
+  return { parent: firstWord(m && m.guardian_name) || 'there', first: firstWord((m && m.full_name) || e.full_name), next: e.belt_to, school: whereOf(e, d),   // where the grading is held (a black belt day at Sydenham says Sydenham, for every school)
     date: longDay(d.grading_date), time: t ? ' at ' + t : '', time_only: t || 'to be confirmed', link: SITE + 'b#' + e.token,
     video: video ? 'Grading video: ' + video : '', video_link: video || 'ask your instructor',
     prep: prepOpen ? (o.channel === 'email' ? PREP.text + ' Book a place: ' + prepUrl : 'Optional extra: our Colour Belt Prep Session is a 2-hour workshop with Mr Mark and Master Hakan covering only grading material, on Sunday 22 November at AMA Marrickville. Students from every AMA school are welcome. Book a place: ' + prepUrl) : '',
@@ -1402,7 +1402,7 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (gv) group = { url: gv.signedUrl, download: (gdl && gdl.signedUrl) || gv.signedUrl, filename: gname, label: match.label || null };
         }
       } catch (_) { /* group photo is a bonus; never block the main photo on it */ }
-      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, school: d ? venueOf(d.location) : null, date: d ? d.grading_date : null, photo: false, group };
+      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, school: d ? whereOf(e, d) : null, date: d ? d.grading_date : null, photo: false, group };
       if (!e.photo_path) return json({ ...info, removed: !!e.photo_removed_at, error: e.photo_removed_at ? 'Grading photos are kept for 30 days, and this one has been removed. Please ask the front desk if you need it.' : 'The photo isn\'t ready yet. Please check again soon.' });
       const name = `${String(e.full_name || 'grading').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}-AMA-grading.${(String(e.photo_path).match(/\.(jpe?g|png|webp)$/i) || [, 'jpg'])[1].toLowerCase()}`;
       const bucket = db.storage.from('grading-photos');
@@ -2748,14 +2748,14 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (!dayId) return fail('Pick a grading.', 400);
       if (msgText.length < 3) return fail('Write a message first.', 400);
       if (msgText.length > 640) return fail('Message is too long (max 640 characters).', 400);
-      const { data: day } = await db.from('cb_days').select('day_id, location, grading_date, start_time').eq('day_id', dayId).maybeSingle();
+      const { data: day } = await db.from('cb_days').select('day_id, location, grading_date, start_time, bb').eq('day_id', dayId).maybeSingle();
       if (!day) return fail('Grading day not found.', 404);
       const { data: ents } = await db.from('cb_entries').select('entry_id, member_key, full_name, belt_to').eq('day_id', dayId).is('result', null).not('booked_at', 'is', null);
       const mkeys = [...new Set((ents || []).map(e => e.member_key).filter(Boolean))];
       const byKey = {};
       if (mkeys.length) { const { data: ms } = await db.from('efc_members').select('member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email').in('member_key', mkeys); (ms || []).forEach(m => byKey[m.member_key] = m); }
       const when = opsNiceDay(day.grading_date) + ((t => t ? ' at ' + clock(t) : '')(day.start_time));
-      const fill = (txt, e, m) => txt.replace(/\{first\}/gi, firstWord(e.full_name) || 'there').replace(/\{parent\}/gi, firstWord(m && m.guardian_name) || 'there').replace(/\{school\}/gi, day.location || '').replace(/\{date\}/gi, when);
+      const fill = (txt, e, m) => txt.replace(/\{first\}/gi, firstWord(e.full_name) || 'there').replace(/\{parent\}/gi, firstWord(m && m.guardian_name) || 'there').replace(/\{school\}/gi, whereOf(e, day)).replace(/\{date\}/gi, when);
       const recips = (ents || []).map(e => { const m = byKey[e.member_key] || {};
         const phone = phoneE164(m.phone || m.guardian_phone || '');
         const email = (m.email || m.guardian_email) || null;
