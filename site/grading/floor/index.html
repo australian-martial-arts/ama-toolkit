@@ -1008,8 +1008,18 @@ function openAddPerson(){
     ul.innerHTML=(data||[]).map(m=>`<li><button data-k="${esc(m.member_key)}" data-n="${esc(m.full_name)}"${have.has(m.member_key)?' disabled':''}>
         <span class="sg-dot" style="background:${beltC(shortB(m.belt||''))}">${initials(m.full_name||'?')}</span>
         <span style="flex:1"><b>${esc(m.full_name)}</b><div class="meta">${esc(m.belt||'No belt')}${m.next_belt?' → '+esc(m.next_belt):''} · ${esc(m.location||'')}${m.age!=null?' · '+m.age:''}${m.status&&m.status!=='enrolled'?' · '+esc(m.status):''}${have.has(m.member_key)?' · already on this grading':''}</div></span></button></li>`).join('') || '<li class="meta">No one found in EFC.</li>';
-    ul.querySelectorAll('button[data-k]').forEach(b=>b.onclick=async()=>{ b.disabled=true;
-      const { data:r, error:er }=await sb.rpc('cb_floor_add_member',{ p_day:DAYID, p_member_key:b.dataset.k });
+    ul.querySelectorAll('button[data-k]').forEach(b=>b.onclick=async()=>{
+      // black belt day, or no next belt known (black belts): ask what they're grading to
+      const m=(data||[]).find(x=>x.member_key===b.dataset.k)||{}, ranks=Object.keys((DAYINFO&&DAYINFO.belt_times)||{}).sort((x,y)=>bbOrderKey(x)-bbOrderKey(y));
+      let to=null;
+      if(BBMODE()||!m.next_belt){
+        if(!b._pick){ b._pick=true; const opts=(BBMODE()&&ranks.length?ranks:[m.next_belt].filter(Boolean));
+          b.insertAdjacentHTML('afterend',`<div class="row" style="gap:6px;margin:-2px 0 8px 4px"><span class="meta">Grading to</span>${opts.length?`<select class="inp" style="max-width:240px">${opts.map(r=>`<option${r===m.next_belt?' selected':''}>${esc(r)}</option>`).join('')}</select>`:'<input class="inp" style="max-width:240px" placeholder="Belt they are grading to">'}<button class="btn">Add</button></div>`);
+          const row=b.nextElementSibling; row.querySelector('.btn').onclick=()=>{ b._to=(row.querySelector('select,input').value||'').trim(); if(!b._to) return; row.remove(); b._pick=false; b._go=true; b.click(); };
+          return; }
+        if(!b._go) return; to=b._to; }
+      b.disabled=true;
+      const { data:r, error:er }=await sb.rpc('cb_floor_add_member',{ p_day:DAYID, p_member_key:b.dataset.k, p_belt_to:to });
       if(er||(r&&r.error)){ b.disabled=false; return toast('Not added: '+((er&&er.message)||r.error),5000); }
       close(); toast(`${b.dataset.n} added and checked in (${r.belt_from} → ${r.belt_to}). Check their fee in the grading app.`,6000);
       const day=DAYID; await loadDay(day); const s=STUDENTS.find(x=>x.entry_id===r.entry_id); if(s && groupOf(s.id)<0 && placeLate(s.id)){ persistGroups(); render(); } });
