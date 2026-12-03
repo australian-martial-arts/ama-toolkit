@@ -518,6 +518,18 @@ body.stand .stand-tag{display:inline}
 .co-state svg{width:15px;height:15px}
 /* Floor-staff screen: group counts + helper assignment */
 #staffView{padding-top:16px;padding-bottom:40px}
+.cv-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.cv-top h2{margin:0;font-family:var(--fd);font-size:22px}.cv-top .cv-n{color:var(--muted);font-weight:600}
+.cv-top .inp{flex:1;min-width:200px}.cv-seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}.cv-seg button{border:0;background:none;padding:7px 12px;border-radius:8px;font-weight:700;color:var(--muted);cursor:pointer}.cv-seg button.on{background:var(--card,#fff);color:var(--ink)}
+.cv-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:14px}.cv-bar i{display:block;height:100%;background:var(--accent,#1f8a4c)}
+.cv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
+.cv-row{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;min-height:58px}
+.cv-row .cv-t{flex:1;min-width:0}.cv-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cv-row small{color:var(--muted);font-size:12px}
+.cv-row .cv-ck{width:30px;height:30px;border-radius:9px;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-weight:800}
+.cv-row.here{border-color:#1f8a4c;background:rgba(31,138,76,.08)}.cv-row.here .cv-ck{background:#1f8a4c;border-color:#1f8a4c;color:#fff}
+.cv-add{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);display:flex;align-items:flex-start;justify-content:center;padding:8vh 12px}
+.cv-add .box{background:var(--card,#fff);color:var(--ink);border-radius:16px;width:min(560px,100%);max-height:80vh;display:flex;flex-direction:column;padding:16px;box-shadow:0 20px 60px rgba(0,0,0,.3)}
+.cv-add .box h3{margin:0 0 8px}.cv-add ul{list-style:none;margin:10px 0 0;padding:0;overflow:auto}.cv-add li button{width:100%;text-align:left;display:flex;gap:10px;align-items:center;border:1px solid var(--line);background:var(--bg);border-radius:10px;padding:9px 12px;margin-bottom:6px;cursor:pointer}
+.cv-add li button[disabled]{opacity:.5;cursor:default}.cv-add .meta{color:var(--muted);font-size:13px}
 .staff-help{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:16px 18px;margin-bottom:16px}
 .sh-top{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
 .sh-top h2{font-size:18px}
@@ -954,6 +966,53 @@ function renderKiosk(){
     sync(); });
 }
 // ---- Floor-staff screen: upcoming groups with counts + helper assignment ----
+// ---- Check-in screen (the staff view): every student on this grading, tap to check them in or out; you can add people from EFC
+let CV={q:'',show:'all'};
+function renderCheckinView(){
+  const sv=$('#staffView'); if(!sv) return;
+  const all=STUDENTS.slice().sort((a,b)=>a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
+  const q=CV.q.trim().toLowerCase();
+  const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
+  const canAdd=state.baseRole==='admin'||state.baseRole==='super';
+  const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?(g.cc?g.cc+' Cone':gword()+' '+(g.cone||'?')):'No '+gword().toLowerCase()+' yet'; };
+  const focused=document.activeElement&&document.activeElement.id==='cvQ', pos=focused?document.activeElement.selectionStart:null;
+  sv.innerHTML=`<div class="cv-top"><h2>Check-in</h2><span class="cv-n">${here} of ${all.length} here</span>
+      <input class="inp" id="cvQ" type="search" placeholder="Find a name" value="${esc(CV.q)}" autocomplete="off">
+      <div class="cv-seg">${[['not','Not here '+(all.length-here)],['here','Here '+here],['all','All']].map(([v,l])=>`<button data-v="${v}" class="${CV.show===v?'on':''}">${l}</button>`).join('')}</div>
+      ${canAdd?'<button class="btn" id="cvAdd">+ Add person</button>':''}</div>
+    <div class="cv-bar"><i style="width:${all.length?here/all.length*100:0}%"></i></div>
+    <div class="cv-grid">${list.map(s=>{ const h=!absentIds.has(s.id); return `<button class="cv-row ${h?'here':''}" data-s="${s.id}">
+        <span class="sg-dot" style="background:${beltC(s.belt)}${phS(s)}">${initials(s.name)}</span>
+        <span class="cv-t"><b>${esc(s.name)}</b><small>${esc(s.belt)}${s.target?' → '+esc(String(s.target).replace(/ Belt$/,'')):''} · ${s.age?s.age+' · ':''}${esc(grpOf(s))}</small></span>
+        <span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
+  const qi=$('#cvQ'); qi.oninput=()=>{ CV.q=qi.value; renderCheckinView(); }; if(focused){ qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(e){} }
+  $$('#staffView .cv-seg button').forEach(b=>b.onclick=()=>{ CV.show=b.dataset.v; renderCheckinView(); });
+  $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ ciToggle(+b.dataset.s); if(CV.q){ CV.q=''; } renderCheckinView(); });
+  const ad=$('#cvAdd'); if(ad) ad.onclick=openAddPerson;
+}
+function openAddPerson(){
+  const w=document.createElement('div'); w.className='cv-add'; w.innerHTML=`<div class="box"><h3>Add someone to this grading</h3>
+    <input class="inp" id="apQ" type="search" placeholder="Search EFC by student or parent name" autocomplete="off"><ul id="apList"><li class="meta">Type at least 2 letters.</li></ul>
+    <div class="row" style="margin-top:10px;justify-content:flex-end"><button class="btn ghost" id="apX">Close</button></div></div>`;
+  document.body.appendChild(w);
+  const close=()=>w.remove(); w.onclick=e=>{ if(e.target===w) close(); }; w.querySelector('#apX').onclick=close;
+  const have=new Set(STUDENTS.map(s=>s.member_key)); let t=null, seq=0;
+  const q=w.querySelector('#apQ'); q.focus();
+  q.oninput=()=>{ clearTimeout(t); t=setTimeout(async()=>{ const my=++seq, v=q.value.trim(); const ul=w.querySelector('#apList');
+    if(v.length<2){ ul.innerHTML='<li class="meta">Type at least 2 letters.</li>'; return; }
+    ul.innerHTML='<li class="meta">Searching…</li>';
+    const { data, error }=await sb.rpc('cb_floor_member_search',{ p_q:v }); if(my!==seq) return;
+    if(error){ ul.innerHTML=`<li class="meta">Search failed: ${esc(error.message)}</li>`; return; }
+    ul.innerHTML=(data||[]).map(m=>`<li><button data-k="${esc(m.member_key)}" data-n="${esc(m.full_name)}"${have.has(m.member_key)?' disabled':''}>
+        <span class="sg-dot" style="background:${beltC(shortB(m.belt||''))}">${initials(m.full_name||'?')}</span>
+        <span style="flex:1"><b>${esc(m.full_name)}</b><div class="meta">${esc(m.belt||'No belt')}${m.next_belt?' → '+esc(m.next_belt):''} · ${esc(m.location||'')}${m.age!=null?' · '+m.age:''}${m.status&&m.status!=='enrolled'?' · '+esc(m.status):''}${have.has(m.member_key)?' · already on this grading':''}</div></span></button></li>`).join('') || '<li class="meta">No one found in EFC.</li>';
+    ul.querySelectorAll('button[data-k]').forEach(b=>b.onclick=async()=>{ b.disabled=true;
+      const { data:r, error:er }=await sb.rpc('cb_floor_add_member',{ p_day:DAYID, p_member_key:b.dataset.k });
+      if(er||(r&&r.error)){ b.disabled=false; return toast('Not added: '+((er&&er.message)||r.error),5000); }
+      close(); toast(`${b.dataset.n} added and checked in (${r.belt_from} → ${r.belt_to}). Check their fee in the grading app.`,6000);
+      const day=DAYID; await loadDay(day); const s=STUDENTS.find(x=>x.entry_id===r.entry_id); if(s && groupOf(s.id)<0 && placeLate(s.id)){ persistGroups(); render(); } });
+  },250); };
+}
 function renderStaff(){
   const sv=$('#staffView'), groups=state.groups, active=state.staffHelper;
   const countFor=n=>Object.values(HELPERS.assign).filter(x=>x===n).length;
@@ -996,13 +1055,13 @@ function renderStaff(){
 }
 
 // ---- admin view switcher (preview the Sarah / Master / Floor-staff screens) ----
-const VIEW_LABELS={ admin:'My view', super:'My view', sarah:'Sarah', master:'Master', staff:'Floor staff' };
+const VIEW_LABELS={ admin:'My view', super:'My view', sarah:'Sarah', master:'Master', staff:'Check-in' };
 function mineRole(){ return state.baseRole==='super'?'super':'admin'; }
 function canSwitchView(){ return state.baseRole==='admin'||state.baseRole==='super'; }
 function renderSwitch(){
   const sw=$('#viewSwitch'), note=$('#viewAsNote'), can=canSwitchView();
   sw.hidden=!can; if(!can){ note.hidden=true; return; }
-  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Floor staff'}];
+  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Check-in'}];
   sw.innerHTML=opts.map(o=>`<button data-v="${o.v}" class="${state.role===o.v?'on':''}">${o.label}</button>`).join('');
   $$('#viewSwitch button').forEach(b=>b.onclick=()=>applyView(b.dataset.v));
   if(state.role===mine){ note.hidden=true; } else { note.hidden=false; note.textContent='Viewing as '+(VIEW_LABELS[state.role]||state.role); }
@@ -1054,7 +1113,7 @@ function render(){
   if(role==='signin'){ $('#kiosk').hidden=false; renderKiosk(); } else { $('#kiosk').hidden=true; }
   $('#app').hidden = (role==='staff');
   $('#staffView').hidden = (role!=='staff');
-  if(role==='staff') renderStaff();
+  if(role==='staff') renderCheckinView();   // staff screen: everyone on the grading, tap to check in
   if(role==='master'){ const li=groups.findIndex(gg=>gg.status==='current'); if(li>=0) state.active=li; }  // Master follows the live group
   $('#herePill').textContent=totalHere+' here';
   $('#sHere').textContent=totalHere;
