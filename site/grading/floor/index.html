@@ -521,6 +521,7 @@ body.stand .stand-tag{display:inline}
 .cv-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.cv-top h2{margin:0;font-family:var(--fd);font-size:22px}.cv-top .cv-n{color:var(--muted);font-weight:600}
 .cv-top .inp{flex:1;min-width:200px}.cv-seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}.cv-seg button{border:0;background:none;padding:7px 12px;border-radius:8px;font-weight:700;color:var(--muted);cursor:pointer}.cv-seg button.on{background:var(--card,#fff);color:var(--ink)}
 .cv-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:14px}.cv-bar i{display:block;height:100%;background:var(--accent,#1f8a4c)}
+.cv-h{grid-column:1/-1;display:flex;align-items:center;gap:8px;font-weight:800;margin:10px 0 2px}.cv-h:first-child{margin-top:0}.cv-h .sw{width:14px;height:14px;border-radius:4px}.cv-h small{color:var(--muted);font-weight:600}
 .cv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px}
 .cv-row{display:flex;align-items:center;gap:10px;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:10px 12px;cursor:pointer;min-height:58px}
 .cv-row .cv-t{flex:1;min-width:0}.cv-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cv-row small{color:var(--muted);font-size:12px}
@@ -970,7 +971,8 @@ function renderKiosk(){
 let CV={q:'',show:'all'};
 function renderCheckinView(){
   const sv=$('#staffView'); if(!sv) return;
-  const all=STUDENTS.slice().sort((a,b)=>a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
+  const bk=s=>BBMODE()?bbOrderKey(s.target):beltR(s.belt), bl=s=>BBMODE()?(s.target||'Black belt'):s.belt;   // belt order (black belt days: the rank they're going for), then A to Z
+  const all=STUDENTS.slice().sort((a,b)=>bk(a)-bk(b)||a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
   const q=CV.q.trim().toLowerCase();
   const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
   const canAdd=state.baseRole==='admin'||state.baseRole==='super';
@@ -981,7 +983,7 @@ function renderCheckinView(){
       <div class="cv-seg">${[['not','Not here '+(all.length-here)],['here','Here '+here],['all','All']].map(([v,l])=>`<button data-v="${v}" class="${CV.show===v?'on':''}">${l}</button>`).join('')}</div>
       ${canAdd?'<button class="btn" id="cvAdd">+ Add person</button>':''}</div>
     <div class="cv-bar"><i style="width:${all.length?here/all.length*100:0}%"></i></div>
-    <div class="cv-grid">${list.map(s=>{ const h=!absentIds.has(s.id); return `<button class="cv-row ${h?'here':''}" data-s="${s.id}">
+    <div class="cv-grid">${list.map((s,i)=>{ const h=!absentIds.has(s.id), hd=(i===0||bl(list[i-1])!==bl(s)) ? `<div class="cv-h"><span class="sw" style="background:${beltC(s.belt)}"></span>${esc(bl(s))}<small>${list.filter(x=>bl(x)===bl(s)&&!absentIds.has(x.id)).length} of ${list.filter(x=>bl(x)===bl(s)).length} here</small></div>` : ''; return hd+`<button class="cv-row ${h?'here':''}" data-s="${s.id}">
         <span class="sg-dot" style="background:${beltC(s.belt)}${phS(s)}">${initials(s.name)}</span>
         <span class="cv-t"><b>${esc(s.name)}</b><small>${esc(s.belt)}${s.target?' → '+esc(String(s.target).replace(/ Belt$/,'')):''} · ${s.age?s.age+' · ':''}${esc(grpOf(s))}</small></span>
         <span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
