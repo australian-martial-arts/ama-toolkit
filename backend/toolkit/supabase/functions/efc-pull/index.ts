@@ -377,12 +377,16 @@ Deno.serve(async (req) => {
     const key = Deno.env.get('EFC_API_KEY_' + String(schoolName || '').toUpperCase());
     if (!locId || !key) return json({ error: 'need school (mapped+key)' }, 400);
     const members = (url.searchParams.get('members') || '').split(',').map(s => s.trim()).filter(Boolean).slice(0, 60);
-    const n = Math.min(10, +(url.searchParams.get('n') || 3) || 3), days = Math.min(365, +(url.searchParams.get('days') || 120) || 120);
-    const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), from = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
+    const n = Math.min(60, +(url.searchParams.get('n') || 3) || 3), days = Math.min(365, +(url.searchParams.get('days') || 120) || 120);
+    const ymd = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v)) ? v : null;   // optional exact range: &from=YYYY-MM-DD&to=YYYY-MM-DD
+    const today = ymd(url.searchParams.get('to')) || new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), from = ymd(url.searchParams.get('from')) || new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
     const raw = url.searchParams.get('raw') === '1';
     const one = async mid => {
-      const [m, b] = await Promise.all([efcGet(key, `/locations/${locId}/members/${mid}`), efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}`)]);
+      const [m, b] = await Promise.all([efcGet(key, `/locations/${locId}/members/${mid}`), efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}&pageSize=200`)]);
       const arr = Array.isArray(b.body) ? b.body : ((b.body && b.body.records) || []);
+      for (let pg = 2, more = b.body && !Array.isArray(b.body) && b.body.totalRecords > arr.length; more && pg <= 10; pg++) {   // every page, not just the first
+        const nb = await efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}&pageSize=200&pageNumber=${pg}`);
+        const rec = (nb.body && nb.body.records) || []; arr.push(...rec); more = rec.length > 0 && nb.body.totalRecords > arr.length; }
       const nameOf = bk => (bk && bk.bookable && bk.bookable.name) || (bk && bk.name) || '';
       const seen = new Set();   // sign-ins only (attended), one per class
       const past = arr.filter(bk => String(bk.date || '').slice(0, 10) <= today && !/grading/i.test(nameOf(bk)) && (bk.attended || (bk.checkIn && bk.checkIn.status === 'present')))
