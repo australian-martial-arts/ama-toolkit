@@ -2161,7 +2161,12 @@ export async function handle(req, db, env = {}, http = fetch) {
       // Makeup grading days are only ever offered by staff (from the Can't-make list), never picked for a family automatically
       const offerable = open.filter(d => !d.makeup && !d.private);
       const ents = await allRows(() => db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_from, belt_to, token, invited_at, booked_at, result, yes_at, school, alt_offer, seq_stopped_why').in('day_id', open.map(d => d.day_id)).order('entry_id'));
-      const waiting = (ents || []).filter(e => e.invited_at && !e.booked_at && !e.result);
+      // someone offered other dates because they couldn't make a grading is usually on a day that has now gone by: still theirs to answer
+      { const since = new Date(Date.now() - ALT_VALID_MS).toISOString();
+        const { data: offeredPast } = await db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_from, belt_to, token, invited_at, booked_at, result, yes_at, school, alt_offer, seq_stopped_why').not('alt_offer', 'is', null).is('result', null).gte('alt_offer->>at', since);
+        for (const e of (offeredPast || [])) if (!(ents || []).some(x => x.entry_id === e.entry_id)) ents.push(e); }
+      const hasOffer = e => e.alt_offer && Array.isArray(e.alt_offer.days) && e.alt_offer.at && Date.now() - Date.parse(e.alt_offer.at) < ALT_VALID_MS;
+      const waiting = (ents || []).filter(e => (e.invited_at || hasOffer(e)) && !e.booked_at && !e.result);
       if (!waiting.length) return json({ ok: true, matched: 0 });
       const mems = await selectIn('efc_members', 'member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth', 'member_key', waiting.map(e => e.member_key));
       const byKey = Object.fromEntries((mems || []).map(m => [m.member_key, m]));
@@ -2343,8 +2348,25 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (mm) picks[e.entry_id] = Number(mm[1]);
         }
         if (!Object.keys(picks).length) {   // no names: a plain number picks for every shared/one-kid offer
-          const lone = msg.match(/^\s*(?:(?:option|number|no\.?|opt|choice|the)\s+|#)?([0-9])(?=[\s.,!?)]|$)/i);
+          // "2", "option 1", "Could you please book in Option 1 please", "number 3", "#2"
+          const lone = msg.match(/^\s*(?:(?:option|number|no\.?|opt|choice|the)\s+|#)?([0-9])(?=[\s.,!?)]|$)/i) || msg.match(/\b(?:option|opt|number|choice|no\.)\s*#?\s*([0-9])\b/i) || msg.match(/#\s*([0-9])\b/);
           if (lone) for (const e of offered) if (!(e.alt_offer && e.alt_offer.split)) picks[e.entry_id] = Number(lone[1]);
+        }
+        if (!Object.keys(picks).length) {   // no number: did they name one of the offered dates? ("Tuesday 8/12", "the 8th", "8 Dec")
+          for (const e of offered) { if (e.alt_offer && e.alt_offer.split) continue;
+            const hits = e.alt_offer.days.map((id, k) => { const d = (days || []).find(x => x.day_id === id); if (!d) return -1;
+              const dt = new Date(d.grading_date + 'T00:00:00'), dd = dt.getDate(), mm = dt.getMonth() + 1, mon = dt.toLocaleString('en-AU', { month: 'short' }).toLowerCase();
+              const re = new RegExp(`\\b${dd}\\s*/\\s*${mm}\\b|\\b${dd}(?:st|nd|rd|th)?\\s+${mon}|\\b${mon}\\w*\\s+${dd}(?:st|nd|rd|th)?\\b|\\bthe\\s+${dd}(?:st|nd|rd|th)\\b`, 'i');
+              return re.test(msg) ? k : -1; }).filter(k => k >= 0);
+            if (hits.length === 1) picks[e.entry_id] = hits[0] + 1; }
+        }
+        if (!Object.keys(picks).length) {   // we offered them dates but can't tell which they want: never drop it, put it on the call list for the office
+          const nowIso = new Date().toISOString();
+          for (const e of offered) {
+            await db.from('cb_entries').update({ reply_text: msg.slice(0, 300), reply_at: nowIso }).eq('entry_id', e.entry_id);
+            await db.from('cb_calls').insert({ entry_id: e.entry_id, reason: 'concern', note: `Replied to the other-dates text, couldn't tell which day: "${msg.slice(0, 220)}"`, for_admin: true }).then(() => {}, () => {});
+          }
+          return json({ ok: true, matched: mine.length, flagged: offered.length, why: 'reply to the other-dates offer needs a person' });
         }
         if (Object.keys(picks).length) {
           const out = [], nowIso = new Date().toISOString();
