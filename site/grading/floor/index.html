@@ -1466,8 +1466,9 @@ const slotEntries = g => g.slots.map(id => id == null ? null : (id2entry[id] || 
 function groupsJson() { return state.groups.map((g, i) => ({ ord: i, cone: g.cone, belt: beltsOf(g)[0] || null, spots: g.spots, rows: g.rows, status: g.status, slots: slotEntries(g), opts: { title: g.title || '', belts: beltsOf(g), order: g.order || 'young', ...(g.cc ? { cc: g.cc } : {}) } })); }
 let saveT = null, groupsSaveUntil = 0;   // while set, the poll must not overwrite local group arrangement (a save is pending/just-sent)
 function persistGroups() { if (!DAYID || loading) return; groupsSaveUntil = Date.now() + 4000; clearTimeout(saveT);
-  saveT = setTimeout(async () => { groupsSaveUntil = Date.now() + 4000;
-    try { await sb.rpc('cb_floor_save_groups', { p_day: DAYID, p_groups: groupsJson() }); } catch (e) {}
+  const forDay = DAYID;   // the day these lines belong to: never save them onto a day picked since
+  saveT = setTimeout(async () => { if (DAYID !== forDay || loading) return; groupsSaveUntil = Date.now() + 4000;
+    try { await sb.rpc('cb_floor_save_groups', { p_day: forDay, p_groups: groupsJson() }); } catch (e) {}
     groupsSaveUntil = Date.now() + 1500; }, 300); }
 // Supabase only sends a request once it is awaited or .then()'d: every save below ends in .then(saved) so it is really sent
 // (before, these were built and never sent), and a failed save says so instead of quietly vanishing on the next refresh.
@@ -1975,6 +1976,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   el.querySelector('#cbNext').onclick=()=>{ if(nx){ BBP.i++; renderBbPresent(); } else cbPresentClose(); };
   el.querySelector('#cbPrev').onclick=()=>{ if(BBP.i>0){ BBP.i--; renderBbPresent(); } };
   el.querySelectorAll('.bbp-chips button').forEach(b=>b.onclick=()=>{ BBP.i=+b.dataset.i; renderBbPresent(); });
+  el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
   bbFit(el); }
 // shrink the text until the whole slot fits without scrolling (biggest that fits)
@@ -2196,7 +2198,7 @@ function renderReEdit(){
   el.querySelectorAll('[data-stdn]').forEach(b=>b.onclick=()=>{ reRead(); const [si,ti]=stIx(b.dataset.stdn); const s=d.sections[si].steps; if(ti<s.length-1){ [s[ti+1],s[ti]]=[s[ti],s[ti+1]]; renderReEdit(); } });
 }
 let helpT = null;
-function persistHelpers() { if (!DAYID || loading) return; clearTimeout(helpT); helpT = setTimeout(() => { helpT = null; sb.rpc('cb_floor_helpers_save', { p_day: DAYID, p_helpers: HELPERS }).then(saved('the helpers'), () => {}); }, 300); }
+function persistHelpers() { if (!DAYID || loading) return; clearTimeout(helpT); const forDay = DAYID; helpT = setTimeout(() => { helpT = null; if (DAYID !== forDay || loading) return; sb.rpc('cb_floor_helpers_save', { p_day: forDay, p_helpers: HELPERS }).then(saved('the helpers'), () => {}); }, 300); }
 function loadHelpers(h) { HELPERS = (h && typeof h === 'object') ? { names: Array.isArray(h.names) ? h.names : [], assign: (h.assign && typeof h.assign === 'object') ? h.assign : {} } : { names: [], assign: {} }; }
 
 function loadGroups(gs) {
@@ -2219,6 +2221,8 @@ function loadGroups(gs) {
   state.active = Math.min(state.active, Math.max(0, state.groups.length - 1)); recone();
 }
 async function loadDay(dayId) {
+  clearTimeout(saveT); saveT = null; clearTimeout(helpT); helpT = null;   // drop any save still waiting for the day we're leaving
+  if (pollT) { clearInterval(pollT); pollT = null; }
   loading = true; DAYID = dayId;
   const { data, error } = await sb.rpc('cb_floor_load', { p_day: dayId });
   if (error || !data || !data.day) { loading = false; DAYID = null; keepDay(''); showDays(); return false; }
