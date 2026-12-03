@@ -2234,7 +2234,8 @@ async function loadDay(dayId) {
   if (DAYINFO.floor_spots) state.spotsOut = DAYINFO.floor_spots;
   try { loadHelpers(data.helpers);
     mapStudents(data.students);
-    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); }   // groups not started yet come back in age order else { generateGroups(); }
+    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); }   // groups not started yet come back in age order
+    else { state.groups = []; generateGroups(); }   // nothing saved for this day yet: build its own lines (never keep the last day's)
   } finally { loading = false; }   // never leave `loading` stuck true (that would freeze all saves + the poll)
   $('#dayLabel').textContent = `${schoolOf(DAYINFO.location)} · ${fmtDay(DAYINFO.date)}`;
   if (!(data.groups && data.groups.length)) persistGroups();
