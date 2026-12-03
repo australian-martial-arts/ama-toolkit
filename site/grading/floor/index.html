@@ -233,6 +233,7 @@ body[data-role="signin"]{overflow:hidden}
 .fllegend .lgt{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-3)}
 .fllegend .lg{display:inline-flex;align-items:center;gap:7px;font-size:13px;font-weight:600;color:var(--ink-2)}
 .fllegend .sw{width:16px;height:16px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.25)}
+.spot.picked .dot{outline:3px solid #f2b705;outline-offset:3px}
 .drag-ghost{position:fixed;transform:translate(-50%,-50%);z-index:10070;pointer-events:none}
 .drag-ghost .dot{position:relative;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-family:var(--fd);font-weight:700;font-size:15px;color:#fff;background:radial-gradient(circle at 36% 30%,#ff6f5f,#d5322a 72%);box-shadow:0 10px 22px rgba(0,0,0,.4);border:2px solid #fff}
 .floor.empty{min-height:200px;display:grid;place-items:center}
@@ -1121,6 +1122,19 @@ function render(){
         : g.status==='current' ? `<span class="statustag live">● LIVE now</span><button class="sbtn done" id="stDone">✓ Finish</button>`
         : `<span class="statustag done">✓ Graded</span><button class="sbtn re" id="stRe">Reopen</button>` )
     : '';   // master / signin / staff: no flow controls here
+  // arrange: tick people and move them to another group in one go, or combine two groups (admin + super, on the main floor)
+  if((role==='admin'||role==='super') && sMode!=='next' && sMode!=='callout' && g){
+    const others=state.groups.map((x,i)=>({x,i})).filter(o=>o.i!==state.active && o.x.status!=='past' && (!BBMODE()||lineGrading(o.x).idx===lineGrading(g).idx||state.groups.length<2));
+    const lbl=x=>(x.cc?x.cc+' Cone':gword()+' '+(x.cone||'?'))+(x.name&&!BBMODE()?' · '+x.name:x.target?' · '+x.target:'');
+    $('#flCtrl').innerHTML += SELMODE
+      ? `<span class="statustag">${SEL.size} picked</span><select class="sbtn re" id="stMoveTo" style="max-width:170px"${SEL.size?'':' disabled'}><option value="">Move to…</option>${state.groups.map((x,i)=>i===state.active?'':`<option value="${i}">${esc(lbl(x))}</option>`).join('')}</select><button class="sbtn re" id="stSelX">Done</button>`
+      : `<button class="sbtn re" id="stSel" title="Tick people, then move them to another group">Select</button>${others.length?`<select class="sbtn re" id="stComb" style="max-width:150px" title="Bring another group up with this one, standing together"><option value="">Combine…</option>${others.map(o=>`<option value="${o.i}">with ${esc(lbl(o.x))}</option>`).join('')}</select>`:''}`;
+  }
+  { const sb=$('#stSel'), sx=$('#stSelX'), mv=$('#stMoveTo'), cb=$('#stComb');
+    if(sb) sb.onclick=()=>{ SELMODE=true; SEL.clear(); render(); };
+    if(sx) sx.onclick=()=>{ SELMODE=false; SEL.clear(); render(); };
+    if(mv) mv.onchange=()=>{ if(mv.value!=='') moveIdsTo([...SEL], +mv.value); };
+    if(cb) cb.onchange=()=>{ if(cb.value!=='') combineGroups(state.active, +cb.value); }; }
   { const a=$('#stStart'),d=$('#stDone'),r=$('#stRe'),go=$('#stGo');
     if(a)a.onclick=()=>setStatus(state.active,'current');
     // Finish takes two taps (it was too easy to press by accident): the first turns the button into "Tap again to finish" for 4 seconds
@@ -1174,7 +1188,8 @@ function render(){
         <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
     }).join('');
-    wireFloor(state.active,g);
+    wireFloor(state.active,g,null,id=>{ if(!SELMODE) return false; SEL.has(id)?SEL.delete(id):SEL.add(id); render(); return true; });   // Select: taps pick people instead of opening them
+    if(SELMODE){ const lay=layoutFor(g); $('#floor').querySelectorAll('.spot').forEach(el=>{ if(SEL.has(lay[+el.dataset.i])) el.classList.add('picked'); }); }
   }
   // roster
   renderRoster();
@@ -1217,6 +1232,26 @@ function wireFloor(gi,g,root,onTap){ root=root||$('#floor');
     });
   });
 }
+let SELMODE=false; const SEL=new Set();
+// put a person in a group's first free spot, adding a spot if it's full
+function placeIn(g,id){ let k=g.slots.indexOf(null); if(k<0){ g.slots.push(null); k=g.slots.length-1; g.spots=g.slots.length; g.rows=BBMODE()?(g.spots>8?2:1):defRows(g.spots); } g.slots[k]=id; }
+function moveIdsTo(ids, to){ const T=state.groups[to]; if(!T||!ids.length) return;
+  const snap=JSON.stringify(state.groups);
+  ids.forEach(id=>{ const from=groupOf(id); if(from===to) return; if(from>=0){ const k=state.groups[from].slots.indexOf(id); state.groups[from].slots[k]=null; } placeIn(T,id);
+    if(!BBMODE()){ const b=(STUDENTS.find(x=>x.id===id)||{}).belt; if(b && !beltsOf(T).includes(b)) T.belts=[...beltsOf(T),b]; } });
+  state.groups.forEach(x=>{ if(x.status==='future') reflowFuture(x); }); if(!BBMODE()) state.groups.forEach(x=>x.name=x.title||autoName(x));
+  SELMODE=false; SEL.clear(); persistGroups(); render(); refreshPresent();
+  toast(`Moved ${ids.length} to ${T.cc?T.cc+' Cone':gword()+' '+(T.cone||'?')}.`, 8000, 'Undo', ()=>{ state.groups=JSON.parse(snap); persistGroups(); render(); refreshPresent(); }); }
+// combine: everyone in group b joins group a and they stand together as one group (a keeps its cone); undo puts both back
+function combineGroups(a, b){ const A=state.groups[a], B=state.groups[b]; if(!A||!B||a===b) return;
+  const snap=JSON.stringify(state.groups), act=state.active;
+  B.slots.filter(v=>v!=null).forEach(id=>placeIn(A,id));
+  if(!BBMODE()){ A.belts=[...new Set([...beltsOf(A),...beltsOf(B)])].sort((x,y)=>beltR(x)-beltR(y)); }
+  if(B.status==='current') A.status='current';
+  state.groups.splice(b,1); state.active=state.groups.indexOf(A);
+  if(A.status==='future') reflowFuture(A); if(!BBMODE()) A.name=A.title||autoName(A);
+  persistGroups(); render(); refreshPresent();
+  toast(`Combined into ${A.cc?A.cc+' Cone':gword()+' '+(A.cone||'?')}.`, 10000, 'Undo', ()=>{ state.groups=JSON.parse(snap); state.active=act; persistGroups(); render(); refreshPresent(); }); }
 function makeGhost(el){ const w=document.createElement('div'); w.className='drag-ghost'; w.appendChild(el.querySelector('.dot').cloneNode(true)); return w; }
 function spotUnder(e,self,root){ root=root||$('#floor'); for(const n of document.elementsFromPoint(e.clientX,e.clientY)){ const sp=n.closest&&n.closest('.spot'); if(sp&&sp!==self&&sp.parentElement===root) return sp; } return null; }
 // keep the Present overlay's floor + moves in step with state changes (drags, profile edits, live polls)
