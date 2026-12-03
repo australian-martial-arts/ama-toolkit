@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#141311">
+<title>Black Belt Grading · Australian Martial Arts Academy</title>
+<link rel="icon" href="/icons/ama-logo.png">
+<link rel="apple-touch-icon" href="/icons/ama-apple-touch.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  /* Grading day: black dobok, belt cloth, paper on the panel's table. Gold only for rank and for "now". */
+  :root {
+    --night: #141311; --night-2: #1f1d1a; --night-line: rgba(255,255,255,.1);
+    --bg: #F2F0EB; --surface: #FBFAF7; --line: rgba(28,26,22,.1);
+    --ink: #1C1A16; --ink-2: #57534B; --muted: #8A857B;
+    --on-night: #F4F1EA; --on-night-2: #B9B4A9;
+    --gold: #FFD200; --gold-ink: #6E5800;
+    --disp: Oswald, "Arial Narrow", Arial, sans-serif;
+    --ease: cubic-bezier(.2,.7,.2,1);
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; scroll-padding-top: 64px; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.55 "Source Sans 3", "Segoe UI", Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+  h1, h2, h3 { font-family: var(--disp); font-weight: 500; margin: 0; line-height: 1.15; }
+  p { margin: 0 0 12px; } p:last-child { margin-bottom: 0; }
+  b { font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--gold-ink); outline-offset: 2px; border-radius: 4px; }
+
+  /* top bar */
+  .bar { position: sticky; top: 0; z-index: 5; background: var(--night); display: flex; align-items: center; gap: 4px; padding: 8px 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--night-line); }
+  .bar::-webkit-scrollbar { display: none; }
+  .bar img { width: 32px; height: 32px; flex: none; margin-right: 8px; }
+  .bar a { flex: none; text-decoration: none; font-size: 15px; color: var(--on-night-2); padding: 8px 12px; border-radius: 8px; transition: color .15s var(--ease), background-color .15s var(--ease); }
+  .bar a:hover { color: var(--on-night); background: var(--night-2); }
+
+  /* hero */
+  .hero { background: var(--night); color: var(--on-night); padding: 40px 20px 44px; }
+  .hero-in { max-width: 720px; margin: 0 auto; }
+  .hero .k { font-size: 15px; color: var(--on-night-2); }
+  .hero h1 { font-weight: 600; font-size: clamp(40px, 12vw, 64px); line-height: 1.02; margin: 12px 0 16px; }
+  .hero .when { font-size: 18px; }
+  .hero .when span { color: var(--on-night-2); }
+  .fam-line { display: inline-flex; align-items: center; gap: 8px; margin-top: 20px; background: var(--gold); color: #141311; font-weight: 600; font-size: 15px; padding: 8px 16px; border-radius: 8px; }
+
+  main { max-width: 960px; margin: 0 auto; padding: 0 16px 48px; }
+  main > section:not(#grading) { max-width: 720px; margin: 0 auto; }
+  section { padding-top: 40px; }
+  .sh { margin: 0 4px 16px; }
+  .sh h2 { font-size: 30px; }
+  .sh p { color: var(--ink-2); margin-top: 8px; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .card + .card, .card + .block, .block + .card, .block + .block { margin-top: 12px; }
+  .card h3, .block h3 { font-size: 21px; margin-bottom: 8px; }
+  .block { padding: 8px 4px 0; }
+  .muted { color: var(--ink-2); }
+  .block > .muted { margin-bottom: 12px; }
+
+  /* timetable */
+  .sched { list-style: none; margin: 0; padding: 0; }
+  .sched li { display: grid; grid-template-columns: 80px 1fr; gap: 12px; padding: 12px 20px; border-top: 1px solid var(--line); align-items: baseline; }
+  .sched li:first-child { border-top: 0; }
+  .sched .t { font: 500 16px var(--disp); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .sched .s small { display: block; color: var(--muted); font-size: 15px; }
+  .sched li.key .s { font-weight: 600; }
+  .sched li.key .t { color: var(--ink); }
+  .sched li.now { background: #FFF7CC; }
+  .sched li.now .t { color: var(--gold-ink); }
+  .sched li.now .t::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-ink); margin-right: 6px; vertical-align: 2px; }
+  .sched li.now .s::after { content: "Now"; margin-left: 8px; font-size: 13px; font-weight: 600; color: var(--gold-ink); }
+  .sched li.past { opacity: .45; }
+  .card.flush { padding: 8px 0; }
+
+  .fam { background: var(--night); color: var(--on-night); border-color: var(--night); }
+  .fam ul { margin: 0 0 16px; padding: 0; list-style: none; }
+  .fam li { padding: 12px 0; border-top: 1px solid var(--night-line); color: var(--on-night-2); }
+  .fam li:first-child { border-top: 0; padding-top: 4px; }
+  .fam li b { color: var(--on-night); display: block; }
+  .fam .note { border-top: 1px solid var(--night-line); padding-top: 16px; font-weight: 600; }
+
+  /* study hub tabs */
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; background: var(--night); padding: 4px; border-radius: 12px; position: sticky; top: 49px; z-index: 4; }
+  .tabs button { font: 600 14px/1.2 "Source Sans 3", Arial, sans-serif; color: var(--on-night-2); background: transparent; border: 0; border-radius: 8px; padding: 8px 4px; cursor: pointer; min-height: 44px; transition: color .15s var(--ease), background-color .15s var(--ease); }
+  .tabs button:hover { color: var(--on-night); }
+  .tabs button[aria-selected="true"] { background: var(--surface); color: var(--ink); }
+  .panel { margin-top: 16px; }
+  .panel[hidden] { display: none; }
+
+  /* moment 1: history as one belt running down the page; the key years are gold rank stripes stitched across it */
+  .belt-tl { list-style: none; margin: 8px 0 0; padding: 0; position: relative; }
+  .belt-tl::before { content: ""; position: absolute; left: 10px; top: 4px; bottom: 4px; width: 12px; border-radius: 6px; background: linear-gradient(90deg, #2a2825, #141311 45%, #2a2825); }
+  .belt-tl li { position: relative; padding: 0 0 20px 44px; }
+  .belt-tl li:last-child { padding-bottom: 0; }
+  .belt-tl li::before { content: ""; position: absolute; left: 10px; top: 10px; width: 12px; height: 2px; background: rgba(255,255,255,.35); }
+  .belt-tl li.rank::before { top: 6px; height: 10px; background: repeating-linear-gradient(180deg, var(--gold) 0 3px, transparent 3px 5px); }
+  .belt-tl .y { font: 500 20px var(--disp); font-variant-numeric: tabular-nums; }
+  .belt-tl li.rank .y { font-weight: 600; }
+  .belt-tl .w { color: var(--ink-2); margin-top: 2px; }
+
+  .two { display: grid; gap: 12px; }
+  .branch { border: 1px solid var(--line); border-radius: 12px; padding: 16px; background: var(--bg); }
+  .branch b { font-family: var(--disp); font-weight: 500; font-size: 19px; display: block; margin-bottom: 4px; }
+  .branch.ama { background: var(--surface); border-color: rgba(28,26,22,.24); }
+  .branch .ours { display: block; margin-top: 8px; font-size: 15px; font-weight: 600; }
+
+  /* rows inside one surface instead of cards inside cards */
+  .rows { list-style: none; margin: 0; padding: 0; }
+  .rows li { padding: 12px 0; border-top: 1px solid var(--line); }
+  .rows li:first-child { border-top: 0; padding-top: 0; }
+  .rows li:last-child { padding-bottom: 0; }
+  .tenet { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; }
+  .tenet .en { font: 500 19px var(--disp); }
+  .tenet .ko { color: var(--ink-2); font-size: 15px; align-self: center; }
+  .tenet .m { grid-column: 1 / -1; color: var(--ink-2); }
+
+  .terms { display: grid; grid-template-columns: 1fr 1fr; column-gap: 20px; }
+  .term { padding: 12px 0; border-top: 1px solid var(--line); }
+  .term:nth-child(-n+2) { border-top: 0; padding-top: 0; }
+  .term b { display: block; font-family: var(--disp); font-weight: 500; font-size: 18px; }
+  .term span { color: var(--ink-2); font-size: 15px; }
+
+  .tg { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .tgc { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 16px; }
+  .tgc .n { font-size: 14px; color: var(--muted); }
+  .tgc .p { font: 500 19px var(--disp); }
+  .tgc .r { font-weight: 600; margin-top: 4px; }
+  .tgc .tri { color: var(--muted); font-size: 14px; }
+  .tgc.today { border-color: rgba(28,26,22,.3); }
+  .tgc.today .n::after { content: " · Saturday"; color: var(--ink-2); }
+
+  /* signature: a black belt tip with gold rank stripes, for Dan levels only */
+  .bbp li { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; align-items: center; }
+  .bbp .p { font: 500 21px var(--disp); }
+  .bbp .m { grid-column: 1 / -1; color: var(--ink-2); }
+  .lv { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink-2); white-space: nowrap; }
+  .tip { display: inline-flex; gap: 2px; align-items: center; justify-content: flex-end; background: #141311; height: 16px; min-width: 28px; padding: 0 4px; border-radius: 3px 2px 2px 3px; }
+  .tip i { width: 3px; height: 12px; background: var(--gold); border-radius: 1px; }
+
+  /* moment 2: the belt journey as real belt cloth, ending in black */
+  .journey { list-style: none; margin: 4px 0 0; padding: 0; display: grid; gap: 4px; }
+  .journey li { display: flex; align-items: center; justify-content: space-between; gap: 12px; height: 32px; padding: 0 12px; border-radius: 4px; font-size: 15px; font-weight: 600; box-shadow: inset 0 -2px 0 rgba(0,0,0,.12), inset 0 1px 0 rgba(255,255,255,.18); }
+  .journey li.blk { background: linear-gradient(180deg, #2a2825, #141311); color: var(--on-night); }
+  .journey .sep { height: 12px; box-shadow: none; padding: 0; background: none; }
+
+  .vals { margin: 0; padding: 0; list-style: none; }
+  .vals li { padding: 12px 0; border-top: 1px solid var(--line); color: var(--ink-2); }
+  .vals li:first-child { border-top: 0; padding-top: 0; }
+  .vals li:last-child { padding-bottom: 0; }
+  .vals li b { color: var(--ink); }
+  .figure { display: flex; align-items: baseline; gap: 8px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--line); }
+  .figure strong { font: 600 36px var(--disp); line-height: 1; font-variant-numeric: tabular-nums; }
+
+  /* checklist */
+  .check { list-style: none; margin: 0; padding: 0; }
+  .check label { display: flex; gap: 16px; align-items: center; padding: 12px 20px; border-top: 1px solid var(--line); cursor: pointer; min-height: 56px; }
+  .check li:first-child label { border-top: 0; }
+  .check input { appearance: none; -webkit-appearance: none; width: 24px; height: 24px; border: 1.5px solid #9C978C; border-radius: 6px; flex: none; margin: 0; display: grid; place-items: center; background: var(--surface); transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+  .check input:checked { background: var(--ink); border-color: var(--ink); }
+  .check input:checked::after { content: ""; width: 6px; height: 12px; border: solid var(--surface); border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+  .check input:checked + span { color: var(--muted); text-decoration: line-through; }
+
+  footer { text-align: center; color: var(--muted); font-size: 14px; padding: 16px 20px 48px; }
+  footer img { width: 40px; display: block; margin: 0 auto 8px; }
+
+  @media (min-width: 600px) {
+    .hero { padding: 56px 24px 60px; }
+    .two { grid-template-columns: 1fr 1fr; }
+    .terms { grid-template-columns: repeat(3, 1fr); }
+    .term:nth-child(3) { border-top: 0; padding-top: 0; }
+    .tg { grid-template-columns: repeat(4, 1fr); }
+  }
+
+  /* the three gradings */
+  .gpick { display: grid; gap: 8px; margin-top: 24px; }
+  .gpick button { text-align: left; font: inherit; color: var(--on-night-2); background: var(--night-2); border: 1px solid var(--night-line); border-radius: 12px; padding: 12px 16px; cursor: pointer; transition: background-color .15s var(--ease), border-color .15s var(--ease); }
+  .gpick button b { display: block; font: 600 20px var(--disp); color: var(--on-night); }
+  .gpick button span { font-size: 15px; }
+  .gpick button small { display: block; font-size: 14px; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .gpick button[aria-selected="true"] { background: var(--gold); border-color: var(--gold); color: #3a3000; }
+  .gpick button[aria-selected="true"] b { color: #141311; }
+  .ghead { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: baseline; justify-content: space-between; }
+  .ghead h3 { font-size: 24px; }
+  .ghead .tm { font: 500 17px var(--disp); color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  .groups { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+  .groups li { display: grid; grid-template-columns: 96px 1fr; gap: 8px; font-size: 16px; }
+  .groups li b { font-family: var(--disp); font-weight: 500; }
+  .also { margin-top: 12px; padding: 10px 12px; border-radius: 10px; background: #FFF7CC; color: var(--gold-ink); font-size: 15px; font-weight: 600; }
+  .ro { list-style: none; margin: 0; padding: 0; }
+  .ro .sec { font: 600 13px/1 "Source Sans 3", Arial, sans-serif; letter-spacing: .02em; color: var(--muted); padding: 20px 20px 8px; border-top: 1px solid var(--line); }
+  .ro .sec:first-child { border-top: 0; padding-top: 12px; }
+  .slot { border-top: 1px solid var(--line); }
+  .ro .sec + .slot { border-top: 0; }
+  .slot > summary, .slot > .row { list-style: none; display: grid; grid-template-columns: 80px 1fr auto; gap: 12px; padding: 12px 20px; align-items: baseline; cursor: pointer; }
+  .slot > .row { cursor: default; }
+  .slot > summary::-webkit-details-marker { display: none; }
+  .slot .t { font: 500 16px var(--disp); font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  .slot .s { font-weight: 600; }
+  .slot .s small { display: block; font-weight: 400; color: var(--muted); font-size: 15px; }
+  .slot .mn { font-size: 14px; color: var(--muted); white-space: nowrap; }
+  .slot > summary .mn::after { content: ""; display: inline-block; width: 7px; height: 7px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); margin-left: 10px; vertical-align: 3px; transition: transform .15s var(--ease); }
+  .slot[open] > summary .mn::after { transform: rotate(-135deg); vertical-align: -1px; }
+  .slot.geo { background: #FFFBE6; }
+  .slot.key .s { font-family: var(--disp); font-weight: 500; font-size: 18px; }
+  .slot.now { background: #FFF7CC; }
+  .slot.now .t { color: var(--gold-ink); }
+  .slot.now .t::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--gold-ink); margin-right: 6px; vertical-align: 2px; }
+  .slot.now .s::after { content: "Now"; margin-left: 8px; font-size: 13px; font-weight: 600; color: var(--gold-ink); }
+  .slot.past { opacity: .5; }
+  .body { padding: 0 20px 16px 112px; }
+  .body ol { margin: 0; padding: 0 0 0 22px; }
+  .body li { padding: 3px 0; }
+  .body li::marker { color: var(--muted); font-variant-numeric: tabular-nums; font-size: 14px; }
+  .body ul { margin: 4px 0 4px; padding-left: 18px; list-style: disc; color: var(--ink-2); }
+  .body ul li::marker { color: var(--muted); }
+  .body .lbl { counter-increment: list-item 0; list-style: none; margin: 10px 0 2px -22px; font: 600 14px "Source Sans 3", Arial, sans-serif; color: var(--ink-2); }
+  .body .lbl:first-child { margin-top: 0; }
+  .body .note { color: var(--ink-2); font-style: italic; margin: 0 0 8px; }
+  .body .who { font: 500 17px var(--disp); margin: 14px 0 4px; color: var(--gold-ink); }
+  .levels { display: grid; gap: 10px; margin-top: 4px; }
+  .lvc { background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; }
+  .lvc h4 { margin: 0 0 6px; font: 500 17px var(--disp); display: flex; align-items: center; gap: 8px; }
+  .lvc ul { list-style: none; padding: 0; margin: 0; color: var(--ink); }
+  .lvc li { padding: 4px 0; border-top: 1px solid var(--line); font-size: 16px; }
+  .lvc li:first-child { border-top: 0; }
+  .lvc li.lbl2 { border-top: 0; padding: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .lvc li.lbl2:first-child { padding-top: 0; }
+  .tools { display: flex; justify-content: flex-end; gap: 8px; margin: -4px 0 8px; }
+  .tools button { font: 600 14px "Source Sans 3", Arial, sans-serif; border: 1px solid var(--line); background: var(--surface); color: var(--ink-2); border-radius: 8px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
+  @media (min-width: 760px) { .body .levels { margin-left: -92px; } }
+  @media (max-width: 599px) { .body { padding-left: 20px; } .groups li { grid-template-columns: 96px 1fr; font-size: 15px; } }
+  @media (min-width: 600px) { .gpick { grid-template-columns: repeat(3, 1fr); } }
+  @media (min-width: 760px) { .levels.n2 { grid-template-columns: 1fr 1fr; } .levels.n3 { grid-template-columns: repeat(3, 1fr); } }
+</style>
+</head>
+<body>
+<nav class="bar" aria-label="Sections">
+  <img src="/icons/ama-logo.png" alt="AMA">
+  <a href="#grading">Running order</a><a href="#study">Study hub</a><a href="#arrive">Before you arrive</a>
+</nav>
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="k">Australian Martial Arts Academy</div>
+    <h1>Black Belt Grading</h1>
+    <div class="when">Saturday 5 December 2026 <span>· three gradings</span></div>
+    <div class="gpick" id="gpick" role="tablist" aria-label="Gradings"></div>
+  </div>
+</header>
+
+<main>
+  <section id="grading">
+    <div class="card" id="gsum"></div>
+    <div class="sh" style="margin-top:28px"><h2>Running order</h2>
+      <p>Tap a time to see what each group does. Each group comes up for hands, kicks and patterns first, then one step, self defence and sparring, then weapons.</p></div>
+    <div class="tools"><button type="button" id="openAll">Show everything</button></div>
+    <div class="card flush"><ol class="ro" id="ro"></ol></div>
+  </section>
+
+  <section id="study">
+    <div class="sh"><h2>Study hub</h2></div>
+    <div class="tabs" role="tablist" aria-label="Study topics">
+      <button role="tab" id="t-history" aria-controls="p-history" aria-selected="true">History</button>
+      <button role="tab" id="t-tenets" aria-controls="p-tenets" aria-selected="false" tabindex="-1">Tenets &amp; terms</button>
+      <button role="tab" id="t-patterns" aria-controls="p-patterns" aria-selected="false" tabindex="-1">Patterns</button>
+      <button role="tab" id="t-ama" aria-controls="p-ama" aria-selected="false" tabindex="-1">About AMA</button>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-history" aria-labelledby="t-history">
+      <div class="card">
+        <h3>History of Taekwondo</h3>
+        <p>Taekwondo is a Korean martial art. The name means <b>"the way of the foot and fist"</b>: <b>Tae</b> means foot or kick, <b>Kwon</b> means fist, and <b>Do</b> means way. It grew out of traditional Korean fighting arts, was shaped during the 20th century, and is now an Olympic sport practised around the world.</p>
+      </div>
+      <div class="card">
+        <h3>Roots</h3>
+        <p><b>Taekkyeon</b> is a traditional Korean kicking art and a forerunner of Taekwondo. It moves in a flowing, rhythmic way and has been passed down for centuries. Taekkyeon is now on UNESCO's Intangible Cultural Heritage list.</p>
+        <p>During the Japanese occupation of Korea (1910 to 1945), Korean culture was suppressed, including its martial arts. Many Koreans trained in Japanese karate during this time. After 1945, Korean masters opened their own schools (kwans) and began building a distinctly Korean art.</p>
+      </div>
+      <div class="card">
+        <h3>Timeline</h3>
+        <ol class="belt-tl">
+          <li><div class="y">1910 to 1945</div><div class="w">Japanese occupation of Korea. Korean martial arts are suppressed.</div></li>
+          <li class="rank"><div class="y">1955</div><div class="w">The name "Taekwondo" is adopted. General Choi Hong Hi, a South Korean army general, is widely called the "Father of Taekwondo".</div></li>
+          <li><div class="y">1966</div><div class="w">General Choi founds the International Taekwon-Do Federation (ITF).</div></li>
+          <li><div class="y">1972</div><div class="w">The Kukkiwon opens in Seoul. It is the World Taekwondo Headquarters and issues official Dan certificates.</div></li>
+          <li class="rank"><div class="y">1973</div><div class="w">The World Taekwondo Federation (WTF) is founded, with Kim Un-yong as its first president. It is now called World Taekwondo (WT).</div></li>
+          <li><div class="y">1988</div><div class="w">Taekwondo is a demonstration sport at the Seoul Olympics.</div></li>
+          <li><div class="y">1992</div><div class="w">It is a demonstration sport again, at the Barcelona Olympics.</div></li>
+          <li class="rank"><div class="y">2000</div><div class="w">Taekwondo becomes an official Olympic medal sport at the Sydney Olympics. Australia's Lauren Burns wins gold.</div></li>
+        </ol>
+      </div>
+      <div class="card">
+        <h3>ITF and World Taekwondo</h3>
+        <p class="muted">There are two main branches of Taekwondo today.</p>
+        <div class="two">
+          <div class="branch"><b>ITF</b>Founded by General Choi. Known for its traditional patterns.</div>
+          <div class="branch ama"><b>World Taekwondo</b>Linked to the Kukkiwon. Runs Olympic Taekwondo and uses the Taeguk and Kukkiwon black belt patterns.<span class="ours">These are the patterns AMA's black belt curriculum uses.</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-tenets" aria-labelledby="t-tenets" hidden>
+      <div class="card">
+        <h3>The five tenets of Taekwondo</h3>
+        <ul class="rows">
+          <li class="tenet"><span class="en">Courtesy</span><span class="ko">Ye Ui</span><span class="m">Respect for others: instructors, training partners and everyone you meet.</span></li>
+          <li class="tenet"><span class="en">Integrity</span><span class="ko">Yom Chi</span><span class="m">Honesty, and knowing right from wrong.</span></li>
+          <li class="tenet"><span class="en">Perseverance</span><span class="ko">In Nae</span><span class="m">Never giving up, even when it's hard.</span></li>
+          <li class="tenet"><span class="en">Self-control</span><span class="ko">Guk Gi</span><span class="m">Control of your emotions, actions and reactions.</span></li>
+          <li class="tenet"><span class="en">Indomitable spirit</span><span class="ko">Baekjul Boolgool</span><span class="m">The courage to face fear and challenge without backing down.</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Korean terms to know</h3>
+        <div class="terms">
+          <div class="term"><b>Dojang</b><span>Training hall (jang means place)</span></div>
+          <div class="term"><b>Dobok</b><span>Uniform</span></div>
+          <div class="term"><b>Kihap</b><span>Spirit yell</span></div>
+          <div class="term"><b>Charyeot</b><span>Attention</span></div>
+          <div class="term"><b>Kyeongnye</b><span>Bow</span></div>
+          <div class="term"><b>Junbi</b><span>Ready</span></div>
+          <div class="term"><b>Sijak</b><span>Begin</span></div>
+          <div class="term"><b>Poomsae</b><span>Patterns</span></div>
+          <div class="term"><b>Gyeorugi</b><span>Sparring</span></div>
+          <div class="term"><b>Kyukpa</b><span>Board breaking</span></div>
+          <div class="term"><b>Hosinsul</b><span>Self-defence</span></div>
+          <div class="term"><b>Yeop Chagi</b><span>Side kick</span></div>
+          <div class="term"><b>Dut Chagi</b><span>Back kick</span></div>
+          <div class="term"><b>Naeryo Chagi</b><span>Axe kick</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-patterns" aria-labelledby="t-patterns" hidden>
+      <div class="block">
+        <h3>Taeguk patterns (colour belt)</h3>
+        <p class="muted">Each Taeguk pattern stands for one of the eight trigrams of the I Ching.</p>
+        <div class="tg">
+          <div class="tgc"><div class="n">Taeguk 1</div><div class="p">Il Jang</div><div class="r">Heaven and light</div><div class="tri">Keon</div></div>
+          <div class="tgc"><div class="n">Taeguk 2</div><div class="p">Ee Jang</div><div class="r">Lake (joy)</div><div class="tri">Tae</div></div>
+          <div class="tgc"><div class="n">Taeguk 3</div><div class="p">Sam Jang</div><div class="r">Fire</div><div class="tri">Ri</div></div>
+          <div class="tgc"><div class="n">Taeguk 4</div><div class="p">Sa Jang</div><div class="r">Thunder</div><div class="tri">Jin</div></div>
+          <div class="tgc"><div class="n">Taeguk 5</div><div class="p">O Jang</div><div class="r">Wind</div><div class="tri">Seon</div></div>
+          <div class="tgc"><div class="n">Taeguk 6</div><div class="p">Yuk Jang</div><div class="r">Water</div><div class="tri">Gam</div></div>
+          <div class="tgc"><div class="n">Taeguk 7</div><div class="p">Chil Jang</div><div class="r">Mountain</div><div class="tri">Gan</div></div>
+          <div class="tgc"><div class="n">Taeguk 8</div><div class="p">Pal Jang</div><div class="r">Earth</div><div class="tri">Gon</div></div>
+        </div>
+      </div>
+      <div class="card">
+        <h3>Black belt patterns</h3>
+        <ul class="rows bbp">
+          <li><span class="p">Koryo</span><span class="lv">1st Dan <span class="tip" data-n="1"></span></span><span class="m">Named after the Goryeo Dynasty (918 to 1392), which gave Korea its name.</span></li>
+          <li><span class="p">Keumgang</span><span class="lv">2nd Dan <span class="tip" data-n="2"></span></span><span class="m">Diamond: so hard it cannot be broken (also the name of Mt Keumgang).</span></li>
+          <li><span class="p">Tae Baek</span><span class="lv">3rd Dan <span class="tip" data-n="3"></span></span><span class="m">"Bright mountain", after Mt Taebaek.</span></li>
+          <li><span class="p">Pyongwon</span><span class="lv">4th Dan <span class="tip" data-n="4"></span></span><span class="m">A vast plain, the foundation of life.</span></li>
+          <li><span class="p">Sipjin</span><span class="lv">4th Dan Level 2 → 3 <span class="tip" data-n="4"></span></span><span class="m">The ten longevities: sun, moon, mountain, water, stone, pine, the herb of youth, tortoise, deer and crane.</span></li>
+          <li><span class="p">Jitae</span><span class="lv">5th Dan <span class="tip" data-n="5"></span></span><span class="m">Earth, a person standing firm on the ground.</span></li>
+        </ul>
+        <p class="muted" style="margin-top:16px">The level shows when each pattern is first in AMA's curriculum.</p>
+      </div>
+    </div>
+
+    <div class="panel" role="tabpanel" id="p-ama" aria-labelledby="t-ama" hidden>
+      <div class="card">
+        <h3>About AMA</h3>
+        <p>Australian Martial Arts was founded in <b>1982</b> by <b>Grand Master Ridvan</b>. It is one of Australia's largest and longest-running martial arts schools, with more than 40 years of teaching.</p>
+      </div>
+      <div class="card">
+        <h3>Our philosophy</h3>
+        <p class="muted">At AMA, martial arts is about building stronger, more resilient people, not just about fighting. We want every student to face life's challenges with confidence, integrity and perseverance. Our core values are:</p>
+        <ul class="vals">
+          <li><b>Respect for tradition:</b> honouring the martial arts teachings passed down through generations.</li>
+          <li><b>Community and family:</b> students support and learn from each other, so every school feels like a family.</li>
+          <li><b>Excellence:</b> pushing your limits, whether that's earning higher ranks, competing, or reaching personal goals.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Our main styles</h3>
+        <p>AMA runs five main martial arts styles: <b>Taekwondo, Brazilian Jiu-Jitsu, Kickboxing, Kung Fu and Tricking</b>. Taekwondo classes start at Mini Dragons (18 months to 3 years) and go through to Adults, with Family classes as well.</p>
+      </div>
+      <div class="card">
+        <h3>The AMA belt journey (Taekwondo)</h3>
+        <ol class="journey" id="journey"></ol>
+      </div>
+      <div class="card">
+        <h3>Black belt curriculum facts</h3>
+        <ul class="vals">
+          <li>Board breaking gets harder at each Dan: <b>2 directions</b> for 2nd Dan, <b>3 directions</b> for 3rd Dan, and <b>4 directions</b> for 4th Dan.</li>
+          <li>Patterns build on each other at every level. Going for 4th Dan you perform Pal Jang, Koryo, Keumgang and Tae Baek continuously. <b>Pyongwon</b> is added at 4th Dan, and <b>Sipjin</b> is added at 4th Dan Level 2 → Level 3.</li>
+          <li>Kickboxing combos in black belt gradings are all done on focus mitts.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>Giving back</h3>
+        <p class="muted">AMA's second-hand uniform store is run on a not-for-profit basis. It was started about 10 years ago by a long-term AMA family. <b>100% of its profits go to the National Breast Cancer Foundation.</b> Items sell for $5 to $10.</p>
+        <div class="figure"><strong>$50,000+</strong><span class="muted">raised so far</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="arrive">
+    <div class="sh"><h2>Before you arrive</h2></div>
+    <div class="card flush">
+      <ul class="check" id="check">
+        <li><label><input type="checkbox" data-k="dobok"><span>Clean dobok and belt</span></label></li>
+        <li><label><input type="checkbox" data-k="gear"><span>Full sparring gear: chest guard, gloves, head gear, mouth guard</span></label></li>
+        <li><label><input type="checkbox" data-k="weap"><span>Your weapons for the weapons section</span></label></li>
+        <li><label><input type="checkbox" data-k="food"><span>Water and snacks</span></label></li>
+        <li><label><input type="checkbox" data-k="time"><span>Here 15 minutes before your grading starts for roll call</span></label></li>
+        <li><label><input type="checkbox" data-k="study"><span>Your running order and the study hub read through</span></label></li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer><img src="/icons/ama-logo.png" alt="">Australian Martial Arts Academy</footer>
+
+<script>
+(function () {
+  var tabs = [].slice.call(document.querySelectorAll('[role=tab]'));
+  function pick(t, focus) {
+    tabs.forEach(function (x) { var on = x === t; x.setAttribute('aria-selected', on); x.tabIndex = on ? 0 : -1; document.getElementById(x.getAttribute('aria-controls')).hidden = !on; });
+    if (focus) t.focus();
+    try { sessionStorage.setItem('bbg_tab', t.id); } catch (e) {}
+  }
+  tabs.forEach(function (t, i) {
+    t.onclick = function () { pick(t); var s = document.getElementById('study'); if (s.getBoundingClientRect().top < 0) s.scrollIntoView(); };
+    t.onkeydown = function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); pick(tabs[(i + d + tabs.length) % tabs.length], true); } };
+  });
+  try { var last = document.getElementById(sessionStorage.getItem('bbg_tab')); if (last) pick(last); } catch (e) {}
+
+  // rank stripes on the black belt tips
+  [].forEach.call(document.querySelectorAll('.tip[data-n]'), function (t) { t.innerHTML = new Array(+t.dataset.n + 1).join('<i></i>'); t.setAttribute('aria-hidden', 'true'); });
+
+  // the belt journey, as belt cloth
+  var C = { White: ['#FFFFFF', '#1C1A16'], Yellow: ['#F5CF1F', '#1C1A16'], Orange: ['#EE8A2A', '#1C1A16'], Green: ['#2F8F4E', '#fff'], Blue: ['#2F64C4', '#fff'], Purple: ['#6F45B0', '#fff'], Brown: ['#6E4426', '#fff'], Red: ['#C8322B', '#fff'], 'Red 2': ['#C8322B', '#fff'], 'Red 3': ['#C8322B', '#fff'] };
+  var J = ['White', 'Yellow', 'Orange', 'Green', 'Blue', 'Purple', 'Brown', 'Red', 'Red 2', 'Red 3', 'Cho Dan Bo', '-', 'Probationary Black Belt', '1st Dan', '1st Dan Level 1', '2nd Dan', '2nd Dan Level 1', '2nd Dan Level 2', '3rd Dan', '3rd Dan Level 1', '3rd Dan Level 2', '3rd Dan Level 3', '4th Dan and beyond'];
+  document.getElementById('journey').innerHTML = J.map(function (b) {
+    if (b === '-') return '<li class="sep" aria-hidden="true"></li>';
+    if (C[b]) return '<li style="background:linear-gradient(180deg,' + C[b][0] + ',' + C[b][0] + 'E6);color:' + C[b][1] + (b === 'White' ? ';border:1px solid rgba(28,26,22,.14)' : '') + '">' + b + '</li>';
+    if (b === 'Cho Dan Bo') return '<li style="background:linear-gradient(90deg,#C8322B 50%,#141311 50%);color:#fff">' + b + '</li>';
+    var m = b.match(/^(\d)/), n = m ? +m[1] : 0;
+    return '<li class="blk">' + b + (n ? '<span class="tip" aria-hidden="true">' + new Array(n + 1).join('<i></i>') + '</span>' : '') + '</li>';
+  }).join('');
+
+  [].forEach.call(document.querySelectorAll('#check input'), function (c) {
+    var k = 'bbg_chk_' + c.dataset.k;
+    try { c.checked = localStorage.getItem(k) === '1'; } catch (e) {}
+    c.onchange = function () { try { c.checked ? localStorage.setItem(k, '1') : localStorage.removeItem(k); } catch (e) {} };
+  });
+
+})();
+</script>
+
+<script>
+var GRADINGS = [{"slots": [{"time": "8:00am", "title": "Roll call and bow in", "mins": 10, "section": null, "items": [], "shade": false}, {"time": "8:10am", "title": "Group One 3rd Dan", "mins": 15, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stationary Diamond Block in Crane Stance followed by Stationary Hinge Block", "sub": []}, {"t": "Stepping Forwards Mountain Block, Stepping Forwards Middle Block, Sliding into Double Low Block", "sub": []}, {"t": "Kicking pads, axe kick", "sub": []}, {"t": "Kicking pads, tornado kick", "sub": []}, {"t": "Kicking pads, palding & tolyo in the air", "sub": []}, {"t": "Kicking pads, palding & dut chagi in the air", "sub": []}, {"t": "Kicking pads, step palding, palding & dut chagi in the air", "sub": []}, {"t": "Kicking pads, palding & panpe tolyo in the air", "sub": []}, {"t": "Kicking pads, step palding & panpe tolyo in the air", "sub": []}, {"t": "Kicking pads, palding, tolyo & palding, panpe tolyo", "sub": []}, {"t": "Kicking pads, stationary 5 times panpe tolyo on the same leg", "sub": []}, {"t": "Kicking pads, palding, tornado & panpe tolyo", "sub": []}, {"t": "Kicking pads, a kick combination of your choice", "sub": []}, {"t": "Patterns", "sub": ["Pal Jang - Taeguk Eight", "Koryo", "GeumGang"]}], "shade": false}, {"time": "8:25am", "title": "Georgia: 5th Dan Level 4 Jitae Kicks and Patterns", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Pads are already out from Group One. Group One can hold pads for her.", "sub": [], "head": true}, {"t": "Jitae Kicks", "sub": ["Stationary five reverses", "Stepping forward 360, turning reverse, tornado"]}, {"t": "Kicking pads", "sub": ["Stepping forward turning, step back, front turning, reverse, tornado", "Sliding 360 back, reverse", "Jumping snap, double kick, long axe", "Stepping forwards double kick, then backwards jumping reverse", "Stepping forward four continuous tornado kicks from low to high"]}, {"t": "Patterns", "sub": ["Pal Jang", "Koryo", "Keumgang", "Tae Baek", "Pyongwon", "Sipjin"]}], "shade": true}, {"time": "8:35am", "title": "Group Two Probationary Black Belt", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward knife block, followed by elbow, hammer fist then punch", "sub": []}, {"t": "Stepping forwards double low block, scissor kick, inner form block, double punch", "sub": []}, {"t": "Stepping forward turning kick", "sub": []}, {"t": "Stationary two jumping back kicks", "sub": []}, {"t": "Stationary two jumping reverse hook kicks", "sub": []}, {"t": "Stationary jumping back then jumping reverse hook kick", "sub": []}, {"t": "Stepping forward turning, tornado, then reverse hook kick", "sub": []}, {"t": "Stepping forward back, back then jumping back kick", "sub": []}, {"t": "Stationary three reverse hook kicks (low, high then jumping)", "sub": []}, {"t": "A kick combination of your choice", "sub": []}, {"t": "Pal Jang - Taeguk Eight (BY THE COUNT)", "sub": []}], "shade": false}, {"time": "8:45am", "title": "Group Three Probationary Black Belt", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward knife block, followed by elbow, hammer fist then punch", "sub": []}, {"t": "Stepping forwards double low block, scissor kick, inner form block, double punch", "sub": []}, {"t": "Stepping forward turning kick", "sub": []}, {"t": "Stationary two jumping back kicks", "sub": []}, {"t": "Stationary two jumping reverse hook kicks", "sub": []}, {"t": "Stationary jumping back then jumping reverse hook kick", "sub": []}, {"t": "Stepping forward turning, tornado, then reverse hook kick", "sub": []}, {"t": "Stepping forward back, back then jumping back kick", "sub": []}, {"t": "Stationary three reverse hook kicks (low, high then jumping)", "sub": []}, {"t": "A kick combination of your choice", "sub": []}, {"t": "Pal Jang - Taeguk Eight (BY THE COUNT)", "sub": []}], "shade": false}, {"time": "8:55am", "title": "Group Four Probationary Black Belt", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward knife block, followed by elbow, hammer fist then punch", "sub": []}, {"t": "Stepping forwards double low block, scissor kick, inner form block, double punch", "sub": []}, {"t": "Stepping forward turning kick", "sub": []}, {"t": "Stationary two jumping back kicks", "sub": []}, {"t": "Stationary two jumping reverse hook kicks", "sub": []}, {"t": "Stationary jumping back then jumping reverse hook kick", "sub": []}, {"t": "Stepping forward turning, tornado, then reverse hook kick", "sub": []}, {"t": "Stepping forward back, back then jumping back kick", "sub": []}, {"t": "Stationary three reverse hook kicks (low, high then jumping)", "sub": []}, {"t": "A kick combination of your choice", "sub": []}, {"t": "Pal Jang - Taeguk Eight (BY THE COUNT)", "sub": []}], "shade": false}, {"time": "9:05am", "title": "Group Five Probationary Black Belt", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward knife block, followed by elbow, hammer fist then punch", "sub": []}, {"t": "Stepping forwards double low block, scissor kick, inner form block, double punch", "sub": []}, {"t": "Stepping forward turning kick", "sub": []}, {"t": "Stationary two jumping back kicks", "sub": []}, {"t": "Stationary two jumping reverse hook kicks", "sub": []}, {"t": "Stationary jumping back then jumping reverse hook kick", "sub": []}, {"t": "Stepping forward turning, tornado, then reverse hook kick", "sub": []}, {"t": "Stepping forward back, back then jumping back kick", "sub": []}, {"t": "Stationary three reverse hook kicks (low, high then jumping)", "sub": []}, {"t": "A kick combination of your choice", "sub": []}, {"t": "Pal Jang - Taeguk Eight (BY THE COUNT)", "sub": []}], "shade": false}, {"time": "9:15am", "title": "Group Six Probationary Black Belt", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward knife block, followed by elbow, hammer fist then punch", "sub": []}, {"t": "Stepping forwards double low block, scissor kick, inner form block, double punch", "sub": []}, {"t": "Stepping forward turning kick", "sub": []}, {"t": "Stationary two jumping back kicks", "sub": []}, {"t": "Stationary two jumping reverse hook kicks", "sub": []}, {"t": "Stationary jumping back then jumping reverse hook kick", "sub": []}, {"t": "Stepping forward turning, tornado, then reverse hook kick", "sub": []}, {"t": "Stepping forward back, back then jumping back kick", "sub": []}, {"t": "Stationary three reverse hook kicks (low, high then jumping)", "sub": []}, {"t": "A kick combination of your choice", "sub": []}, {"t": "Pal Jang - Taeguk Eight (BY THE COUNT)", "sub": []}], "shade": false}, {"time": "9:25am", "title": "Group One Third Dan", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "Self Defence against multiple attackers circling you:", "sub": ["Collar grabs with one or both hands", "Body attacks"]}, {"t": "Self Defence against a knife:", "sub": ["Forward knife attack beginner, intermediate, advanced", "Hook knife attack beginner, intermediate, advanced"]}, {"t": "One Step Sparring", "sub": []}, {"t": "Pad Sparring", "sub": []}, {"t": "Free Sparring", "sub": []}], "shade": false}, {"time": "9:40am", "title": "Group Two & Three Probationary Black Belt", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "5 x One Step Sparring techniques of your choice", "sub": ["Hands only", "Kicks only", "Hands & Kicks", "Using a grounding technique", "Using at least one lock"]}, {"t": "Self Defence against any grab", "sub": []}, {"t": "Pad Sparring", "sub": []}, {"t": "Free Sparring", "sub": []}, {"t": "Group Sparring", "sub": []}], "shade": false}, {"time": "9:55am", "title": "Group Four & Five Probationary Black Belt", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "5 x One Step Sparring techniques of your choice", "sub": ["Hands only", "Kicks only", "Hands & Kicks", "Using a grounding technique", "Using at least one lock"]}, {"t": "Self Defence against any grab", "sub": []}, {"t": "Pad Sparring", "sub": []}, {"t": "Free Sparring", "sub": []}, {"t": "Group Sparring", "sub": []}], "shade": false}, {"time": "10:10am", "title": "Group Six Probationary Black Belt", "mins": 10, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "5 x One Step Sparring techniques of your choice", "sub": ["Hands only", "Kicks only", "Hands & Kicks", "Using a grounding technique", "Using at least one lock"]}, {"t": "Self Defence against any grab", "sub": []}, {"t": "Pad Sparring", "sub": []}, {"t": "Free Sparring", "sub": []}, {"t": "Group Sparring", "sub": []}], "shade": false}, {"time": "10:20am", "title": "Board Breaking All groups 1 at a time", "mins": 20, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [], "shade": false}, {"time": "10:40am", "title": "Award Ceremony and Presentation", "mins": 30, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [], "shade": false}, {"time": "11:10am", "title": "Finish", "mins": null, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [], "shade": false}], "groups": ["Group One: 7 Students 3rd Dan", "Group Two: 11 Students Probationary Black Belt", "Group Three: 11 Students Probationary Black Belt", "Group Four: 11 Students Probationary Black Belt", "Group Five: 11 Students Probationary Black Belt", "Group Six: 10 Students Probationary Black Belt"], "title": "Grading One: Probationary Black Belt & 3rd Dan", "when": "Saturday 5 December 2026  |  8:00am-11:10am", "pre": ["Six Groups (61 students + Georgia)"], "also": "Also grading: Georgia Kirkwood, 5th Dan Level 3 to 5th Dan Level 4 (her slots are shaded)", "name": "Grading One", "ranks": "Probationary Black Belt & 3rd Dan", "from": "8:00am", "to": "11:10am", "summary": "Six Groups (61 students + Georgia)"}, {"slots": [{"time": "12:00pm", "title": "Roll call and bow in", "mins": 10, "section": null, "items": [], "shade": false}, {"time": "12:10pm", "title": "Group One 3rd Dan Levels", "mins": 20, "section": "Section One: Hands, Kicks and Patterns", "items": [], "shade": false, "tables": [{"cols": ["3rd Dan Level One", "3rd Dan Level Two", "3rd Dan Level Three"], "rows": [[["Hand Techniques", "Stepping Forwards in Cat Stance Double Low Knife Hand Outer Block"], ["Hand Techniques", "Stepping Forwards in Cat Stance Double Low Knife Hand Outer Block followed by snap kick"], ["Hand Techniques", "Stepping Forwards in Cat Stance Double Low Knife Hand Outer Block followed by snap kick then double punch"]], [["Stepping Forwards in Back Stance Middle Diamond Block"], ["Stepping Forwards in Back Stance Middle Diamond Block followed by front hand grabs and back hand upper punch"], ["Stepping Forwards in Back Stance Middle Diamond Block followed by front hand grabs and back hand upper punch and front hand side punch"]], [["Hand Combos", "Level 1 Hand Combo"], ["Hand Combos", "Level 1 Hand Combo"], ["Hand Combos", "Level 1 Hand Combo"]], [["Level 2 Hand Combo"], ["Level 2 Hand Combo"], ["Level 2 Hand Combo"]], [["Level 3 Hand Combo"], ["Level 3 Hand Combo"], ["Level 3 Hand Combo"]], [["Level 4 Hand Combo"], ["Level 4 Hand Combo"], ["Level 4 Hand Combo"]], [[], [], ["Level 5 Hand Combo"]], [["Combo Kicks", "Low, middle, high, jumping reverse then tornado"], ["Combo Kicks", "Stepping Forward Low, Middle, High Turning Kick"], ["Combo Kicks", "Stationary Reverse into Tornado Kick (Landing)"]], [["Tornado, without landing triple turning kick"], ["Stepping Forward Low, Middle, High Side Kick"], ["Stationary Autobahn Kick"]], [["Reverse, Tornado, autobahn"], ["Stationary Back Kick & Reverse Hook Kick"], ["Stepping Forward Palding, Tolyo and Stationary Reverse Hook Kick"]], [["Re-breakable board kicks", "Side Kick", "Sliding Side Kick", "Back Kick"], ["Re-breakable board kicks", "Axe Kick", "Jumping Axe Kick", "Tornado Axe Kick"], ["Re-breakable board kicks", "Reverse Kick", "Tornado Kick", "Any 2: 360, 360 back, autobahn, 540, 720"]], [["Patterns:", "Pal Jang - Taeguk Eight", "Koryo", "Geum Gang", "Tae Baek"], ["Patterns:", "Pal Jang - Taeguk Eight", "Koryo", "Geum Gang", "Tae Baek"], ["Patterns:", "Pal Jang - Taeguk Eight", "Koryo", "Geum Gang", "Tae Baek"]]]}]}, {"time": "12:30pm", "title": "Group Two First Dan", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping Forward 7 Strike", "sub": []}, {"t": "Stepping Forward Snap Kick with Low Strike then Choke", "sub": []}, {"t": "Stepping Forward Turning Kick", "sub": []}, {"t": "Stepping Forward Snap Kick", "sub": []}, {"t": "Stepping Forward Low then High Scissor Kick", "sub": []}, {"t": "Stepping Forward High then High Scissor Kick", "sub": []}, {"t": "Stepping forward Double Side Kick off the back leg in the air", "sub": []}, {"t": "360 kick", "sub": []}, {"t": "Pal Jang - Taeguk Eight", "sub": []}, {"t": "Koryo (first 9 moves)", "sub": []}], "shade": false}, {"time": "12:40pm", "title": "Group Three First Dan", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping Forward 7 Strike", "sub": []}, {"t": "Stepping Forward Snap Kick with Low Strike then Choke", "sub": []}, {"t": "Stepping Forward Turning Kick", "sub": []}, {"t": "Stepping Forward Snap Kick", "sub": []}, {"t": "Stepping Forward Low then High Scissor Kick", "sub": []}, {"t": "Stepping Forward High then High Scissor Kick", "sub": []}, {"t": "Stepping forward Double Side Kick off the back leg in the air", "sub": []}, {"t": "360 kick", "sub": []}, {"t": "Pal Jang - Taeguk Eight", "sub": []}, {"t": "Koryo (first 9 moves)", "sub": []}], "shade": false}, {"time": "12:50pm", "title": "Group Four First Dan", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping Forward 7 Strike", "sub": []}, {"t": "Stepping Forward Snap Kick with Low Strike then Choke", "sub": []}, {"t": "Stepping Forward Turning Kick", "sub": []}, {"t": "Stepping Forward Snap Kick", "sub": []}, {"t": "Stepping Forward Low then High Scissor Kick", "sub": []}, {"t": "Stepping Forward High then High Scissor Kick", "sub": []}, {"t": "Stepping forward Double Side Kick off the back leg in the air", "sub": []}, {"t": "360 kick", "sub": []}, {"t": "Pal Jang - Taeguk Eight", "sub": []}, {"t": "Koryo (first 9 moves)", "sub": []}], "shade": false}, {"time": "1:00pm", "title": "Group One (ALL 3rd Dan Levels)", "mins": 10, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [], "shade": false, "tables": [{"cols": ["3rd Dan Level One", "3rd Dan Level Two", "3rd Dan Level Three"], "rows": [[["Swan Hold"], ["Choke"], ["Pin arms in full mount"]], [["Pin arms around body"], ["Forward Head Lock"], ["Choke while sitting in full mount"]], [["Grab from behind"], ["Reverse Head Lock"], ["Protecting a friend who is pinned"]], [[], [], ["Laying prone pinned to the ground"]], [["Knife defence - downwards beginner, intermediate, advanced"], ["Knife defence - back hand beginner, intermediate, advanced"], ["Knife defence - slash beginner, intermediate, advanced"]]]}]}, {"time": "1:10pm", "title": "Georgia: 5th Dan Level 4 Self Defence and One Step", "mins": 5, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "Use Group One as her attackers while they are still on the floor.", "sub": [], "head": true}, {"t": "Self defence showcase of your choice", "sub": []}, {"t": "Three One Step Sparring techniques of your choice", "sub": []}], "shade": true}, {"time": "1:15pm", "title": "Group Two & Three First Dan", "mins": 10, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "One Step Sparring:", "sub": ["Hands Only", "Kicks only", "Hands & Kicks", "Takedown", "Lock"]}, {"t": "Self Defence against:", "sub": ["One Handed Grab to wrist (same side)", "One Handed Grab to wrist (opposite side)", "Two handed Grab to wrist", "Grab of both wrists"]}, {"t": "Knife Defence against:", "sub": ["Forward beginner", "Forward intermediate", "Forward advanced"]}], "shade": false}, {"time": "1:25pm", "title": "Group Four First Dan", "mins": 10, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "One Step Sparring:", "sub": ["Hands Only", "Kicks only", "Hands & Kicks", "Takedown", "Lock"]}, {"t": "Self Defence against:", "sub": ["One Handed Grab to wrist (same side)", "One Handed Grab to wrist (opposite side)", "Two handed Grab to wrist", "Grab of both wrists"]}, {"t": "Knife Defence against:", "sub": ["Forward beginner", "Forward intermediate", "Forward advanced"]}], "shade": false}, {"time": "1:35pm", "title": "Group One (ALL 3rd Dan Levels) and Georgia", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "3rd Dan Levels: Contact Sparring versus 1 opponent", "sub": []}, {"t": "Georgia (5th Dan Level 4)", "sub": [], "head": true}, {"t": "Contact sparring against three people (gloves and guards, a fresh opponent each round). Opponents from Group One.", "sub": []}], "shade": true}, {"time": "1:50pm", "title": "Group 2, 3, 4", "mins": 5, "section": "Section Three: Demonstrative Weapons", "items": [{"t": "Kama Skills", "sub": ["Level One (By the count)", "Level Two (By the count)", "Level Three (By the count)"]}], "shade": false}, {"time": "1:55pm", "title": "Group 1", "mins": 15, "section": "Section Three: Demonstrative Weapons", "items": [], "shade": false, "tables": [{"cols": ["3rd Dan Level One", "3rd Dan Level Two", "3rd Dan Level Three"], "rows": [[["Level 4 Single Sword"], ["Level 4 double sword"], ["Any 3 weapons at level 5 out of:"]], [["Level 4 Single Chuck"], ["Level 4 double chuck"], ["Single Sword, Single Chuck, Bo staff"]], [["Level 4 bo-staff"], ["Level 4 Kama"], ["Double Sword, Double Chuck, Kamas"]]]}]}, {"time": "2:10pm", "title": "Award Ceremony and Presentation", "mins": 30, "section": "Section Three: Demonstrative Weapons", "items": [], "shade": false}, {"time": "2:40pm", "title": "Finish", "mins": null, "section": "Section Three: Demonstrative Weapons", "items": [], "shade": false}], "groups": ["Group One: 19 Students 3rd Dan Levels (4 x Level One, 7 x Level Two, 8 x Level Three)", "Group Two: 9 Students First Dan Black Belt", "Group Three: 9 Students First Dan Black Belt", "Group Four: 8 Students First Dan Black Belt"], "title": "Grading Two: First Dan Black Belt & 3rd Dan Levels", "when": "Saturday 5 December 2026  |  12:00pm-2:40pm", "pre": ["Four Groups (45 students + Georgia)"], "also": "Also grading: Georgia Kirkwood, 5th Dan Level 3 to 5th Dan Level 4 (her slots are shaded)", "name": "Grading Two", "ranks": "First Dan Black Belt & 3rd Dan Levels", "from": "12:00pm", "to": "2:40pm", "summary": "Four Groups (45 students + Georgia)"}, {"slots": [{"time": "3:30pm", "title": "Roll call and bow in", "mins": 10, "section": null, "items": [], "shade": false}, {"time": "3:40pm", "title": "Group One & Two 2nd Dan", "mins": 20, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping Forward Double Knife Hand Guarding Block, Double side kick, strike, punch, inner form block", "sub": []}, {"t": "Stepping forward Snap Kick, Low strike, Choke", "sub": []}, {"t": "Stepping forward Tolyo", "sub": []}, {"t": "Stepping forward Yup Chagi", "sub": []}, {"t": "Stationary Panpe Tolyo", "sub": []}, {"t": "Stationary palding & panpe tolyo", "sub": []}, {"t": "Stationary dut chagi & panpe tolyo", "sub": []}, {"t": "Kicking pads, moving forwards and backwards palding kicks", "sub": []}, {"t": "Kicking pads, moving forwards and backwards dut chagi", "sub": []}, {"t": "Kicking pads, moving forwards and backwards panpe tolyo", "sub": []}, {"t": "Kicking pads, moving forwards, palding and panpe tolyo", "sub": []}, {"t": "Kicking pads, moving forwards, step palding, palding & panpe tolyo", "sub": []}, {"t": "Kicking pads, moving forwards, palding & tornado kick", "sub": []}, {"t": "Kicking pads, moving forwards, step palding & reverse hook kick", "sub": []}, {"t": "Kicking pads, a combination kick of your choice", "sub": []}, {"t": "Patterns", "sub": ["Pal Jang - Taeguk Eight", "Koryo"]}], "shade": false}, {"time": "4:00pm", "title": "Group Three First Dan Level One", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward Double Knife Hand Guarding Block, Double Side Kick, Strike, punch, block", "sub": []}, {"t": "Stepping Forward Snap kick, low strike choke", "sub": []}, {"t": "Level 1 hand combo", "sub": []}, {"t": "Terminology", "sub": ["Stationary Palding Kick", "Stationary Tolyo Kick", "Stationary Dut Chagi", "Stationary Panpe Tolyo", "Stationary Step Palding Kick", "Stationary 360 kick (favourite side)"]}, {"t": "Turning, dummy, Reverse", "sub": []}, {"t": "Turning, Reverse, Carry Through Reverse", "sub": []}, {"t": "Single, Double, Triple Turning Kick", "sub": []}, {"t": "Kick Combo of Choice", "sub": []}, {"t": "PATTERNS", "sub": ["Pal Jang - Taeguk Eight", "Koryo"]}], "shade": false}, {"time": "4:10pm", "title": "Group Four First Dan Level One", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward Double Knife Hand Guarding Block, Double Side Kick, Strike, punch, block", "sub": []}, {"t": "Stepping Forward Snap kick, low strike choke", "sub": []}, {"t": "Level 1 hand combo", "sub": []}, {"t": "Terminology", "sub": ["Stationary Palding Kick", "Stationary Tolyo Kick", "Stationary Dut Chagi", "Stationary Panpe Tolyo", "Stationary Step Palding Kick", "Stationary 360 kick (favourite side)"]}, {"t": "Turning, dummy, Reverse", "sub": []}, {"t": "Turning, Reverse, Carry Through Reverse", "sub": []}, {"t": "Single, Double, Triple Turning Kick", "sub": []}, {"t": "Kick Combo of Choice", "sub": []}, {"t": "PATTERNS", "sub": ["Pal Jang - Taeguk Eight", "Koryo"]}], "shade": false}, {"time": "4:20pm", "title": "Group Five First Dan Level One", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stepping forward Double Knife Hand Guarding Block, Double Side Kick, Strike, punch, block", "sub": []}, {"t": "Stepping Forward Snap kick, low strike choke", "sub": []}, {"t": "Level 1 hand combo", "sub": []}, {"t": "Terminology", "sub": ["Stationary Palding Kick", "Stationary Tolyo Kick", "Stationary Dut Chagi", "Stationary Panpe Tolyo", "Stationary Step Palding Kick", "Stationary 360 kick (favourite side)"]}, {"t": "Turning, dummy, Reverse", "sub": []}, {"t": "Turning, Reverse, Carry Through Reverse", "sub": []}, {"t": "Single, Double, Triple Turning Kick", "sub": []}, {"t": "Kick Combo of Choice", "sub": []}, {"t": "PATTERNS", "sub": ["Pal Jang - Taeguk Eight", "Koryo"]}], "shade": false}, {"time": "4:30pm", "title": "Group Six Second Dan Level One", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stationary Diamond Block in Crane Stance (5 second hold)", "sub": []}, {"t": "Stepping Forward Mountain Block (In Horse Riding Stance)", "sub": []}, {"t": "Level One Hand Combo", "sub": []}, {"t": "Level Two Hand Combo", "sub": []}, {"t": "Turning, Dummy, Tornado", "sub": []}, {"t": "Turning, Tornado, Tornado Axe", "sub": []}, {"t": "Axe, Jumping Axe, Tornado Axe", "sub": []}, {"t": "Snap, Jumping Snap, Tornado Snap", "sub": []}, {"t": "Side, Sliding Side, Back Kick", "sub": []}, {"t": "ON FOAM BOARDS", "sub": ["Reverse Hook Kick", "Two Reverse Hook Kicks"]}, {"t": "PATTERNS", "sub": ["Pal Jang - Taeguk Eight", "Koryo", "Geum Gang"]}], "shade": false}, {"time": "4:40pm", "title": "Group Seven Second Dan Level Two", "mins": 10, "section": "Section One: Hands, Kicks and Patterns", "items": [{"t": "Stationary Diamond Block in Crane Stance followed by Stationary Hinge Strike", "sub": []}, {"t": "Stepping Forward Mountain Block, stepping forward Middle Block, Sliding into Double Low Block", "sub": []}, {"t": "Level One Hand Combo", "sub": []}, {"t": "Level Two Hand Combo", "sub": []}, {"t": "Level Three Hand Combo", "sub": []}, {"t": "Turning, Reverse, 360", "sub": []}, {"t": "Five Continuous Reverse Hook Kicks", "sub": []}, {"t": "Autobahn Kick", "sub": []}, {"t": "Step Palding, Palding & Dut Chagi in the air", "sub": []}, {"t": "A kick combination of your choice in preparation for 3rd Dan", "sub": []}, {"t": "ON FOAM BOARDS", "sub": ["Reverse Hook Kick", "Jumping Reverse Hook Kick", "Tornado Kick"]}, {"t": "PATTERNS", "sub": ["Pal Jang - Taeguk Eight", "Koryo", "Geum Gang"]}], "shade": false}, {"time": "4:50pm", "title": "Group One & Two Second Dan", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "Self Defence against wrist grabs", "sub": ["One handed grab", "Two handed grab", "One hand grabbing each wrist"]}, {"t": "Self defence against a knife", "sub": ["Forward beginner, intermediate, advanced"]}, {"t": "One Step Sparring", "sub": []}, {"t": "Pad Sparring", "sub": []}, {"t": "Free Sparring", "sub": []}, {"t": "Group Sparring 1 versus 4 (Groups of 5) Grand Master Optional", "sub": []}], "shade": false}, {"time": "5:05pm", "title": "Group Three, Four & Five (First Dan Level One)", "mins": 15, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [{"t": "As a line drill, perform the following self defence techniques against continuous attackers:", "sub": ["One handed grab to the wrist", "Two handed grab to the wrist", "Grab of both wrists"]}, {"t": "As a line drill, perform the following one step sparring techniques against continuous attackers:", "sub": ["Defend yourself with Hands only", "Defend yourself with Kicks only", "Defend yourself with Hands and Kicks", "Defend yourself using Hands, Kicks, and a takedown", "All of the above and a lock"]}, {"t": "Knife defence: Forward Knife Defence Beginner, Intermediate, Advanced", "sub": []}], "shade": false}, {"time": "5:20pm", "title": "Group Six & Seven 2nd Dan Levels", "mins": 25, "section": "Section Two: One Step, Self Defence, Weapon Defence, Sparring", "items": [], "shade": false, "tables": [{"cols": ["Second Dan Level One", "Second Dan Level Two"], "rows": [[["Knife Defence:", "Forward Beginner"], ["Knife Defence:", "Forward Beginner"]], [["Knife Defence:", "Forward Intermediate"], ["Knife Defence:", "Forward Intermediate"]], [[], ["Knife Defence:", "Forward Advanced"]], [["Knife Defence:", "Hook Beginner"], ["Knife Defence:", "Hook Beginner"]], [["Knife Defence:", "Hook Intermediate"], ["Knife Defence:", "Hook Intermediate"]], [[], ["Knife Defence:", "Hook Advanced"]], [["Self Defence", "Collar Grab with one or both hands", "Line Drill"], ["Self Defence", "Collar or body attacks", "Circling"]], [["One Step Sparring against continuous attackers (LINE DRILL)", "Sparring using gloves and light contact"], ["One Step Sparring against continuous attackers (LINE DRILL)", "Sparring using gloves and light contact"]]]}]}, {"time": "5:45pm", "title": "Group 3, 4 & 5 First Dan Level One", "mins": 5, "section": "Section Three: Demonstrative Weapons", "items": [{"t": "BO STAFF", "sub": ["Level One Bo Staff (By the count)", "Level Two Bo Staff (By the count)", "Level Three Bo Staff (By the count)"]}], "shade": false}, {"time": "5:50pm", "title": "Group 6 & 7 Second Dan Levels, then Georgia", "mins": 15, "section": "Section Three: Demonstrative Weapons", "items": [{"t": "Georgia (5th Dan Level 4)", "sub": [], "head": true}, {"t": "Continuous Level 1-5 Single Sword routine", "sub": []}, {"t": "Continuous Level 1-5 Double Sword routine", "sub": []}], "shade": true, "tables": [{"cols": ["Second Dan Level One", "Second Dan Level Two"], "rows": [[["Single Chuck Level One"], ["Double Chucks Level One"]], [["Single Chuck Level Two"], ["Double Chucks Level Two"]], [["Single Chuck Level Three"], ["Double Chucks Level Three"]], [["Single Sword Level One"], ["Double Sword Level One"]], [["Single Sword Level Two"], ["Double Sword Level Two"]], [["Single Sword Level Three"], ["Double Sword Level Three"]]]}]}, {"time": "6:05pm", "title": "Board Breaking All 2nd Dans, then Georgia", "mins": 15, "section": "Section Three: Demonstrative Weapons", "items": [{"t": "Georgia (5th Dan Level 4)", "sub": [], "head": true}, {"t": "8 to 10 move kick combination of choice on wooden boards", "sub": []}], "shade": true}, {"time": "6:20pm", "title": "Award Ceremony and Presentation", "mins": 30, "section": "Section Three: Demonstrative Weapons", "items": [], "shade": false}, {"time": "6:50pm", "title": "Finish", "mins": null, "section": "Section Three: Demonstrative Weapons", "items": [], "shade": false}], "groups": ["Group One: 8 Students 2nd Dan", "Group Two: 8 Students 2nd Dan", "Group Three: 12 Students First Dan Level One", "Group Four: 12 Students First Dan Level One", "Group Five: 11 Students First Dan Level One", "Group Six: 12 Students Second Dan Level One", "Group Seven: 10 Students Second Dan Level Two"], "title": "Grading Three: First Dan Level One, 2nd Dan & 2nd Dan Levels", "when": "Saturday 5 December 2026  |  3:30pm-6:50pm", "pre": ["Seven Groups (73 students + Georgia)"], "also": "Also grading: Georgia Kirkwood, 5th Dan Level 3 to 5th Dan Level 4 (her slots are shaded)", "name": "Grading Three", "ranks": "First Dan Level One, 2nd Dan & 2nd Dan Levels", "from": "3:30pm", "to": "6:50pm", "summary": "Seven Groups (73 students + Georgia)"}];
+(function () {
+  var $ = function (q) { return document.querySelector(q); };
+  var esc = function (t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // the documents shout some headings (PATTERNS, ON FOAM BOARDS, BY THE COUNT): say them normally
+  var calm = function (t) { return String(t).replace(/\b[A-Z][A-Z0-9 &'\-]{2,}[A-Z]\b/g, function (w) { return /^(II|III|IV)$/.test(w) ? w : w.charAt(0) + w.slice(1).toLowerCase(); }).replace(/^\w/, function (c) { return c.toUpperCase(); }).replace(/:$/, ''); };
+  var mins = function (t) { var m = t.match(/(\d+):(\d+)([ap])m/); var h = +m[1] % 12 + (m[3] === 'p' ? 12 : 0); return ('0' + h).slice(-2) + ':' + m[2]; };
+  var LABELS = /^(hand techniques|hand combos|combo kicks|re-breakable board kicks|patterns:?|knife defence:?|self defence|kicking pads|bo staff|kama skills|on foam boards|terminology)$/i;
+  var NWORD = { One: 1, Two: 2, Three: 3, Four: 4, Five: 5, Six: 6, Seven: 7 };
+
+  function itemsHtml(items) {
+    var h = '<ol>';
+    items.forEach(function (it) {
+      if (it.head) { h += /^Georgia/.test(it.t) ? '</ol><div class="who">' + esc(it.t) + '</div><ol>' : '</ol><p class="note">' + esc(it.t) + '</p><ol>'; return; }
+      if (it.sub.length && (LABELS.test(it.t.trim()) || /:$/.test(it.t) || it.t === it.t.toUpperCase())) { h += '<li class="lbl">' + esc(calm(it.t)) + '</li>'; it.sub.forEach(function (x) { h += '<li>' + esc(calm(x)) + '</li>'; }); return; }
+      h += '<li>' + esc(calm(it.t)) + (it.sub.length ? '<ul>' + it.sub.map(function (x) { return '<li>' + esc(calm(x)) + '</li>'; }).join('') + '</ul>' : '') + '</li>';
+    });
+    return (h + '</ol>').replace(/<ol><\/ol>/g, '');
+  }
+  // a table in the running order is one column per level: show each level as its own card, side by side
+  function tableHtml(tb) {
+    var n = tb.cols.length;
+    return '<div class="levels n' + n + '">' + tb.cols.map(function (c, ci) {
+      var last = '', li = '';
+      tb.rows.forEach(function (r) { var lines = (r[ci] || []).slice(); if (!lines.length) return;
+        if (lines.length > 1 && LABELS.test(lines[0].trim())) { var l = calm(lines.shift()); if (l !== last) { li += '<li class="lbl2">' + esc(l) + '</li>'; last = l; } }
+        lines.forEach(function (x) { li += '<li>' + esc(calm(x)) + '</li>'; }); });
+      var dan = (c.match(/^(\d)/) || [])[1];
+      return '<div class="lvc"><h4>' + esc(c) + (dan ? '<span class="tip" aria-hidden="true">' + new Array(+dan + 1).join('<i></i>') + '</span>' : '') + '</h4><ul>' + li + '</ul></div>';
+    }).join('') + '</div>';
+  }
+  var GI = 0;
+  function render() {
+    var g = GRADINGS[GI];
+    $('#gpick').innerHTML = GRADINGS.map(function (x, i) { return '<button role="tab" data-i="' + i + '" aria-selected="' + (i === GI) + '"><b>' + esc(x.name) + '</b><span>' + esc(x.ranks) + '</span><small>' + x.from + ' to ' + x.to + '</small></button>'; }).join('');
+    [].forEach.call(document.querySelectorAll('#gpick button'), function (b) { b.onclick = function () { GI = +b.dataset.i; try { sessionStorage.setItem('bbg_g', GI); } catch (e) {} render(); }; });
+    $('#gsum').innerHTML = '<div class="ghead"><h3>' + esc(g.name) + ': ' + esc(g.ranks) + '</h3><span class="tm">' + g.from + ' to ' + g.to + '</span></div>'
+      + (g.summary ? '<p class="muted" style="margin-top:4px">' + esc(g.summary) + '</p>' : '')
+      + '<ul class="groups">' + g.groups.map(function (x) { var m = x.match(/^(Group \w+):\s*(.*)$/); return m ? '<li><b>' + esc(m[1]) + '</b><span>' + esc(m[2]) + '</span></li>' : '<li><span></span><span>' + esc(x) + '</span></li>'; }).join('') + '</ul>'
+      + (g.also ? '<div class="also">' + esc(g.also.replace(/\s*\(her slots are shaded\)/, '')) + '. Her parts are marked in yellow below.</div>' : '');
+    var h = '', sec = null;
+    g.slots.forEach(function (s, i) {
+      if (s.section && s.section !== sec) { sec = s.section; h += '<li class="sec">' + esc(s.section.replace(/^Section (\w+):\s*/, function (m, w) { return 'Section ' + (NWORD[w] || w) + ' · '; })) + '</li>'; }
+      var has = s.items.length || (s.tables && s.tables.length), key = /roll call|award|finish|board breaking/i.test(s.title);
+      var tt = s.title.match(/^(.*?)(\s+(?:\(?ALL.*|Probationary Black Belt|First Dan.*|Second Dan.*|3rd Dan.*|2nd Dan.*|Third Dan|\d(?:st|nd|rd|th) Dan.*))$/);
+      var title = tt && /^Group/.test(tt[1]) ? esc(tt[1]) + '<small>' + esc(calm(tt[2].trim().replace(/^\(|\)$/g, ''))) + '</small>' : esc(calm(s.title));
+      var row = '<span class="t">' + s.time + '</span><span class="s">' + title + '</span><span class="mn">' + (s.mins ? s.mins + ' min' : '') + '</span>';
+      var cls = 'slot' + (s.shade || /georgia/i.test(s.title) && !/group/i.test(s.title) ? ' geo' : '') + (key ? ' key' : '');
+      h += has ? '<li><details class="' + cls + '" data-at="' + mins(s.time) + '"><summary>' + row + '</summary><div class="body">' + itemsHtml(s.items) + (s.tables || []).map(tableHtml).join('') + '</div></details></li>'
+               : '<li><div class="' + cls + '" data-at="' + mins(s.time) + '"><div class="row">' + row + '</div></div></li>';
+    });
+    $('#ro').innerHTML = h;
+    $('#openAll').textContent = 'Show everything';
+    tick();
+  }
+  $('#openAll').onclick = function () { var all = [].slice.call(document.querySelectorAll('#ro details')), open = all.some(function (d) { return !d.open; }); all.forEach(function (d) { d.open = open; }); this.textContent = open ? 'Close everything' : 'Show everything'; };
+  try { var sg = +sessionStorage.getItem('bbg_g'); if (sg >= 0 && sg < GRADINGS.length) GI = sg; } catch (e) {}
+  // on the day: open the grading that's on, and mark what's on now (Sydney time)
+  function tick() {
+    var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    var g = function (t) { return (p.find(function (x) { return x.type === t; }) || {}).value; };
+    var day = g('year') + '-' + g('month') + '-' + g('day'), now = (g('hour') === '24' ? '00' : g('hour')) + ':' + g('minute');
+    var rows = [].slice.call(document.querySelectorAll('#ro .slot'));
+    rows.forEach(function (r) { r.classList.remove('now', 'past'); });
+    if (day !== '2026-12-05') return;
+    var cur = -1; rows.forEach(function (r, i) { if (r.dataset.at <= now) cur = i; });
+    rows.forEach(function (r, i) { if (i < cur) r.classList.add('past'); else if (i === cur) r.classList.add('now'); });
+  }
+  (function onDay() { var p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Australia/Sydney', hour: '2-digit', minute: '2-digit', hour12: false, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    if (p.slice(0, 10) !== '2026-12-05') return; var hm = p.slice(-5); GRADINGS.forEach(function (x, i) { if (mins(x.from) <= hm || i === 0) { if (hm < mins(GRADINGS[Math.min(i + 1, GRADINGS.length - 1)].from) || i === GRADINGS.length - 1 || mins(x.to) >= hm) GI = i; } }); })();
+  render(); setInterval(tick, 30000);
+})();
+</script>
+</body>
+</html>
