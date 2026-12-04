@@ -1000,13 +1000,15 @@ let CV={q:'',show:'all'};
 function renderCheckinView(){
   const sv=$('#staffView'); if(!sv) return;
   const bk=s=>BBMODE()?bbOrderKey(s.target):beltR(s.belt), bl=s=>BBMODE()?(s.target||'Black belt'):s.belt;   // belt order (black belt days: the rank they're going for), then A to Z
-  const all=STUDENTS.slice().sort((a,b)=>bk(a)-bk(b)||a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
+  const {list:POOL}=ciPool(), grs=(BBMODE()&&hasGradings())?gradingsPresent().filter(g=>g.time).sort((a,b)=>a.idx-b.idx):[];   // black belt days: only the grading you're on
+  const NUMW=['One','Two','Three','Four','Five','Six'];
+  const all=POOL.slice().sort((a,b)=>bk(a)-bk(b)||a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
   const q=CV.q.trim().toLowerCase();
   const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
   const canAdd=state.baseRole==='admin'||state.baseRole==='super';
   const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?(g.cc?g.cc+' Cone':gword()+' '+(g.cone||'?')):'No '+gword().toLowerCase()+' yet'; };
   const focused=document.activeElement&&document.activeElement.id==='cvQ', pos=focused?document.activeElement.selectionStart:null;
-  sv.innerHTML=`<div class="cv-top"><h2>Check-in</h2><span class="cv-n">${here} of ${all.length} here</span>
+  sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===state.grading?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}<div class="cv-top"><h2>Check-in${grs.length>1&&state.grading!=null?' · Grading '+(NUMW[state.grading]||state.grading+1):''}</h2><span class="cv-n">${here} of ${all.length} here</span>
       <input class="inp" id="cvQ" type="search" placeholder="Find a name" value="${esc(CV.q)}" autocomplete="off">
       <div class="cv-seg">${[['not','Not here '+(all.length-here)],['here','Here '+here],['all','All']].map(([v,l])=>`<button data-v="${v}" class="${CV.show===v?'on':''}">${l}</button>`).join('')}</div>
       ${canAdd?'<button class="btn" id="cvAdd">+ Add person</button>':''}</div>
@@ -1016,7 +1018,8 @@ function renderCheckinView(){
         <span class="cv-t"><b>${esc(s.name)}</b><small>${esc(s.belt)}${s.target?' → '+esc(String(s.target).replace(/ Belt$/,'')):''} · ${s.age?s.age+' · ':''}${esc(grpOf(s))}</small></span>
         ${s.paid?'':`<span class="cv-pay" data-pay="${s.id}" role="button" tabindex="0">Unpaid · Pay</span>`}<span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
   const qi=$('#cvQ'); qi.oninput=()=>{ CV.q=qi.value; renderCheckinView(); }; if(focused){ qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(e){} }
-  $$('#staffView .cv-seg button').forEach(b=>b.onclick=()=>{ CV.show=b.dataset.v; renderCheckinView(); });
+  $$('#staffView .cv-seg button[data-v]').forEach(b=>b.onclick=()=>{ CV.show=b.dataset.v; renderCheckinView(); });
+  $$('#cvGr [data-g]').forEach(b=>b.onclick=()=>{ state.grading=+b.dataset.g; const li=state.groups.findIndex(g=>lineGrading(g).idx===state.grading); if(li>=0) state.active=li; renderCheckinView(); });
   $$('#staffView .cv-pay').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPay(+b.dataset.pay); });
   $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ const id=+b.dataset.s, s0=byId(id), arriving=absentIds.has(id); ciToggle(id); if(CV.q){ CV.q=''; } renderCheckinView();
     if(arriving && s0 && !s0.paid) setTimeout(()=>toast(`${s0.name.split(' ')[0]} hasn't paid.`, 8000, 'Record payment', ()=>openPay(id)), 50); });
