@@ -2413,7 +2413,7 @@ async function loadDay(dayId) {
   DAYINFO = data.day || {}; CODE = DAYINFO.checkin_code || null;
   if (!CODE) { const { data: c } = await sb.rpc('cb_floor_set_code', { p_day: dayId }); if (c) CODE = c; }
   showCode();
-  state.spotsOut = DAYINFO.floor_spots || (DAYINFO.bb ? BB_MAX : 13);   // black belt lines: at most 12 each
+  state.spotsOut = DAYINFO.bb ? Math.min(DAYINFO.floor_spots || BB_MAX, BB_MAX) : (DAYINFO.floor_spots || 13);   // black belt lines: at most 12 each, whatever the day's floor size says
   try { loadHelpers(data.helpers);
     mapStudents(data.students);
     if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); });   // groups not started yet come back in age order
