@@ -773,6 +773,8 @@ const beltR=b=>(BELTS[b]||{r:0}).r;
 // ---- black belt (line) mode ----
 const BBMODE=()=>!!(DAYINFO&&DAYINFO.bb);              // a bb grading day → graded in lines, not cone groups
 const gword=()=>BBMODE()?'Line':'Group';
+// a line's name: its cone colour, else (black belt days) the name you gave it in Groups (e.g. "Group 3"), else "Line 3"
+const lineName=g=>!g?'':g.cc?g.cc+' Cone':(BBMODE()&&g.title)?g.title:gword()+' '+(g.cone||'?');
 function bbTierNum(belt_to){ const m=String(belt_to||'').match(/(\d+)\w*\s+Dan/i); if(m) return +m[1]; if(/probation/i.test(belt_to||'')) return 1; return 99; }
 const BB_TIER_LABEL={1:'1st Dan',2:'2nd Dan',3:'3rd Dan',4:'4th Dan',5:'5th Dan',6:'6th Dan',99:'Black Belt'};
 const bbTierOf=s=>bbTierNum(s&&s.belt_to);
@@ -1018,7 +1020,7 @@ function renderCheckinView(){
   const q=CV.q.trim().toLowerCase();
   const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
   const canAdd=state.baseRole==='admin'||state.baseRole==='super';
-  const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?(g.cc?g.cc+' Cone':gword()+' '+(g.cone||'?')):'No '+gword().toLowerCase()+' yet'; };
+  const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?lineName(g):'No '+gword().toLowerCase()+' yet'; };
   const focused=document.activeElement&&document.activeElement.id==='cvQ', pos=focused?document.activeElement.selectionStart:null;
   sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===state.grading?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}<div class="cv-top"><h2>Check-in${grs.length>1&&state.grading!=null?' · Grading '+(NUMW[state.grading]||state.grading+1):''}</h2><span class="cv-n">${here} of ${all.length} here</span>
       <input class="inp" id="cvQ" type="search" placeholder="Find a name" value="${esc(CV.q)}" autocomplete="off">
@@ -1208,7 +1210,7 @@ function render(){
     const foot=g.status==='current'?'<span class="gbadge live">● LIVE</span>':g.status==='past'?'<span class="gbadge done">✓ Done</span>':`<div class="gdots">${belts.slice(0,6).map(b=>`<i style="background:${beltC(b)}"></i>`).join('')}</div>`;
     return `<button class="gtab ${ST[g.status]}" data-g="${i}" aria-selected="${i===state.active}">
       <span class="gcount">${fids.length}/${g.spots}</span>
-      <div class="gname"><span class="cone" style="${coneSt(g)}"${g.cc?` title="${g.cc} cones"`:''}>${g.cone||'?'}</span>${g.name}</div>
+      <div class="gname"><span class="cone" style="${coneSt(g)}"${g.cc?` title="${g.cc} cones"`:''}>${g.cone||'?'}</span>${BBMODE()&&g.title?esc(g.title)+' · ':''}${g.name}</div>
       <div class="gmeta">${fids.length?`ages ${Math.min(...fids.map(s=>s.age))}–${Math.max(...fids.map(s=>s.age))} · ${belts.length} belt${belts.length>1?'s':''}`:'empty'}</div>
       ${foot}</button>`;
   }).join('');
@@ -1230,9 +1232,9 @@ function render(){
   const masterWaiting = role==='master' && liveIdx<0;                              // Master with no group up yet
   // header
   if(sMode==='next'){ $('#flName').textContent='Who’s next?'; $('#flSub').textContent='Tap the next group to call it out'; }
-  else if(sMode==='callout'){ $('#flName').textContent=`Call out · ${gword()} ${g.cone||'?'}`; $('#flSub').textContent=`${hereIds.length} of ${booked.length} here · ${g.name}`; }
+  else if(sMode==='callout'){ $('#flName').textContent=`Call out · ${lineName(g)}`; $('#flSub').textContent=`${hereIds.length} of ${booked.length} here · ${g.name}`; }
   else { const hgr=(BBMODE()&&hasGradings())?lineGrading(g):null;
-    $('#flName').textContent=masterWaiting?'Ready':(hgr?`Grading ${hgr.num} · `:'')+(g.cone?`${gword()} ${g.cone} · `:'')+g.name;
+    $('#flName').textContent=masterWaiting?'Ready':(hgr?`Grading ${hgr.num} · `:'')+(g.cone?`${lineName(g)} · `:'')+g.name;
     $('#flSub').textContent=masterWaiting?'The next group will show here the moment it starts'
       :cleanLive?`${hereIds.length} on the floor · ${booked.length} in this group`
       :`${filled} on the floor · ${g.spots} spots out · ${g.rows===1?'one line':g.rows>=3?'three rows':'two rows'}`; }
@@ -1256,7 +1258,7 @@ function render(){
   // arrange: tick people and move them to another group in one go, or combine two groups (admin + super, on the main floor)
   if((role==='admin'||role==='super') && sMode!=='next' && sMode!=='callout' && g){
     const others=state.groups.map((x,i)=>({x,i})).filter(o=>o.i!==state.active && o.x.status!=='past' && (!BBMODE()||lineGrading(o.x).idx===lineGrading(g).idx||state.groups.length<2));
-    const lbl=x=>(x.cc?x.cc+' Cone':gword()+' '+(x.cone||'?'))+(x.name&&!BBMODE()?' · '+x.name:x.target?' · '+x.target:'');
+    const lbl=x=>lineName(x)+(x.name&&!BBMODE()?' · '+x.name:x.target?' · '+x.target:'');
     $('#flCtrl').innerHTML += SELMODE
       ? `<span class="statustag">${SEL.size} picked</span><select class="sbtn re" id="stMoveTo" style="max-width:170px"${SEL.size?'':' disabled'}><option value="">Move to…</option>${state.groups.map((x,i)=>i===state.active?'':`<option value="${i}">${esc(lbl(x))}</option>`).join('')}</select><button class="sbtn re" id="stSelX">Done</button>`
       : `<button class="sbtn re" id="stSel" title="Tick people, then move them to another group">Select</button>${others.length?`<select class="sbtn re" id="stComb" style="max-width:150px" title="Bring another group up with this one, standing together"><option value="">Combine…</option>${others.map(o=>`<option value="${o.i}">with ${esc(lbl(o.x))}</option>`).join('')}</select>`:''}`;
@@ -1383,7 +1385,7 @@ function moveIdsTo(ids, to){ const T=state.groups[to]; if(!T||!ids.length) retur
     if(!BBMODE()){ const b=(STUDENTS.find(x=>x.id===id)||{}).belt; if(b && !beltsOf(T).includes(b)) T.belts=[...beltsOf(T),b]; } });
   state.groups.forEach(x=>{ if(x.status==='future') reflowFuture(x); }); if(!BBMODE()) state.groups.forEach(x=>x.name=x.title||autoName(x));
   SELMODE=false; SEL.clear(); persistGroups(); render(); refreshPresent();
-  toast(`Moved ${ids.length} to ${T.cc?T.cc+' Cone':gword()+' '+(T.cone||'?')}.`, 8000, 'Undo', ()=>{ state.groups=JSON.parse(snap); persistGroups(); render(); refreshPresent(); }); }
+  toast(`Moved ${ids.length} to ${lineName(T)}.`, 8000, 'Undo', ()=>{ state.groups=JSON.parse(snap); persistGroups(); render(); refreshPresent(); }); }
 // combine: everyone in group b joins group a and they stand together as one group (a keeps its cone); undo puts both back
 function combineGroups(a, b){ const A=state.groups[a], B=state.groups[b]; if(!A||!B||a===b) return;
   const snap=JSON.stringify(state.groups), act=state.active;
@@ -1393,7 +1395,7 @@ function combineGroups(a, b){ const A=state.groups[a], B=state.groups[b]; if(!A|
   state.groups.splice(b,1); state.active=state.groups.indexOf(A);
   if(A.status==='future') reflowFuture(A); if(!BBMODE()) A.name=A.title||autoName(A);
   persistGroups(); render(); refreshPresent();
-  toast(`Combined into ${A.cc?A.cc+' Cone':gword()+' '+(A.cone||'?')}.`, 10000, 'Undo', ()=>{ state.groups=JSON.parse(snap); state.active=act; persistGroups(); render(); refreshPresent(); }); }
+  toast(`Combined into ${lineName(A)}.`, 10000, 'Undo', ()=>{ state.groups=JSON.parse(snap); state.active=act; persistGroups(); render(); refreshPresent(); }); }
 function makeGhost(el){ const w=document.createElement('div'); w.className='drag-ghost'; w.appendChild(el.querySelector('.dot').cloneNode(true)); return w; }
 function spotUnder(e,self,root){ root=root||$('#floor'); for(const n of document.elementsFromPoint(e.clientX,e.clientY)){ const sp=n.closest&&n.closest('.spot'); if(sp&&sp!==self&&sp.parentElement===root) return sp; } return null; }
 // keep the Present overlay's floor + moves in step with state changes (drags, profile edits, live polls)
@@ -2011,8 +2013,8 @@ function cbAskNext(el){
   const gi=cbpGi, g=start?null:state.groups[gi]; if(g && g.status!=='past') setStatus(gi,'past');
   const left=state.groups.map((x,i)=>({x,i})).filter(o=>(start||o.i!==gi) && o.x.status!=='past' && o.x.slots.some(v=>v!=null) && cbPartsFor(o.x).length);
   const card=o=>{ const mem=o.x.slots.filter(v=>v!=null), here=mem.filter(id=>!absentIds.has(id)).length;
-    return `<button class="pz-pick" data-gi="${o.i}"><span class="cone" style="${coneSt(o.x)}">${o.x.cone||'?'}</span><span class="pk-t"><b>${o.x.cc?esc(o.x.cc)+' Cone':gword()+' '+(o.x.cone||'?')}</b><small>${esc(beltsOf(o.x).join(' + '))} · ${here} of ${mem.length} here${o.x.status==='current'?' · live now':''}</small></span></button>`; };
-  el.innerHTML=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${g?(g.cc?esc(g.cc)+' Cone':gword()+' '+(g.cone||'?'))+' finished':'Present'}</span><button class="pz-x" title="Close">✕</button></div>
+    return `<button class="pz-pick" data-gi="${o.i}"><span class="cone" style="${coneSt(o.x)}">${o.x.cone||'?'}</span><span class="pk-t"><b>${esc(lineName(o.x))}</b><small>${esc(beltsOf(o.x).join(' + '))} · ${here} of ${mem.length} here${o.x.status==='current'?' · live now':''}</small></span></button>`; };
+  el.innerHTML=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${g?esc(lineName(g))+' finished':'Present'}</span><button class="pz-x" title="Close">✕</button></div>
     <div class="pz-ask"><h2>${!left.length?'All groups are done':start?(state.groups.some(x=>x.status==='past')?'Which group?':'Which group first?'):'Who’s next?'}</h2>${left.map(card).join('')}
     <div class="pz-ask-act">${start?'':'<button class="pz-prev" id="cbUndoFin">‹ Back to this group</button>'}<button class="pz-prev" id="cbAskClose">Close</button></div></div>`;
   el.querySelector('.pz-x').onclick=()=>{ CBP_ASK=false; cbPresentClose(); };
@@ -2154,7 +2156,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
   const lines=tbl?[]:bbLinesFor(s.title,G);   // level tables need the whole width
-  const lname=g=>g.cc?esc(g.cc)+' Cone':gword()+' '+esc(g.cone||'?');
+  const lname=g=>esc(lineName(g));
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null).length} people</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
@@ -2239,8 +2241,8 @@ function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x
 function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; if(el.dataset.bb==='1') return renderBbPresent();   // black belt running order instead
   if(cbpGi>state.groups.length-1) cbpGi=state.groups.length-1; let g=state.groups[cbpGi]; if(!g){ cbPresentClose(); return; }
   const parts=cbPartsFor(g), max=cbMax(g); if(cbpMove>=max) cbpMove=max-1;
-  const top=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${gword()} ${g.cone||'?'} · ${esc(beltsOf(g).join(' + '))}</span><button class="pz-x" title="Close">✕</button></div>`;
-  const layout=`<div class="pz-layout"><div class="pz-lh">Floor — ${gword()} ${g.cone||'?'} · ${esc(beltsOf(g).join(' + '))}</div>${cbPresentFloorHtml(g)}</div>`;
+  const top=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${esc(lineName(g))} · ${esc(beltsOf(g).join(' + '))}</span><button class="pz-x" title="Close">✕</button></div>`;
+  const layout=`<div class="pz-layout"><div class="pz-lh">Floor — ${esc(lineName(g))} · ${esc(beltsOf(g).join(' + '))}</div>${cbPresentFloorHtml(g)}</div>`;
   // belt-specific curriculum first (one column per belt), then the shared round sections (Pad/Free/Group/Board Sparring) once for the whole group
   const currMax=cbCurrMax(g), shared=cbSharedSections(g);
   let mid;
