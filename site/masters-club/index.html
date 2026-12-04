@@ -198,11 +198,12 @@ const CFG = window.TOOLKIT_CONFIG || {};
 const PHONE = '(02) 9569 1943', TEL = 'tel:' + PHONE.replace(/[^+\d]/g, '');
 const $ = s => document.querySelector(s);
 let token = new URLSearchParams(location.hash.replace(/^#/, '')).get('t') || '';
+const contact = ((new URLSearchParams(location.search).get('c') || '').match(/^[A-Za-z0-9_-]{8,64}$/) || [''])[0];   // personal link from the email: ?c={{contact.id}}
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 let INFO = null;
 
 async function call(action, extra = {}) {
-  const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY }, body: JSON.stringify({ action, token, ...extra }) });
+  const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY }, body: JSON.stringify({ action, token, contact: token ? '' : contact, ...extra }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
   return j;
@@ -215,6 +216,14 @@ function polo(p){
 }
 function render(info) {
   INFO = info; $('#loading').hidden = true;
+  if (info.multi && info.multi.length) {   // one family, more than one student invited: pick who
+    document.querySelectorAll('.phone').forEach(a => { a.textContent = PHONE; a.href = TEL; });
+    const e = $('#error'); e.hidden = false; e.className = 'card';
+    e.innerHTML = `<h2>Who is this for?</h2><p class="lead">More than one student in your family was invited.</p>` +
+      info.multi.map(m => `<button class="btn${m.signed ? ' ghost' : ''}" data-t="${esc(m.token)}">${esc(m.name || m.first_name)}${m.belt ? ' · ' + esc(m.belt) : ''}${m.signed ? ' (joined)' : ''}</button>`).join('');
+    e.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => { token = b.dataset.t; e.hidden = true; $('#loading').hidden = false; try { render(await call('mc_info')); } catch (er) { showError(esc(er.message)); } });
+    return;
+  }
   document.querySelectorAll('.phone').forEach(a => { a.textContent = PHONE; a.href = TEL; });
   if (info.weekly) { $('.price-row .now').textContent = '+$' + info.weekly; document.querySelectorAll('.wk').forEach(x => x.textContent = '$' + info.weekly); }
   if (info.found && info.enrolled) { showError(`Good news: you're already in Masters Club. If that's not right, call us on <a href="${TEL}">${PHONE}</a>.`); return; }
