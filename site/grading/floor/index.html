@@ -2249,8 +2249,8 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
-  // only while self defence is the move up (the first unticked one); the rest of the step keeps the groups
-  const comb=(s.pick&&s.pick.combine&&lines.length&&bbSdNow(s))?bbCombinedFloor(lines, s.pick.depth||4):'';
+  // PBB self defence step: always one big group
+  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
   const floor=comb ? comb : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
   const isBoard=/board breaking/i.test(s.title);   // board breaking: a list of everyone breaking, by line, to mark off
@@ -2310,7 +2310,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const tkPaint=()=>{ const d=tkLis.filter((li,k)=>tkSet.has(k)).length, t=tkLis.length; tkLis.forEach((li,k)=>li.classList.toggle('on',tkSet.has(k)));
     if(tc){ tc.hidden=!t; tc.textContent=(d===t?'✓ ':'')+d+'/'+t; tc.classList.toggle('all',d===t); }
     const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
-  tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); if(s.pick&&s.pick.combine&&bbSdNow(s)!==was) renderBbPresent(); }; });
+  tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
   else el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
