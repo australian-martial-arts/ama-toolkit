@@ -3338,7 +3338,15 @@ export async function handle(req, db, env = {}, http = fetch) {
         const from = Math.round(sydMs(body.date, '00:00') / 1000);
         const ts: any[] = await dep('resource/Timesheet/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'Employee', type: 'eq', data: +emp.Id }, s2: { field: 'StartTime', type: 'ge', data: from }, s3: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 20 }) });
         const view = (t: any) => ({ id: t.Id, roster: t.Roster || null, unit: t.OperationalUnit || null, open: !!t.IsInProgress, start: sydSec(+t.StartTime).hm, end: sydSec(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, paid: !!t.PayRuleApproved, locked: !!t.IsLocked || !!t.Exported, comment: t.EmployeeComment || null, supervisor_comment: t.SupervisorComment || null, roster: t.Roster || null });
-        if (!body.start && !body.end && body.comment == null && body.roster_id == null && !body.area) return json({ ok: true, employee: emp.DisplayName, timesheets: ts.map(view) });
+        if (!body.start && !body.end && body.comment == null && body.roster_id == null && !body.area && !body.approve) return json({ ok: true, employee: emp.DisplayName, timesheets: ts.map(view) });
+        if (body.approve && !body.start && !body.end && body.comment == null && body.roster_id == null && !body.area) {   // approve only: { approve: true, timesheet_id? }
+          const t = body.timesheet_id ? ts.find(x => +x.Id === +body.timesheet_id) : (ts.length === 1 ? ts[0] : null);
+          if (!t) return fail(ts.length ? 'More than one timesheet that day: say which (timesheet_id).' : 'No timesheet that day.');
+          if (t.IsInProgress) return fail('That timesheet is still open: clock them out first.');
+          await dep('supervise/timesheet/approve', { method: 'POST', body: JSON.stringify({ intTimesheetId: +t.Id }) });
+          const chk: any = await dep('resource/Timesheet/' + (+t.Id), { method: 'GET' });
+          return json({ ok: true, employee: emp.DisplayName, approved: view(chk || {}) });
+        }
         const t = body.timesheet_id ? ts.find(x => +x.Id === +body.timesheet_id) : (ts.length === 1 ? ts[0] : null);
         if (!t) return fail(ts.length ? 'More than one timesheet that day: say which (timesheet_id).' : 'No timesheet that day.');
         const st = body.start ? Math.round(sydMs(body.date, body.start) / 1000) : +t.StartTime, en = body.end ? Math.round(sydMs(body.date, body.end) / 1000) : +t.EndTime;
