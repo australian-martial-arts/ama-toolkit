@@ -572,6 +572,12 @@ body.stand .stand-tag{display:inline}
   .gx-chip::before{content:'';width:10px;height:10px;border-radius:50%;background:var(--bc);border:1px solid rgba(0,0,0,.2)}
   .gx-chip.on{border-color:var(--accent);background:var(--accent);color:var(--accent-ink)}
   .gx-chip:disabled{opacity:.5;cursor:default}
+.cv-pop{position:fixed;inset:0;z-index:300;pointer-events:none;display:flex;align-items:center;justify-content:center;background:rgba(10,20,15,.18);animation:cvpf .15s ease-out}
+.cv-pop-in{pointer-events:auto;cursor:pointer;background:#fff;border-radius:22px;padding:28px 36px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.25);min-width:280px;max-width:90vw}
+.cv-pop-ck{width:56px;height:56px;border-radius:50%;background:#1a7a4c;color:#fff;font-size:30px;font-weight:700;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}
+.cv-pop-n{font-size:26px;font-weight:700;color:#111}.cv-pop-l{color:#6b6b6b;margin:4px 0 10px}
+.cv-pop-g{display:inline-block;color:#fff;font-size:34px;font-weight:800;border-radius:14px;padding:10px 26px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
+@keyframes cvpf{from{opacity:0}to{opacity:1}}
 </style>
 
 <link rel="stylesheet" href="/theme.css">
@@ -997,6 +1003,12 @@ function renderKiosk(){
 // ---- Floor-staff screen: upcoming groups with counts + helper assignment ----
 // ---- Check-in screen (the staff view): every student on this grading, tap to check them in or out; you can add people from EFC
 let CV={q:'',show:'all'};
+// checked in: a big card saying which group they're in (tap or wait to close)
+function cvGroupPop(st, grp){ document.querySelectorAll('.cv-pop').forEach(x=>x.remove());
+  const gi=groupOf(st.id), g=state.groups[gi], col=g&&g.cc&&CONES[g.cc]?CONES[g.cc]:'#1a7a4c';
+  const w=document.createElement('div'); w.className='cv-pop'; w.setAttribute('role','status');
+  w.innerHTML=`<div class="cv-pop-in"><div class="cv-pop-ck">✓</div><div class="cv-pop-n">${esc(st.name)}</div><div class="cv-pop-l">is in</div><div class="cv-pop-g" style="background:${col}${g&&/^(White|Yellow)$/.test(g.cc||'')?';color:#111;text-shadow:none':''}">${esc(grp)}</div></div>`;
+  w.onclick=()=>w.remove(); document.body.appendChild(w); setTimeout(()=>w.remove(), 3500); }
 function renderCheckinView(){
   const sv=$('#staffView'); if(!sv) return;
   const bk=s=>BBMODE()?bbOrderKey(s.target):beltR(s.belt), bl=s=>BBMODE()?(s.target||'Black belt'):s.belt;   // belt order (black belt days: the rank they're going for), then A to Z
@@ -1022,6 +1034,7 @@ function renderCheckinView(){
   $$('#cvGr [data-g]').forEach(b=>b.onclick=()=>{ state.grading=+b.dataset.g; const li=state.groups.findIndex(g=>lineGrading(g).idx===state.grading); if(li>=0) state.active=li; renderCheckinView(); });
   $$('#staffView .cv-pay').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPay(+b.dataset.pay); });
   $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ const id=+b.dataset.s, s0=byId(id), arriving=absentIds.has(id); ciToggle(id); if(CV.q){ CV.q=''; } renderCheckinView();
+    if(arriving && s0) cvGroupPop(s0, grpOf(s0));
     if(arriving && s0 && !s0.paid) setTimeout(()=>toast(`${s0.name.split(' ')[0]} hasn't paid.`, 8000, 'Record payment', ()=>openPay(id)), 50); });
   const ad=$('#cvAdd'); if(ad) ad.onclick=openAddPerson;
 }
