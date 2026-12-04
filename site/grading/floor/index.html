@@ -203,6 +203,7 @@ body[data-role="signin"]{overflow:hidden}
 .pz-screen .bbp-cq-next{display:inline-block;margin:0 0 0 12px;color:#a9b3ad;font-size:16px}.pz-screen .bbp-cq-next b{color:#e8ece9}
 .pz-screen .bbp-cq-all{color:#7fd6a2;font-size:22px;font-weight:700}
 .pz-screen .bbp-cq-undo{margin-top:8px;background:none;border:1px solid #3a443e;color:#a9b3ad;border-radius:999px;padding:5px 12px;font-family:inherit;font-size:14px;cursor:pointer}
+.pz-screen .bbp-late{margin-left:14px;padding:3px 12px;border-radius:999px;font-weight:700;font-size:16px}.pz-screen .bbp-late.bad{background:#d93025;color:#fff}.pz-screen .bbp-late.ok{background:#1f3a2a;color:#7fd6a2}
 .pz-screen .bbp-combo-g{color:#a9b3ad;font-weight:700;font-size:14px;margin:10px 0 6px;text-transform:uppercase;letter-spacing:.05em}
 .pz-screen .bbp-combo.board{border-top:0;margin-top:0;padding-top:0;overflow:auto}
 .pz-screen .bbp-combo-l button{font-family:inherit;font-size:17px;font-weight:600;padding:9px 14px;border-radius:999px;border:1.5px solid #3a443e;background:#161b18;color:#e8ece9;cursor:pointer}
@@ -2232,12 +2233,12 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
   const chip=p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`;
   const cHead=`${isBoard?'Board breaking done':'Kick combo done'} <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span>`;
-  // kick combo: one person at a time, in floor order (as seen from the front, front row first, left to right); tap when they've done it
+  // kick combo: one person at a time, in floor order (as seen from the front: left to right, front then back in each column); tap when they've done it
   let comboQ='', comboCur=null;
   if(!isBoard && cPeople.length){ const where={};
     cLines.forEach((g,li)=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
       lay.forEach((id,i)=>{ if(id!=null&&pos[i]) where[id]={li, y:100-pos[i].y, x:100-pos[i].x}; }); });
-    const ord=cPeople.slice().sort((a,b)=>{ const A=where[a.id]||{li:99,y:0,x:0}, B=where[b.id]||{li:99,y:0,x:0}; const ra=Math.round(A.y/15), rb=Math.round(B.y/15); return A.li-B.li || (rb-ra) || (A.x-B.x); });   // rows by band (spots in a row aren't always at the exact same height)
+    const ord=cPeople.slice().sort((a,b)=>{ const A=where[a.id]||{li:99,y:0,x:0}, B=where[b.id]||{li:99,y:0,x:0}; const ra=Math.round(A.y/15), rb=Math.round(B.y/15), ca=Math.round(A.x/8), cb=Math.round(B.x/8); return A.li-B.li || (ca-cb) || (rb-ra) || (A.x-B.x); });   // column by column, left to right: the front person, then the one behind them
     const isD=p=>cDone.has(id2entry[p.id]), left=ord.filter(p=>!isD(p)), cur=left[0], nxt=left[1], last=ord.filter(isD).pop(); comboCur=cur?cur.id:null;
     comboQ=`<div class="bbp-combo"><div class="bbp-combo-h">Kick combo <span>${ord.length-left.length}/${ord.length} done</span></div>
       ${cur?`<button class="bbp-cq-now" data-ce="${esc(id2entry[cur.id]||'')}"><small>Now</small>${esc(floorName(cur))}<em>Tap when done ✓</em></button>${nxt?`<div class="bbp-cq-next">Next: <b>${esc(floorName(nxt))}</b></div>`:''}`:'<div class="bbp-cq-all">✓ Everyone has done their kick combo</div>'}
@@ -2245,8 +2246,14 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const combo=comboQ ? comboQ : cPeople.length?`<div class="bbp-combo${isBoard?' board':''}"><div class="bbp-combo-h">${cHead}</div>${isBoard&&cLines.length>1
       ? cLines.map(g=>{ const ps=g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean); return ps.length?`<div class="bbp-combo-g">${esc(lineName(g))}${g.target?' · '+esc(g.target):''}</div><div class="bbp-combo-l">${ps.map(chip).join('')}</div>`:''; }).join('')
       : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
+  // how far behind the run sheet we are (shown to Mark and Tate): now vs this step's start time, on the grading day
+  let behind='';
+  if((ME===MARK_EMAIL||isTate()) && DAYINFO && String(DAYINFO.grading_date||'')===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})){
+    const hm=bbHM(s.time), now=new Date().toLocaleTimeString('en-GB',{timeZone:'Australia/Sydney',hour:'2-digit',minute:'2-digit'});
+    if(/^\d\d:\d\d$/.test(hm)){ const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5), d=mins(now)-mins(hm), over=d-(s.mins||0);
+      behind = d<0 ? `<span class="bbp-late ok">${-d} min ahead</span>` : over>0 ? `<span class="bbp-late bad">${over} min behind</span>` : `<span class="bbp-late ok">On time</span>`; } }
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
-  const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${isTate()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
+  const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${behind}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${isTate()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
     <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
