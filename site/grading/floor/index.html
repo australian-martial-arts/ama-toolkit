@@ -194,6 +194,7 @@ body[data-role="signin"]{overflow:hidden}
     linear-gradient(135deg,var(--mat),var(--mat-2));
   border:3px solid var(--mat-line);box-shadow:inset 0 0 0 2px rgba(255,255,255,.06)}
 .floor .instr{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-family:var(--fd);font-size:13px;letter-spacing:.02em;text-transform:none;color:rgba(255,255,255,.6);font-weight:700}
+.floor .instr.front-bot{top:auto;bottom:8px}
 .spot{position:absolute;transform:translate(-50%,-50%);width:88px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .spot:active{cursor:grabbing}
 .spot .dot{position:relative;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-family:var(--fd);font-weight:700;font-size:19px;color:#fff;transition:transform .1s;
@@ -1228,7 +1229,7 @@ function render(){
   const lay=g.spots?layoutFor(g):[], filled=lay.filter(x=>x!=null).length;
   const booked=g.slots?g.slots.filter(x=>x!=null):[];                              // everyone assigned to this group
   const hereIds=booked.filter(id=>!absentIds.has(id));                             // of those, who's actually here
-  const cleanLive=(role==='sarah'||role==='admin'||role==='super') && g && g.status==='current';   // admin's live floor matches Sarah's       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
+  const cleanLive=role==='sarah' && g.status==='current';       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
   const masterWaiting = role==='master' && liveIdx<0;                              // Master with no group up yet
   // header
   if(sMode==='next'){ $('#flName').textContent='Who’s next?'; $('#flSub').textContent='Tap the next group to call it out'; }
@@ -1321,11 +1322,15 @@ function render(){
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`; }).join(''):'<div class="co-done" style="color:rgba(0,0,0,.5)">No one from this group has checked in yet.</div>');
     $$('#floor .spot').forEach(el=>el.onclick=()=>openProfile(+el.dataset.s));
   } else {
-    const pos=slotPos(g,g.spots,g.rows), cw=crowding(pos);   // front row first, centre out; then the back row
+    // admin's live group: people stand where Sarah sees them (only who's here, packed in her order), still draggable
+    const aLive=(role==='admin'||role==='super') && g.status==='current' && hereIds.length>0;
+    const flip=(role==='admin'||role==='super');   // admin sees the floor from the front like Sarah's Present: front at the bottom, left and right swapped
+    const pos0=aLive ? slotPos({...g,slots:null},hereIds.length,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))) : slotPos(g,g.spots,g.rows);   // front row first, centre out; then the back row
+    const pos=flip ? pos0.map(p=>({...p,x:100-p.x,y:100-p.y})) : pos0, cw=crowding(pos);
     floor.className='floor'+(g.status==='current'?' live':g.status==='past'?' past':'')+(cw.crowd?' crowd':'');
     const mLive = role==='master' && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
-    floor.innerHTML='<div class="instr">Front · instructors</div>'+pos.map((p,i)=>{
-      const s=byId(lay[i]);
+    floor.innerHTML=(flip?'<div class="instr front-bot">Front · instructors (you)</div>':'<div class="instr">Front · instructors</div>')+pos.map((p,i0)=>{
+      const i=aLive ? lay.indexOf(hereIds[i0]) : i0, s=byId(aLive ? hereIds[i0] : lay[i]);
       if(!s || ((mLive || role==='admin' || role==='super') && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%">
         <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
