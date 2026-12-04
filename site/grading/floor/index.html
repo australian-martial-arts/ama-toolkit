@@ -2149,7 +2149,8 @@ async function bbTickSend(key,k,on){ if(!DAYID) return; BBTK_PEND++; try{ const 
 // Sarah is her own login (Hakan's login also uses the Sarah screen, but he isn't the lead and can message her)
 const SARAH_EMAIL='hub-412185504@staff.amatoolkit.local';
 const isSarah=()=>ME===SARAH_EMAIL;
-const bbIsLead=()=>isSarah();
+const MARK_EMAIL='hub-432917313@staff.amatoolkit.local';
+const bbIsLead=()=>(BBP&&BBP.g===2) ? ME===MARK_EMAIL : isSarah();   // Mark runs Grading Three; Sarah leads the rest
 let BBLEAD_SENT='', BBLEAD_AT=0;
 function bbLeadSend(){ if(!bbIsLead()||!DAYID) return; const k=BBP.g+'|'+BBP.i; if(k===BBLEAD_SENT) return; BBLEAD_SENT=k;
   try{ sb.rpc('cb_bb_present_set',{p_day:DAYID,p_g:BBP.g,p_i:BBP.i}).then(()=>{},()=>{}); }catch(e){} }
