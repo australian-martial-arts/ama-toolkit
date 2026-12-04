@@ -796,8 +796,8 @@ const spotsArr=n=>Array(Math.max(1,n)).fill(null);
 const started=()=>state.groups.some(g=>g.status!=='future');       // has the host started any group?
 const occupied=g=>g.slots.filter(x=>x!=null).length;
 const nextOf=belt=>{ const k=Object.keys(BELTS); return k[k.indexOf(belt)+1]||belt; };
-function generateGroupsBB(){ // black belt day: split into gradings (time-slots), then one line per Dan tier within each, even lines of ≤13 (runsheet order)
-  const LINE=13, p=roster();
+function generateGroupsBB(){ // black belt day: split into gradings (time-slots), then one line per Dan tier within each, even lines of ≤12 (runsheet order)
+  const LINE=state.spotsOut||BB_MAX, p=roster();   // at most 12 a line (or the day's floor size)
   // bucket students by their grading (time-slot), then by Dan tier within the grading
   const byGrade={}; p.forEach(s=>{ const gi=hasGradings()?gradingIdxOf(s):0; (byGrade[gi]=byGrade[gi]||[]).push(s); });
   const slots=Object.keys(byGrade).map(Number).sort((a,b)=>a-b);     // gradings in running order (8am, 10:30am…)
@@ -838,6 +838,33 @@ function generateGroups(){ // belts in order; small belts share a group (each be
   state.groups=groups.length?groups:[{name:'',belt:null,belts:[],title:'',order:'young',spots,rows:defRows(spots),status:'future',slots:spotsArr(spots)}];
   state.active=Math.min(state.active,state.groups.length-1); state.alert=null; recone();
 }
+const BB_MAX = 12; let bbSplitSave = false;
+// black belt days: no line bigger than BB_MAX. A line with more people is split evenly into lines next to it (13 -> 7 + 6), keeping their order;
+// lines that fit just drop their extra empty spots. Started / finished lines are left alone.
+function splitOversize(){ const max = state.spotsOut || BB_MAX; let changed = false;
+  const rankOf = g => { const c = {}; g.slots.map(byId).filter(Boolean).forEach(x => c[x.target] = (c[x.target] || 0) + 1); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; };
+  const keyOf = g => g.status === 'future' ? lineGrading(g).idx + '|' + rankOf(g) : null;
+  // a rank (in one grading) that has a line over the limit: deal all its lines out again into the fewest lines of at most 12, sizes as even as possible (26 -> 9, 9, 8)
+  const over = new Set(state.groups.filter(g => keyOf(g) && g.slots.filter(v => v != null).length > max).map(keyOf));
+  const out = [], done = new Set();
+  state.groups.forEach(g => { const k = keyOf(g);
+    if (k && over.has(k)) { if (done.has(k)) return; done.add(k);
+      const fam = state.groups.filter(x => keyOf(x) === k), ids = [].concat(...fam.map(x => { const o = floorOrder(x).map(s => s.id); return o.concat(x.slots.filter(v => v != null && !o.includes(v))); }));
+      if (ids.length <= fam.length * max) {   // they fit in the lines already there: move just the extra people to the line with most room (fewest changes)
+        fam.forEach(x => { let have = x.slots.filter(v => v != null);
+          while (have.length > max) { const id = have[have.length - 1], to = fam.filter(y => y !== x).sort((a, b) => a.slots.filter(v => v != null).length - b.slots.filter(v => v != null).length)[0];
+            x.slots[x.slots.indexOf(id)] = null; placeIn(to, id); have = x.slots.filter(v => v != null); } });
+        fam.forEach(x => { const h = x.slots.filter(v => v != null); x.slots = h.concat(Array(Math.max(0, max - h.length)).fill(null)); x.spots = max; x.rows = max > 8 ? 2 : 1; out.push(x); });
+        changed = true; return; }
+      const n = Math.ceil(ids.length / max), base = Math.floor(ids.length / n), extra = ids.length % n; let i = 0;
+      for (let j = 0; j < n; j++) { const sz = base + (j < extra ? 1 : 0), part = ids.slice(i, i + sz); i += sz;
+        const ng = j < fam.length ? fam[j] : JSON.parse(JSON.stringify({ ...g, slots: [] }));
+        ng.slots = part.concat(Array(Math.max(0, Math.min(max, sz + 1) - sz)).fill(null)); ng.spots = ng.slots.length; ng.rows = ng.spots > 8 ? 2 : 1; out.push(ng); }
+      changed = true; return; }
+    if (k && g.spots > max) { const ids = g.slots.filter(v => v != null); g.slots = ids.concat(Array(Math.max(0, max - ids.length)).fill(null)); g.spots = max; g.rows = max > 8 ? 2 : 1; changed = true; }   // fits: just drop the extra empty spots
+    out.push(g); });
+  if (changed) { state.groups = out; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); recone(); }
+  return changed; }
 function recone(){ if(BBMODE()){ let prev=null, n=0; state.groups.forEach(g=>{ const gi=(g.gslot!=null)?g.gslot:lineGrading(g).idx; if(gi!==prev){ prev=gi; n=0; } g.cone=String(++n); }); return; }   // bb: lines numbered 1,2,3… within each grading
   state.groups.forEach((g,i)=>{ g.cone=String.fromCharCode(65+i); g.name=g.title||autoName(g); }); }   // cone labels A, B, C… and names
 function groupOf(id){ return state.groups.findIndex(g=>g.slots.includes(id)); }
@@ -2366,14 +2393,15 @@ async function loadDay(dayId) {
   DAYINFO = data.day || {}; CODE = DAYINFO.checkin_code || null;
   if (!CODE) { const { data: c } = await sb.rpc('cb_floor_set_code', { p_day: dayId }); if (c) CODE = c; }
   showCode();
-  if (DAYINFO.floor_spots) state.spotsOut = DAYINFO.floor_spots;
+  state.spotsOut = DAYINFO.floor_spots || (DAYINFO.bb ? BB_MAX : 13);   // black belt lines: at most 12 each
   try { loadHelpers(data.helpers);
     mapStudents(data.students);
-    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); }   // groups not started yet come back in age order
+    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); });   // groups not started yet come back in age order
+      if (BBMODE() && splitOversize()) bbSplitSave = true; }
     else { state.groups = []; generateGroups(); }   // nothing saved for this day yet: build its own lines (never keep the last day's)
   } finally { loading = false; }   // never leave `loading` stuck true (that would freeze all saves + the poll)
   $('#dayLabel').textContent = `${schoolOf(DAYINFO.location)} · ${fmtDay(DAYINFO.date)}`;
-  if (!(data.groups && data.groups.length)) persistGroups();
+  if (!(data.groups && data.groups.length) || bbSplitSave) { bbSplitSave = false; persistGroups(); }
   // come back to the group tab / present position you were on before a reload (same day, this device)
   let reopen=null, reRs=null; try{ const pos=JSON.parse(localStorage.getItem('cb_floor_pos')||'null');
     if(pos && pos.day===DAYID){ /* live run sheet retired for Present: don't reopen it */ if(Number.isInteger(pos.active) && pos.active>=0 && pos.active<state.groups.length) state.active=pos.active;
