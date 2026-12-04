@@ -1759,6 +1759,38 @@ export async function handle(req, db, env = {}, http = fetch) {
       return json({ ok: true, ...out });
     }
 
+    // ---- Grading emails: match a grading day's students to their GoHighLevel contacts (look up only) ----
+    if (body.action === 'grading_link_contacts') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (!okCron) return fail('Not allowed.', 403);
+      const { data: rows } = await db.from('cb_grading_contacts').select('day_id, member_key, full_name, phone, email').eq('day_id', String(body.day || '')).is('ghl_contact_id', null).is('checked_at', null);
+      const out = { matched: 0, missing: [] };
+      for (const f of (rows || [])) {
+        let id = null;
+        for (const [k, v] of [['number', phoneE164(f.phone)], ['email', f.email]]) {
+          if (!v || id) continue;
+          try { const r = await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(env.GHL_LOCATION_ID)}&${k}=${encodeURIComponent(v)}`, { method: 'GET' }); if (r.contact && r.contact.id) id = r.contact.id; } catch (_) { }
+        }
+        await db.from('cb_grading_contacts').update({ ghl_contact_id: id, checked_at: new Date().toISOString() }).eq('day_id', f.day_id).eq('member_key', f.member_key);
+        if (id) out.matched++; else out.missing.push(f.full_name);
+      }
+      return json({ ok: true, ...out });
+    }
+
+    // ---- Families (no sign-in): personal black belt polo link from an email, /polo-order/?c={{contact.id}} ----
+    // Finds the polo orders for the students on that GoHighLevel contact (a family can have more than one).
+    if (body.action === 'polo_by_contact') {
+      const cid = String(body.contact || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+      if (cid.length < 8) return json({ ok: false, error: 'This link isn\'t valid.' }, 404);
+      const { data: rows } = await db.from('cb_grading_contacts').select('full_name, belt_to, polo_student').eq('ghl_contact_id', cid).not('polo_student', 'is', null);
+      const out = [];
+      for (const r of (rows || [])) {
+        const { data: o } = await db.from('prep_polo_orders').select('token, status').eq('student_id', r.polo_student).eq('year', 2026).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(1);
+        if (o && o[0]) out.push({ name: r.full_name, first_name: first(r.full_name || ''), belt: r.belt_to, link: SITE + 'polo#' + o[0].token, paid: !['invited', 'pending'].includes(o[0].status) });
+      }
+      return json({ ok: true, orders: out });
+    }
+
     // ---- Families (no sign-in): the Masters Club landing page (/masters-club/#t=<token>), same steps as Black Belt Club ----
     // mc_info: the invite (or a lookup by the student's full name when the link has no code), with their personal polo link.
     // mc_signup: records the sign-up and emails the team (cb_settings.bbc_notify_email); it also shows in bbc_feed for the hub.

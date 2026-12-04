@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f1713">
+<title>Black Belt Polo</title>
+<link rel="icon" href="/Black-belt-prep-system/icon-192.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<script src="/config.js"></script>
+<style>
+  /* Opens a family's own polo order from an email link (?c={{contact.id}}); same look as the polo page */
+  :root { --bg:#0f1713; --panel:#15201a; --line:#253629; --text:#edf2ee; --sub:#a3b5a9; --gold:#f5c518; --on-gold:#14130a; --green-text:#7fd6a2;
+    --display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif; --body:Barlow,"Segoe UI",Arial,sans-serif; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.5 var(--body); }
+  .top { padding: calc(env(safe-area-inset-top,0px) + 18px) 16px 0; }
+  .top-in { max-width: 480px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  .top img { width: 44px; height: 44px; object-fit: contain; }
+  .top b { display: block; font: 700 18px/1.1 var(--display); } .top span { font-size: 14px; color: var(--sub); }
+  main { max-width: 480px; margin: 0 auto; padding: 18px 16px 40px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 22px; }
+  h2 { font: 700 24px/1.15 var(--display); margin: 0 0 8px; }
+  p { color: var(--sub); margin: 0 0 14px; }
+  a.btn { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 54px; border-radius: 12px; background: var(--gold); color: var(--on-gold); text-decoration: none; font: 700 17px var(--display); padding: 0 18px; margin-top: 10px; }
+  a.btn.paid { background: transparent; color: var(--green-text); border: 1.5px solid var(--line); }
+  .spin { width: 22px; height: 22px; border: 3px solid var(--sub); border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; display: inline-block; vertical-align: middle; margin-right: 10px; }
+  @keyframes s { to { transform: rotate(360deg); } }
+  footer { color: #74897b; font-size: 14px; text-align: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<header class="top"><div class="top-in"><img src="/Black-belt-prep-system/ama-logo.png" alt=""><div><b>Australian Martial Arts Academy</b><span>Black belt polo order</span></div></div></header>
+<main><div class="card" id="box"><span class="spin"></span>Finding your order…</div><footer>Questions? Ask at the front desk or call (02) 9569 1943.</footer></main>
+<script>
+(async () => {
+  const CFG = window.TOOLKIT_CONFIG || {}, box = document.getElementById('box');
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+  const c = new URLSearchParams(location.search).get('c') || '';
+  const none = () => { box.innerHTML = '<h2>We couldn\'t find your order</h2><p>This link didn\'t match a polo order. Please ask at the front desk and we\'ll give you your personal link.</p>'; };
+  if (!/^[A-Za-z0-9_-]{8,64}$/.test(c)) return none();
+  try {
+    const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY }, body: JSON.stringify({ action: 'polo_by_contact', contact: c }) });
+    const j = await r.json(); const o = (j && j.orders) || [];
+    if (!o.length) return none();
+    if (o.length === 1) { location.replace(o[0].link); return; }
+    box.innerHTML = '<h2>Whose polo?</h2><p>More than one student in your family can order a polo. Pick one; you can come back for the other.</p>' +
+      o.map(x => `<a class="btn${x.paid ? ' paid' : ''}" href="${esc(x.link)}"><span>${esc(x.name)}</span><span>${x.paid ? 'Paid ✓' : '›'}</span></a>`).join('');
+  } catch (e) { none(); }
+})();
+</script>
+</body>
+</html>
