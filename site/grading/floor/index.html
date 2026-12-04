@@ -613,6 +613,9 @@ body.stand .stand-tag{display:inline}
 .cv-pop-n{font-size:26px;font-weight:700;color:#111}.cv-pop-l{color:#6b6b6b;margin:4px 0 10px}
 .cv-pop-g{display:inline-block;color:#fff;font-size:34px;font-weight:800;border-radius:14px;padding:10px 26px;text-shadow:0 1px 2px rgba(0,0,0,.3)}
 @keyframes cvpf{from{opacity:0}to{opacity:1}}
+  .bbp-comb .floor{min-height:0;flex:1}
+  .bbp-comb .spot .dot{width:64px!important;height:64px!important;font-size:22px!important}
+  .bbp-comb .spot .nm{font-size:15px!important}
 </style>
 
 <link rel="stylesheet" href="/theme.css">
@@ -2220,7 +2223,7 @@ function bbCombinedFloor(lines, depth){
   const spots=ppl.map((p,k)=>{ const c=Math.floor(k/depth), r=k%depth, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
     return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}</div></div>`; }).join('');
   const labels=Array.from({length:cols},(_,c)=>`<div class="instr" style="top:4px;left:${(c+.5)/cols*100}%;font-size:12px">Line ${c+1}</div>`).join('');
-  return `<div class="pz-layout bbp-floors" style="flex:.62"><div class="pz-lh">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
+  return `<div class="pz-layout bbp-floors bbp-comb" style="flex:1.6"><div class="pz-lh" style="font-size:18px">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
 function bbStepLines(s,G){ if(s&&s.pick&&s.pick.lines){ const gix=bbGIdx(G); return state.groups.filter(g=>lineGrading(g).idx===gix && s.pick.lines.includes(g.title) && g.slots.some(v=>v!=null)); } return bbLinesFor(s.title,G); }
 function bbLinesFor(title, G){
   const m=String(title).match(/^Groups?\s+(.+)$/i); if(!m) return [];
