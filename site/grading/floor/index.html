@@ -2212,6 +2212,13 @@ function bbGroupRanks(G){ const out={};   // doc group number -> [target belts]
   return out; }
 // the floor grading a run sheet grading is (by start time), whatever grading the floor itself has picked
 function bbGIdx(G){ const i=slotTimes().indexOf(bbHM(G&&G.from)); return i>=0?i:(state.grading||0); }
+function bbCombinedFloor(lines, depth){
+  const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
+  const cols=Math.max(1,Math.ceil(ppl.length/depth)), name=lines.map(g=>lineName(g)).join(' + ');
+  const spots=ppl.map((p,k)=>{ const c=Math.floor(k/depth), r=k%depth, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
+    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}</div></div>`; }).join('');
+  const labels=Array.from({length:cols},(_,c)=>`<div class="instr" style="top:4px;left:${(c+.5)/cols*100}%;font-size:12px">Line ${c+1}</div>`).join('');
+  return `<div class="pz-layout bbp-floors" style="flex:.62"><div class="pz-lh">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
 function bbStepLines(s,G){ if(s&&s.pick&&s.pick.lines){ const gix=bbGIdx(G); return state.groups.filter(g=>lineGrading(g).idx===gix && s.pick.lines.includes(g.title) && g.slots.some(v=>v!=null)); } return bbLinesFor(s.title,G); }
 function bbLinesFor(title, G){
   const m=String(title).match(/^Groups?\s+(.+)$/i); if(!m) return [];
@@ -2239,7 +2246,9 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
   const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
-  const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
+  // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
+  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
+  const floor=comb ? comb : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
   const isBoard=/board breaking/i.test(s.title);   // board breaking: a list of everyone breaking, by line, to mark off
   const KC=/kick combination of|combination kick of|kick combo of choice/i, hasChoice=isBoard||s.items.some(x=>KC.test(x.t||'')||(x.sub||[]).some(y=>KC.test(y)));   // only kick combos (not one-step 'of your choice')
@@ -2300,7 +2309,8 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
-  el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
+  if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
+  else el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const on=!cDone.has(e); on?cDone.add(e):cDone.delete(e); renderBbPresent(); bbDoneSend(cKey,e,on); });
   if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>{ sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])); sp.classList.toggle('kcur', +sp.dataset.s===comboCur); });
   savePos();   // drag to swap people, tap for their profile
