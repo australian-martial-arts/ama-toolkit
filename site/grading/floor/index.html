@@ -198,9 +198,9 @@ body[data-role="signin"]{overflow:hidden}
 .pz-screen .bbp-combo{margin-top:16px;border-top:1px solid #2a312d;padding-top:12px}
 .pz-screen .bbp-combo-h{font-weight:700;color:#f5c518;font-size:18px;margin-bottom:8px}.pz-screen .bbp-combo-h span{color:#cdd5cd;margin-left:8px}
 .pz-screen .bbp-combo-l{display:flex;flex-wrap:wrap;gap:8px}
-.pz-screen .bbp-cq-now{display:flex;align-items:baseline;gap:14px;width:100%;text-align:left;background:#2e9d4c;color:#fff;border:0;border-radius:14px;padding:14px 18px;font-family:inherit;font-size:34px;font-weight:700;cursor:pointer}
-.pz-screen .bbp-cq-now small{font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}.pz-screen .bbp-cq-now em{margin-left:auto;font-style:normal;font-size:16px;opacity:.9}
-.pz-screen .bbp-cq-next{margin-top:8px;color:#a9b3ad;font-size:18px}.pz-screen .bbp-cq-next b{color:#e8ece9}
+.pz-screen .bbp-cq-now{display:inline-flex;align-items:baseline;gap:10px;max-width:50%;text-align:left;background:#2e9d4c;color:#fff;border:0;border-radius:12px;padding:8px 14px;font-family:inherit;font-size:22px;font-weight:700;cursor:pointer}
+.pz-screen .bbp-cq-now small{font-size:12px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}.pz-screen .bbp-cq-now em{margin-left:8px;font-style:normal;font-size:13px;opacity:.9}
+.pz-screen .bbp-cq-next{display:inline-block;margin:0 0 0 12px;color:#a9b3ad;font-size:16px}.pz-screen .bbp-cq-next b{color:#e8ece9}
 .pz-screen .bbp-cq-all{color:#7fd6a2;font-size:22px;font-weight:700}
 .pz-screen .bbp-cq-undo{margin-top:8px;background:none;border:1px solid #3a443e;color:#a9b3ad;border-radius:999px;padding:5px 12px;font-family:inherit;font-size:14px;cursor:pointer}
 .pz-screen .bbp-combo-g{color:#a9b3ad;font-weight:700;font-size:14px;margin:10px 0 6px;text-transform:uppercase;letter-spacing:.05em}
@@ -2246,12 +2246,16 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
       ? cLines.map(g=>{ const ps=g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean); return ps.length?`<div class="bbp-combo-g">${esc(lineName(g))}${g.target?' · '+esc(g.target):''}</div><div class="bbp-combo-l">${ps.map(chip).join('')}</div>`:''; }).join('')
       : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
-  el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${isTate()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
+  const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${isTate()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
     <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
+  // only rebuild when something on screen changed, and keep any scrolling (the poll redraws this every couple of seconds)
+  if(html!==el._lastHtml){ const keep=[...el.querySelectorAll('.bbp-body,.bbp-card,.pz-right,.bbp-combo,.bbp-floors,.pz-split')].map(x=>x.scrollTop), top0=el.scrollTop;
+    el.innerHTML=html; el._lastHtml=html;
+    [...el.querySelectorAll('.bbp-body,.bbp-card,.pz-right,.bbp-combo,.bbp-floors,.pz-split')].forEach((x,k)=>{ if(keep[k]) x.scrollTop=keep[k]; }); el.scrollTop=top0; }
   el.querySelector('.pz-x:not(.pz-msg)').onclick=cbPresentClose; { const pm=el.querySelector('.pz-msg'); if(pm) pm.onclick=openMsgSarah; }
   el.querySelector('#cbNext').onclick=()=>{ if(nx){ BBP.i++; renderBbPresent(); } else cbPresentClose(); };
   el.querySelector('#cbPrev').onclick=()=>{ if(BBP.i>0){ BBP.i--; renderBbPresent(); } };
