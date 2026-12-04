@@ -1228,7 +1228,7 @@ function render(){
   const lay=g.spots?layoutFor(g):[], filled=lay.filter(x=>x!=null).length;
   const booked=g.slots?g.slots.filter(x=>x!=null):[];                              // everyone assigned to this group
   const hereIds=booked.filter(id=>!absentIds.has(id));                             // of those, who's actually here
-  const cleanLive=role==='sarah' && g.status==='current';       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
+  const cleanLive=(role==='sarah'||role==='admin'||role==='super') && g && g.status==='current';   // admin's live floor matches Sarah's       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
   const masterWaiting = role==='master' && liveIdx<0;                              // Master with no group up yet
   // header
   if(sMode==='next'){ $('#flName').textContent='Who’s next?'; $('#flSub').textContent='Tap the next group to call it out'; }
