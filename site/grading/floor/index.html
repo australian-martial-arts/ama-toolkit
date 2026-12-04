@@ -2151,7 +2151,9 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const sl=bbSlots(G); BBP.i=Math.max(0,Math.min(BBP.i,sl.length-1)); const s=sl[BBP.i], nx=sl[BBP.i+1];
   const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
   const tt=s.title.match(/^(.*?)(\s+(?:\(?ALL.*|Probationary Black Belt|First Dan.*|Second Dan.*|3rd Dan.*|2nd Dan.*|Third Dan|\d(?:st|nd|rd|th) Dan.*))$/);
-  const head=tt&&/^Group/.test(tt[1]) ? `<b>${esc(tt[1])}</b><span>${esc(bbCalm(tt[2].trim().replace(/^\(|\)$/g,'')))}</span>` : `<b>${esc(bbCalm(s.title))}</b>`;
+  // the floor's own names for these lines (e.g. "Group 7") replace the run sheet's "Group One" when you've named them
+  const named=bbLinesFor(s.title,G).filter(g=>g.title).map(g=>g.title), nm=named.length?(named.length>2?named[0]+' – '+named[named.length-1]:named.join(' & ')):'';
+  const head=tt&&/^Group/.test(tt[1]) ? `<b>${esc(nm||tt[1])}</b><span>${esc(bbCalm(tt[2].trim().replace(/^\(|\)$/g,'')))}</span>` : nm&&/^Group/i.test(s.title) ? `<b>${esc(nm)}</b><span>${esc(bbCalm(s.title.replace(/^Groups?\s+[\w,&\s]+?(?=\s+\(|$)/i,'').replace(/^\(|\)$/g,'').trim()))}</span>` : `<b>${esc(bbCalm(s.title))}</b>`;
   const n=s.items.filter(x=>!x.head).reduce((a,x)=>a+1+x.sub.length,0), tbl=(s.tables||[]).length;
   const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
