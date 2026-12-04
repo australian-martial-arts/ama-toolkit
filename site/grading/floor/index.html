@@ -2083,8 +2083,21 @@ function bbInjectCSS(){ if(document.getElementById('bbpCSS')) return; const st=d
   .pz-screen .bbp-lv > div{background:#0f1211;border:1px solid #242a26;border-radius:14px;padding:12px 14px;overflow-y:auto;min-height:0}
   .pz-screen .bbp-lv h4{margin:0 0 6px;color:var(--gold,#e8c766);font-size:1em}.pz-screen .bbp-lv ul{list-style:none;margin:0;padding:0;color:#fff;font-size:.82em}
   .pz-screen .bbp-lv li{padding:.22em 0;border-top:1px solid #1d221f}.pz-screen .bbp-lv li:first-child{border-top:0}.pz-screen .bbp-lv li.lbl2{border-top:0;color:#9aa39a;font-size:.72em;padding-top:.6em}
+  .pz-screen .bbp-body li.tk{cursor:pointer;border-radius:6px;transition:opacity .15s}.pz-screen .bbp-body li.tk:hover{background:#1a1f1c}
+  .pz-screen .bbp-body li.tk.on{opacity:.38;text-decoration:line-through;text-decoration-thickness:2px}.pz-screen .bbp-body li.tk.on::marker{color:var(--accent,#4fae6d)}
+  .pz-screen .bbp-lv li.tk.on::before{content:'✓ ';color:var(--accent,#4fae6d)}
+  .pz-screen .bbp-tc{display:inline-block;margin-right:12px;padding:2px 10px;border-radius:999px;background:#1d221f;color:#cdd5cd}.pz-screen .bbp-tc.all{background:var(--accent,#4fae6d);color:#06240f}
+  .pz-screen .bbp-chips button.tickall:not(.on){border-color:var(--accent,#4fae6d);color:#bfe8cb}
   .pz-screen .bbp-empty{flex:1;display:flex;align-items:center;justify-content:center;color:#cdd5cd;font-weight:800;font-size:clamp(34px,6vw,70px);text-align:center}`;
   document.head.appendChild(st); }
+// ticks on the black belt Present screen: { "grading|slot": [move indexes] } in localStorage per day
+let BBTK=null;
+function bbTicksKey(){ return 'bb_ticks_'+(DAYID||''); }
+function bbTicksAll(){ if(!BBTK||BBTK._day!==DAYID){ let o={}; try{ o=JSON.parse(localStorage.getItem(bbTicksKey())||'{}')||{}; }catch(e){} BBTK={_day:DAYID,m:{}}; for(const k in o) BBTK.m[k]=new Set(o[k]); } return BBTK.m; }
+function bbTicks(g,i){ const m=bbTicksAll(), k=g+'|'+i; return m[k]||(m[k]=new Set()); }
+function bbTicksSave(){ try{ const o={}; const m=bbTicksAll(); for(const k in m) if(m[k].size) o[k]=[...m[k]]; localStorage.setItem(bbTicksKey(), JSON.stringify(o)); }catch(e){} }
+function bbTickLeaves(root){ return root ? [...root.querySelectorAll('li:not(.lbl):not(.lbl2)')].filter(li=>!li.querySelector('li')) : []; }   // moves = list items with no list under them
+function bbTickTotal(s){ const d=document.createElement('div'); d.innerHTML=(s.items&&s.items.length?bbItemsHtml(s.items):'')+((s.tables||[]).map(bbTableHtml).join('')); return bbTickLeaves(d).length; }
 function bbItemsHtml(items){ let h='<ol>';
   items.forEach(it=>{ if(it.head){ h+= /^Georgia/.test(it.t) ? `</ol><div class="who">${esc(it.t)}</div><ol>` : `</ol><p class="note">${esc(it.t)}</p><ol>`; return; }
     if(it.sub.length && (BB_LBL.test(it.t.trim())||/:$/.test(it.t)||it.t===it.t.toUpperCase())){ h+=`<li class="lbl">${esc(bbCalm(it.t))}</li>`+it.sub.map(x=>`<li>${esc(bbCalm(x))}</li>`).join(''); return; }
@@ -2129,8 +2142,8 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null).length} people</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
-    <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
-    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}</div>
+    <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
@@ -2138,6 +2151,13 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   el.querySelector('#cbNext').onclick=()=>{ if(nx){ BBP.i++; renderBbPresent(); } else cbPresentClose(); };
   el.querySelector('#cbPrev').onclick=()=>{ if(BBP.i>0){ BBP.i--; renderBbPresent(); } };
   el.querySelectorAll('.bbp-chips button').forEach(b=>b.onclick=()=>{ BBP.i=+b.dataset.i; renderBbPresent(); });
+  // every move can be ticked off (tap it); kept on this device for the day
+  const tkSet=bbTicks(BBP.g,BBP.i), tkLis=bbTickLeaves(el.querySelector('.bbp-body')), tc=el.querySelector('.bbp-tc');
+  const tkPaint=()=>{ const d=tkLis.filter((li,k)=>tkSet.has(k)).length, t=tkLis.length; tkLis.forEach((li,k)=>li.classList.toggle('on',tkSet.has(k)));
+    if(tc){ tc.hidden=!t; tc.textContent=(d===t?'✓ ':'')+d+'/'+t; tc.classList.toggle('all',d===t); }
+    const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
+  tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); tkSet.has(k)?tkSet.delete(k):tkSet.add(k); bbTicksSave(); tkPaint(); }; });
+  tkPaint();
   el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
   bbFit(el); }
