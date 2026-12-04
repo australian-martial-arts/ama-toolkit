@@ -2402,7 +2402,7 @@ function loadGroups(gs) {
   });
   state.active = Math.min(state.active, Math.max(0, state.groups.length - 1)); recone();
 }
-async function loadDay(dayId) {
+async function loadDay(dayId, slot) {   // slot: a black belt grading's start time (from the picker) to open the floor on
   clearTimeout(saveT); saveT = null; clearTimeout(helpT); helpT = null;   // drop any save still waiting for the day we're leaving
   if (pollT) { clearInterval(pollT); pollT = null; }
   loading = true; DAYID = dayId;
@@ -2426,6 +2426,8 @@ async function loadDay(dayId) {
   let reopen=null, reRs=null; try{ const pos=JSON.parse(localStorage.getItem('cb_floor_pos')||'null');
     if(pos && pos.day===DAYID){ /* live run sheet retired for Present: don't reopen it */ if(Number.isInteger(pos.active) && pos.active>=0 && pos.active<state.groups.length) state.active=pos.active;
       if(pos.cbp && !BBMODE() && state.groups[pos.active] && cbPartsFor(state.groups[pos.active]).length) reopen=pos.cbp; } }catch(e){}
+  if (slot && BBMODE()) { const gi = slotTimes().indexOf(slot);   // opened from a grading card: go to that grading's first line
+    if (gi >= 0) { state.grading = gi; const li = state.groups.findIndex(g => lineGrading(g).idx === gi); if (li >= 0) state.active = li; } }
   $('#gate').hidden = true; render();
   loadPhotos(dayId);   // photos in the circles (from this device straight away, then refreshed)
   const geReady = window.GE ? GE.attach(DAYID) : null;   // a grading event on this day adds its tools to the run sheet (event.js)
@@ -2472,14 +2474,22 @@ async function showDays() {
   $('#dayList').innerHTML = byDate.length ? byDate.map(g => {
     const n = g.list.reduce((a, d) => a + (d.entries || 0), 0);
     const tag = g.date === today ? '<span class="today">Today</span>' : g.date === tmr ? '<small>Tomorrow</small>' : '';
-    return `<section class="pk-day"><h3>${fmtDay(g.date)} ${tag}<small>${g.list.length} grading${g.list.length === 1 ? '' : 's'} · ${n} students</small></h3><div class="pk-grid">${g.list.map(d => {
+    const NUMW = ['One','Two','Three','Four','Five','Six'];
+    // a black belt day with more than one grading shows each grading as its own card (opens the floor on that grading)
+    const cards = []; g.list.forEach(d => { const sl = d.bb && Array.isArray(d.slots) && d.slots.length > 1 ? d.slots : null;
+      if (!sl) cards.push(d); else sl.forEach((x, i) => cards.push({ ...d, start_time: x.time, entries: x.n, slot: x.time, gname: 'Grading ' + (NUMW[i] || (i + 1)), tbelts: (x.belts || []).slice().sort((a, b) => bbOrderKey(a) - bbOrderKey(b)) })); });
+    return `<section class="pk-day"><h3>${fmtDay(g.date)} ${tag}<small>${cards.length} grading${cards.length === 1 ? '' : 's'} · ${n} students</small></h3><div class="pk-grid">${cards.map(d => {
+      if (d.slot) return `<button class="pk-card${g.date === today ? ' now' : ''}" data-day="${d.day_id}" data-slot="${d.slot}">
+        <div class="pk-top"><div><b>${d.gname}</b> <span style="font-size:10px;font-weight:700;color:#fff;background:#1c1c1c;border-radius:4px;padding:1px 5px;vertical-align:middle">BLACK BELT</span><span class="t">${schoolOf(d.location)} · ${pkClock(d.start_time)}</span></div><div class="pk-n"><b>${d.entries || 0}</b><small>students</small></div></div>
+        <div class="pk-belts">${d.tbelts.map(b => `<span class="pk-belt"><i style="background:#1c1c1c"></i>${esc(b)}</span>`).join('')}</div>
+      </button>`;
       const belts = (d.belts || []).map(shortB).sort((a, b) => beltR(a) - beltR(b));
       return `<button class="pk-card${g.date === today ? ' now' : ''}" data-day="${d.day_id}">
         <div class="pk-top"><div><b>${schoolOf(d.location)}</b>${d.bb?' <span style="font-size:10px;font-weight:700;color:#fff;background:#1c1c1c;border-radius:4px;padding:1px 5px;vertical-align:middle">BLACK BELT</span>':''}<span class="t">${pkClock(d.start_time) || 'Time not set'}</span></div><div class="pk-n"><b>${d.entries || 0}</b><small>students</small></div></div>
         ${belts.length ? `<div class="pk-belts">${belts.map(b => `<span class="pk-belt"><i style="background:${beltC(b)}"></i>${b}</span>`).join('')}</div>` : ''}
       </button>`; }).join('')}</div></section>`;
   }).join('') : `<div class="dp-empty">No upcoming gradings${PK_SCHOOL ? ' at ' + schoolOf(PK_SCHOOL) : ''} with paid students.</div>`;
-  $$('#dayList .pk-card').forEach(b => b.onclick = () => loadDay(b.dataset.day));
+  $$('#dayList .pk-card').forEach(b => b.onclick = () => loadDay(b.dataset.day, b.dataset.slot || null));
 }
 async function boot() {
   if (window.AmaHub) { try { await AmaHub.recheck({ sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY }); } catch (e) {} }
