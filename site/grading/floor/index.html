@@ -198,6 +198,8 @@ body[data-role="signin"]{overflow:hidden}
 .pz-screen .bbp-combo{margin-top:16px;border-top:1px solid #2a312d;padding-top:12px}
 .pz-screen .bbp-combo-h{font-weight:700;color:#f5c518;font-size:18px;margin-bottom:8px}.pz-screen .bbp-combo-h span{color:#cdd5cd;margin-left:8px}
 .pz-screen .bbp-combo-l{display:flex;flex-wrap:wrap;gap:8px}
+.pz-screen .bbp-combo-g{color:#a9b3ad;font-weight:700;font-size:14px;margin:10px 0 6px;text-transform:uppercase;letter-spacing:.05em}
+.pz-screen .bbp-combo.board{border-top:0;margin-top:0;padding-top:0;overflow:auto}
 .pz-screen .bbp-combo-l button{font:600 17px inherit;padding:9px 14px;border-radius:999px;border:1.5px solid #3a443e;background:#161b18;color:#e8ece9;cursor:pointer}
 .pz-screen .bbp-combo-l button.on{background:#2e9d4c;border-color:#2e9d4c;color:#fff}
 .pz-screen .spot.kdone .dot{box-shadow:0 0 0 4px #2e9d4c;position:relative}
@@ -2216,14 +2218,20 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lname=g=>esc(lineName(g));
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
-  const hasChoice=s.items.some(x=>/of your choice|combo of choice/i.test(x.t||'')||(x.sub||[]).some(y=>/of your choice/i.test(y)));
-  const cLines=hasChoice?bbLinesFor(s.title,G):[], cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
+  const isBoard=/board breaking/i.test(s.title);   // board breaking: a list of everyone breaking, by line, to mark off
+  const hasChoice=isBoard||s.items.some(x=>/of your choice|combo of choice/i.test(x.t||'')||(x.sub||[]).some(y=>/of your choice/i.test(y)));
+  let cLines=hasChoice?bbLinesFor(s.title,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
+  if(isBoard && (!cLines.length || /all groups/i.test(s.title))){ const gIdx=slotTimes().indexOf(bbHM(G.from)); cLines=state.groups.filter(g=>lineGrading(g).idx===(gIdx>=0?gIdx:(state.grading||0)) && g.slots.some(v=>v!=null)); }
   const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
-  const combo=cPeople.length?`<div class="bbp-combo"><div class="bbp-combo-h">Kick combo done <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span></div><div class="bbp-combo-l">${cPeople.map(p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`).join('')}</div></div>`:'';
+  const chip=p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`;
+  const cHead=`${isBoard?'Board breaking done':'Kick combo done'} <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span>`;
+  const combo=cPeople.length?`<div class="bbp-combo${isBoard?' board':''}"><div class="bbp-combo-h">${cHead}</div>${isBoard&&cLines.length>1
+      ? cLines.map(g=>{ const ps=g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean); return ps.length?`<div class="bbp-combo-g">${esc(lineName(g))}${g.target?' · '+esc(g.target):''}</div><div class="bbp-combo-l">${ps.map(chip).join('')}</div>`:''; }).join('')
+      : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?'<button class="pz-x pz-msg" title="Message Sarah" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">✉ Sarah</button>':''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
-    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}${combo}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
