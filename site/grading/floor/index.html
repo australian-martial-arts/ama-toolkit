@@ -1323,10 +1323,10 @@ function render(){
   } else {
     const pos=slotPos(g,g.spots,g.rows), cw=crowding(pos);   // front row first, centre out; then the back row
     floor.className='floor'+(g.status==='current'?' live':g.status==='past'?' past':'')+(cw.crowd?' crowd':'');
-    const mLive = role==='master' && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot
+    const mLive = role==='master' && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
     floor.innerHTML='<div class="instr">Front · instructors</div>'+pos.map((p,i)=>{
       const s=byId(lay[i]);
-      if(!s || (mLive && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
+      if(!s || ((mLive || role==='admin' || role==='super') && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%">
         <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
