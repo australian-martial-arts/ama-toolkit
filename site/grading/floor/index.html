@@ -195,6 +195,13 @@ body[data-role="signin"]{overflow:hidden}
   border:3px solid var(--mat-line);box-shadow:inset 0 0 0 2px rgba(255,255,255,.06)}
 .floor .instr{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-family:var(--fd);font-size:13px;letter-spacing:.02em;text-transform:none;color:rgba(255,255,255,.6);font-weight:700}
 .floor .instr.front-bot{top:auto;bottom:8px}
+.pz-screen .bbp-combo{margin-top:16px;border-top:1px solid #2a312d;padding-top:12px}
+.pz-screen .bbp-combo-h{font-weight:700;color:#f5c518;font-size:18px;margin-bottom:8px}.pz-screen .bbp-combo-h span{color:#cdd5cd;margin-left:8px}
+.pz-screen .bbp-combo-l{display:flex;flex-wrap:wrap;gap:8px}
+.pz-screen .bbp-combo-l button{font:600 17px inherit;padding:9px 14px;border-radius:999px;border:1.5px solid #3a443e;background:#161b18;color:#e8ece9;cursor:pointer}
+.pz-screen .bbp-combo-l button.on{background:#2e9d4c;border-color:#2e9d4c;color:#fff}
+.pz-screen .spot.kdone .dot{box-shadow:0 0 0 4px #2e9d4c;position:relative}
+.pz-screen .spot.kdone .dot::after{content:'✓';position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;background:#2e9d4c;color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center}
 .sm-stack{position:fixed;left:16px;bottom:16px;z-index:20000;display:flex;flex-direction:column;gap:10px;pointer-events:none;max-width:min(440px,90vw)}
 .sm-card{pointer-events:auto;background:#fff8d6;color:#1c1c1c;border:2px solid #f2b705;border-radius:14px;padding:12px 40px 12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.3);position:relative;animation:smIn .2s ease-out;font-size:20px;line-height:1.3}
 .sm-card b{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#7a5c00;margin-bottom:2px}
@@ -2095,7 +2102,7 @@ const bbHM=t=>{ const m=String(t||'').match(/(\d+):(\d+)\s*([ap])m/i); if(!m) re
 const bbCalm=t=>String(t).replace(/\b[A-Z][A-Z0-9 &'\-]{2,}[A-Z]\b/g,w=>w.charAt(0)+w.slice(1).toLowerCase()).replace(/^\w/,c=>c.toUpperCase()).replace(/:$/,'');
 const BB_LBL=/^(hand techniques|hand combos|combo kicks|re-breakable board kicks|patterns:?|knife defence:?|self defence|kicking pads|bo staff|kama skills|on foam boards|terminology)$/i;
 function bbSlots(G){ return (G.slots||[]).filter(s=>!/^finish$/i.test(s.title)); }
-async function openBbPresent(){ BBLEAD_AT=0; BBLEAD_SENT=''; setTimeout(()=>Promise.all([bbTicksPull(), bbLeadPull()]).then(([a,b])=>{ if(a||b) renderBbPresent(); }), 400);
+async function openBbPresent(){ BBLEAD_AT=0; BBLEAD_SENT=''; setTimeout(()=>Promise.all([bbTicksPull(), bbLeadPull(), bbDonePull()]).then(([a,b,c])=>{ if(a||b||c) renderBbPresent(); }), 400);
   let all; try{ all=await bbLoad(); }catch(e){ return toast('Could not load the black belt running order.',4000); }
   if(!all.length) return toast('No black belt running order yet.',3500);
   const t=gradingInfo(state.grading||0).time, gi=Math.max(0, all.findIndex(G=>bbHM(G.from)===t));
@@ -2148,6 +2155,13 @@ async function bbLeadPull(){ if(bbIsLead()||!DAYID) return false; let r; try{ r=
   const d=r&&r.data; if(!d||!(d.at>BBLEAD_AT)) return false; const first=!BBLEAD_AT; BBLEAD_AT=d.at;
   if(first&&Date.now()/1000-d.at>3*3600) return false;   // an old position from another day of use: ignore
   if(BBP.g===d.g&&BBP.i===d.i) return false; BBP.g=d.g; BBP.i=d.i; return true; }
+let BBDONE={_day:null,m:{}}, BBDONE_PEND=0, BBDONE_LAST=0;
+function bbDone(key){ if(BBDONE._day!==DAYID) BBDONE={_day:DAYID,m:{}}; return BBDONE.m[key]||(BBDONE.m[key]=new Set()); }
+async function bbDoneSend(key,e,on){ if(!DAYID) return; BBDONE_PEND++; try{ await sb.rpc('cb_bb_done_set',{p_day:DAYID,p_key:key,p_entry:e,p_on:on}); }catch(er){} finally{ BBDONE_PEND--; BBDONE_LAST=Date.now(); } }
+async function bbDonePull(){ if(!DAYID||!BBMODE()||BBDONE_PEND||Date.now()-BBDONE_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_done_get',{p_day:DAYID}); }catch(e){ return false; }
+  if(!r||r.error||!r.data||BBDONE_PEND) return false; const before=JSON.stringify(Object.entries(BBDONE.m).map(([k,v])=>[k,[...v].sort()]).filter(x=>x[1].length).sort());
+  BBDONE={_day:DAYID,m:{}}; for(const k in r.data) BBDONE.m[k]=new Set(r.data[k]);
+  return JSON.stringify(Object.entries(BBDONE.m).map(([k,v])=>[k,[...v].sort()]).filter(x=>x[1].length).sort())!==before; }
 async function bbTicksPull(){ if(!DAYID||!BBMODE()||BBTK_PEND||Date.now()-BBTK_LAST<1500) return false;
   let r; try{ r=await sb.rpc('cb_bb_ticks_get',{p_day:DAYID}); }catch(e){ return false; } if(!r||r.error||!r.data||BBTK_PEND) return false;
   const m=bbTicksAll(), before=JSON.stringify(Object.keys(m).sort().map(k=>[k,[...m[k]].sort((a,b)=>a-b)]).filter(x=>x[1].length));
@@ -2201,10 +2215,15 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lines=tbl?[]:bbLinesFor(s.title,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
+  // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
+  const hasChoice=s.items.some(x=>/of your choice|combo of choice/i.test(x.t||'')||(x.sub||[]).some(y=>/of your choice/i.test(y)));
+  const cLines=hasChoice?bbLinesFor(s.title,G):[], cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
+  const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
+  const combo=cPeople.length?`<div class="bbp-combo"><div class="bbp-combo-h">Kick combo done <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span></div><div class="bbp-combo-l">${cPeople.map(p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`).join('')}</div></div>`:'';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?'<button class="pz-x pz-msg" title="Message Sarah" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">✉ Sarah</button>':''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
-    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}${combo}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
@@ -2219,7 +2238,10 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
-  el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });   // drag to swap people, tap for their profile
+  el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
+  el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const on=!cDone.has(e); on?cDone.add(e):cDone.delete(e); renderBbPresent(); bbDoneSend(cKey,e,on); });
+  if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])));
+  savePos();   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
   bbFit(el); }
 // shrink the text until the whole slot fits without scrolling (biggest that fits)
@@ -2243,7 +2265,8 @@ function cbPresentClose(){ CBP_ZOOM=null; const el=document.getElementById('cbPr
 // remember which group tab / present position you were on, so a reload comes back to it (per day, this device)
 function savePos(){ try{ const el=document.getElementById('cbPresent'), rl=document.getElementById('rsLive'), rp=document.getElementById('rsPresent');
   const rs=(RS&&rl&&!rl.hidden)?{slot:RS.slot,gnum:RS.gnum,glabel:RS.glabel,present:!!(rp&&!rp.hidden)}:null;
-  localStorage.setItem('cb_floor_pos', JSON.stringify({ day:DAYID, active:state.active, cbp:(el&&!el.hidden)?{gi:cbpGi,move:cbpMove}:null, rs })); }catch(e){} }
+  const bbOn=!!(el&&!el.hidden&&el.dataset.bb==='1');
+  localStorage.setItem('cb_floor_pos', JSON.stringify({ day:DAYID, active:state.active, cbp:(el&&!el.hidden&&!bbOn)?{gi:cbpGi,move:cbpMove}:null, bbp:bbOn?{g:BBP.g,i:BBP.i}:null, rs })); }catch(e){} }
 function cbMovePanel(part, adults){ const tgt=esc(part.belt)+' → '+esc(nextOf(part.belt));
   if(!part.moves.length) return `<div class="pz-belt"><div class="pz-bname">${tgt}</div><div class="pz-move done">No curriculum.</div></div>`;
   if(cbpMove>=part.moves.length) return `<div class="pz-belt"><div class="pz-bname">${tgt}</div><div class="pz-move done">✓ Finished all moves</div><div class="pz-count">${part.moves.length} / ${part.moves.length}</div></div>`;
@@ -2484,15 +2507,17 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
   $('#dayLabel').textContent = `${schoolOf(DAYINFO.location)} · ${fmtDay(DAYINFO.date)}`;
   if (!(data.groups && data.groups.length) || bbSplitSave) { bbSplitSave = false; persistGroups(); }
   // come back to the group tab / present position you were on before a reload (same day, this device)
-  let reopen=null, reRs=null; try{ const pos=JSON.parse(localStorage.getItem('cb_floor_pos')||'null');
+  let reopen=null, reRs=null, reBb=null; try{ const pos=JSON.parse(localStorage.getItem('cb_floor_pos')||'null');
     if(pos && pos.day===DAYID){ /* live run sheet retired for Present: don't reopen it */ if(Number.isInteger(pos.active) && pos.active>=0 && pos.active<state.groups.length) state.active=pos.active;
-      if(pos.cbp && !BBMODE() && state.groups[pos.active] && cbPartsFor(state.groups[pos.active]).length) reopen=pos.cbp; } }catch(e){}
+      if(pos.cbp && !BBMODE() && state.groups[pos.active] && cbPartsFor(state.groups[pos.active]).length) reopen=pos.cbp;
+      if(pos.bbp && BBMODE() && !slot) reBb=pos.bbp; } }catch(e){}
   if (slot && BBMODE()) { const gi = slotTimes().indexOf(slot);   // opened from a grading card: go to that grading's first line
     if (gi >= 0) { state.grading = gi; const li = state.groups.findIndex(g => lineGrading(g).idx === gi); if (li >= 0) state.active = li; } }
   $('#gate').hidden = true; render();
   loadPhotos(dayId);   // photos in the circles (from this device straight away, then refreshed)
   const geReady = window.GE ? GE.attach(DAYID) : null;   // a grading event on this day adds its tools to the run sheet (event.js)
   if(reopen) openCbPresent(reopen.gi, reopen.move);
+  if(reBb) openBbPresent().then(()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden&&el.dataset.bb==='1'){ BBP.g=reBb.g; BBP.i=reBb.i; renderBbPresent(); } });   // a reload goes back onto Present (Sarah's step takes over for everyone else)
   // a refresh comes back to the run sheet (and its Present screen) you had open; its step and ticks are saved live
   if(reRs){ try{ await geReady; }catch(e){} rsInjectCSS(); let el=document.getElementById('rsLive'); if(!el){ el=document.createElement('div'); el.id='rsLive'; document.body.appendChild(el); }
     el.hidden=false; await rsOpenSlot(reRs.slot, reRs.gnum, reRs.glabel); if(reRs.present && RS) openRsPresent(); }
@@ -2544,7 +2569,7 @@ async function pollDay() {
     if (data.groups && data.groups.length && Date.now() >= groupsSaveUntil) loadGroups(data.groups); }
   finally { loading = false; }
   keepScroll(render); refreshPresent();
-  if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') Promise.all([bbTicksPull(), bbLeadPull()]).then(([a, b]) => { if (a || b) renderBbPresent(); }); }
+  if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') Promise.all([bbTicksPull(), bbLeadPull(), bbDonePull()]).then(([a, b, c]) => { if (a || b || c) renderBbPresent(); }); }
 }
 
 // day picker + sign-in
