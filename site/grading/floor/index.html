@@ -2478,8 +2478,12 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
   if (pollT) clearInterval(pollT); pollT = setInterval(pollTick, 1500);
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
+// remote reload: staff can ask every open floor screen for this day (or one screen type, e.g. 'sarah') to reload (cb_floor_reload)
+const OPENED_AT = Date.now() / 1000; let lastReloadCheck = 0;
+async function reloadCheck() { if (!DAYID || Date.now() - lastReloadCheck < 15000) return; lastReloadCheck = Date.now();
+  try { const { data } = await sb.rpc('cb_floor_reload_get', { p_day: DAYID }); if (data && data.at > OPENED_AT && (!data.role || data.role === state.role) && Date.now() / 1000 - data.at < 600) location.reload(); } catch (e) {} }
 let lastPoll = 0;
-function pollTick() { const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
+function pollTick() { reloadCheck(); const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
   if (!fast && Date.now() - lastPoll < 3900) return; lastPoll = Date.now(); pollDay(); }
 async function pollDay() {
   if (!DAYID || loading || state.sel || dragging || $('#modal').classList.contains('open')) return;   // don't clobber mid-action
