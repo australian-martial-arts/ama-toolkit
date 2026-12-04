@@ -2212,6 +2212,7 @@ function bbGroupRanks(G){ const out={};   // doc group number -> [target belts]
   return out; }
 // the floor grading a run sheet grading is (by start time), whatever grading the floor itself has picked
 function bbGIdx(G){ const i=slotTimes().indexOf(bbHM(G&&G.from)); return i>=0?i:(state.grading||0); }
+function bbStepLines(s,G){ if(s&&s.pick&&s.pick.lines){ const gix=bbGIdx(G); return state.groups.filter(g=>lineGrading(g).idx===gix && s.pick.lines.includes(g.title) && g.slots.some(v=>v!=null)); } return bbLinesFor(s.title,G); }
 function bbLinesFor(title, G){
   const m=String(title).match(/^Groups?\s+(.+)$/i); if(!m) return [];
   const head=m[1].replace(/,?\s*then.*$/i,'').split(/\(|\b(?:Probationary|First|Second|Third|ALL|Black|Dan|Levels?|\d+(?:st|nd|rd|th))\b/i)[0];   // "Group Three First Dan Level One": only "Three"
@@ -2231,12 +2232,12 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
   const tt=s.title.match(/^(.*?)(\s+(?:\(?ALL.*|Probationary Black Belt|First Dan.*|Second Dan.*|3rd Dan.*|2nd Dan.*|Third Dan|\d(?:st|nd|rd|th) Dan.*))$/);
   // the floor's own names for these lines (e.g. "Group 7") replace the run sheet's "Group One" when you've named them
-  const named=bbLinesFor(s.title,G).filter(g=>g.title).map(g=>g.title), nm=named.length?(named.length>2?named[0]+' – '+named[named.length-1]:named.join(' & ')):'';
+  const named=bbStepLines(s,G).filter(g=>g.title).map(g=>g.title), nm=named.length?(named.length>2?named[0]+' – '+named[named.length-1]:named.join(' & ')):'';
   const head=tt&&/^Group/.test(tt[1]) ? `<b>${esc(nm||tt[1])}</b><span>${esc(bbCalm(tt[2].trim().replace(/^\(|\)$/g,'')))}</span>` : nm&&/^Group/i.test(s.title) ? `<b>${esc(nm)}</b><span>${esc(bbCalm(s.title.replace(/^Groups?\s+[\w,&\s]+?(?=\s+\(|$)/i,'').replace(/^\(|\)$/g,'').trim()))}</span>` : `<b>${esc(bbCalm(s.title))}</b>`;
   const n=s.items.filter(x=>!x.head).reduce((a,x)=>a+1+x.sub.length,0), tbl=(s.tables||[]).length;
   const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
-  const lines=tbl?[]:bbLinesFor(s.title,G);   // level tables need the whole width
+  const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
@@ -2252,7 +2253,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   // kick combo: one person at a time, in floor order (as seen from the front: left to right, front then back in each column); tap when they've done it
   // a step for a set of people by size (e.g. "Smallest 30" / "Last 25" Probationary): youngest first, everyone checked in on this grading
   let pickHtml='';
-  if(s.pick){ const want=new RegExp(s.pick.belt,'i'), gix=bbGIdx(G);
+  if(s.pick&&s.pick.belt){ const want=new RegExp(s.pick.belt,'i'), gix=bbGIdx(G);
     const pool=STUDENTS.filter(p=>want.test(p.target||'') && gradingIdxOf(p)===gix && !absentIds.has(p.id)).sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));
     const ppl=s.pick.first!=null?pool.slice(0,s.pick.first):pool.slice(s.pick.skip||0);
     const lineOfP=p=>{ const g=state.groups[groupOf(p.id)]; return g?lineName(g):''; };
