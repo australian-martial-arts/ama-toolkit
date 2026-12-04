@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#100f0e">
+<title>Masters Club</title>
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="../icons/ama-id-cards.png">
+<link rel="apple-touch-icon" href="../icons/ama-apple-touch.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Barlow+Semi+Condensed:wght@500;600&display=swap">
+<script src="../config.js"></script>
+<style>
+  /* Masters Club sign-up (same look and steps as Black Belt Club) — locked to its dark dojang look (no device light/dark; every family sees the same page). */
+  :root {
+    --bg: #100f0e; --panel: #1a1816; --raise: #242120;
+    --line: rgba(239,233,222,.09); --line2: rgba(239,233,222,.16);
+    --text: #efe9de; --sub: #aab0a0; --faint: #847c70;
+    --gold: #d9a441; --gold-soft: rgba(217,164,65,.13); --on-gold: #17120a;
+    --ok: #52c08a; --red: #e5736b;
+    --display: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif;
+    --body: Barlow, "Segoe UI", Arial, sans-serif;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 var(--body); -webkit-font-smoothing: antialiased; }
+  [hidden] { display: none !important; }
+  img { max-width: 100%; }
+
+  /* The signature: a black-belt tip — black with one gold stripe, like the real belt. */
+  .belt { height: 8px; border-radius: 4px; border: 1px solid var(--line);
+    background: linear-gradient(90deg, #0b0b0a 0 62%, var(--gold) 62% 73%, #0b0b0a 73% 100%); }
+
+  .top { padding: calc(env(safe-area-inset-top, 0px) + 20px) max(16px, env(safe-area-inset-left, 0px)) 0 max(16px, env(safe-area-inset-right, 0px)); }
+  .top-in { max-width: 520px; margin: 0 auto; display: flex; align-items: center; gap: 12px; }
+  .top img { width: 40px; height: 40px; object-fit: contain; flex: none; border-radius: 8px; }
+  .top b { display: block; font: 600 17px/1.1 var(--display); letter-spacing: .01em; }
+  .top span { font-size: 13px; color: var(--sub); }
+
+  main { max-width: 520px; margin: 0 auto; padding: 20px max(16px, env(safe-area-inset-left, 0px)) 48px max(16px, env(safe-area-inset-right, 0px)); }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+  .card + .card { margin-top: 16px; }
+
+  .hero { text-align: center; }
+  .hero .belt { width: 112px; margin: 0 auto 20px; }
+  .kicker { color: var(--gold); font: 500 13px/1 var(--body); letter-spacing: .02em; margin: 0 0 12px; }
+  h1 { font: 600 clamp(32px, 8.5vw, 42px)/1.05 var(--display); margin: 0; letter-spacing: -.01em; }
+  h1 .gold { color: var(--gold); }
+  .hero p { color: var(--sub); margin: 14px auto 0; font-size: 16px; max-width: 34ch; }
+
+  h2 { font: 600 22px/1.2 var(--display); margin: 0 0 14px; letter-spacing: .005em; }
+
+  p.lead { margin: 0; color: var(--sub); font-size: 16px; }
+  .benefits { list-style: none; margin: 16px 0 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+  .benefits li { display: flex; gap: 12px; align-items: flex-start; }
+  .benefits li::before { content: ""; width: 22px; height: 22px; border-radius: 6px; flex: none; margin-top: 1px;
+    background: var(--gold-soft) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23d9a441' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / 13px no-repeat; }
+  .benefits b { font-weight: 500; font-size: 16px; }
+  .benefits small { display: block; color: var(--sub); font-size: 14px; line-height: 1.4; margin-top: 2px; }
+
+  .offer .price-row { display: flex; align-items: baseline; gap: 10px; margin: 2px 0; }
+  .offer .now { font: 600 36px/1 var(--display); color: var(--gold); font-variant-numeric: tabular-nums; }
+  .offer .per { color: var(--sub); font-size: 15px; }
+  .deal { display: flex; gap: 14px; align-items: center; border: 1px solid var(--line2); border-radius: 12px; padding: 16px; margin-top: 16px; background: var(--raise); }
+  .deal .tagimg { width: 34px; height: 34px; flex: none; color: var(--gold); }
+  .deal .tagimg svg { width: 34px; height: 34px; }
+  .deal b { font-weight: 500; }
+  .deal s { color: var(--faint); }
+  .deal .nowp { color: var(--gold); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .badge { display: inline-block; border: 1px solid var(--line2); color: var(--sub); font: 500 12px/1 var(--body); letter-spacing: .01em; padding: 4px 8px; border-radius: 6px; margin-left: 6px; vertical-align: middle; }
+
+  form { margin-top: 20px; }
+  .check { display: flex; gap: 14px; align-items: flex-start; border: 1px solid var(--line2); border-radius: 12px; padding: 16px; cursor: pointer; transition: border-color .15s, background .15s; }
+  .check + .check { margin-top: 12px; }
+  .check:hover { border-color: var(--sub); }
+  .check.on { border-color: var(--gold); background: var(--gold-soft); }
+  .check input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .box { width: 24px; height: 24px; border-radius: 7px; border: 2px solid var(--line2); flex: none; margin-top: 1px; display: grid; place-items: center; transition: background .15s, border-color .15s; }
+  .check.on .box { background: var(--gold); border-color: var(--gold); }
+  .box svg { width: 15px; height: 15px; color: var(--on-gold); opacity: 0; }
+  .check.on .box svg { opacity: 1; }
+  .check .ctext b { display: block; font-weight: 500; font-size: 16px; }
+  .check .ctext small { display: block; color: var(--sub); font-size: 14px; line-height: 1.4; margin-top: 2px; }
+
+  .btn { min-height: 52px; border-radius: 12px; border: 0; background: var(--gold); color: var(--on-gold); font: 600 17px var(--display); letter-spacing: .01em; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; gap: 10px; text-decoration: none; width: 100%; margin-top: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,.14); transition: background .15s, transform .1s; }
+  .btn:hover { background: #e6b24f; }
+  .btn:active { transform: scale(.985); }
+  .btn:disabled { opacity: .4; cursor: default; box-shadow: none; }
+  .btn .spin { width: 20px; height: 20px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+
+  .fine { color: var(--faint); font-size: 13px; line-height: 1.45; margin: 14px 0 0; }
+  .loading { display: flex; gap: 12px; align-items: center; color: var(--sub); padding: 30px 4px; }
+  .loading .spin { width: 22px; height: 22px; border: 3px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: sp .8s linear infinite; }
+  .err { color: var(--red); border: 1px solid var(--line2); border-radius: 12px; padding: 16px; font-weight: 500; }
+  .err a { color: inherit; }
+
+  .done { text-align: center; }
+  .tick { width: 64px; height: 64px; border-radius: 50%; background: var(--ok); display: grid; place-items: center; margin: 4px auto 16px; animation: pop .4s cubic-bezier(.2,1.4,.5,1) both; }
+  .tick svg { width: 34px; height: 34px; color: #0b1410; }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .done h2 { font-size: 26px; }
+  .done p { color: var(--sub); margin: 8px 0 0; }
+
+  footer { color: var(--faint); font-size: 13px; margin-top: 24px; text-align: center; }
+  footer a { color: var(--gold); font-weight: 500; text-decoration: none; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  @media (prefers-reduced-motion: reduce) { .tick, .spin { animation: none; } }
+  .field { margin-top: 16px; } .field label { display: block; font-size: 14px; color: var(--sub); margin-bottom: 6px; }
+  .field input { width: 100%; font: 16px var(--body); color: var(--text); background: var(--raise); border: 1px solid var(--line2); border-radius: 12px; padding: 14px; }
+  .field input:focus { outline: none; border-color: var(--gold); }
+  .polo { display: flex; gap: 14px; align-items: center; }
+  .polo .ic { width: 40px; height: 40px; flex: none; color: var(--gold); } .polo .ic svg { width: 40px; height: 40px; }
+  .btn.ghost { background: transparent; color: var(--gold); border: 1.5px solid var(--gold); box-shadow: none; } .btn.ghost:hover { background: var(--gold-soft); }
+  .paid { color: var(--ok); font-weight: 500; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-in">
+    <img src="../icons/ama-logo.png" alt="AMA">
+    <div><b>Australian Martial Arts Academy</b><span>Masters Club</span></div>
+  </div>
+</header>
+<main>
+  <div class="loading" id="loading"><span class="spin"></span> Loading your invitation…</div>
+  <div id="error" hidden></div>
+
+  <div id="content" hidden>
+    <section class="card hero">
+      <div class="belt" aria-hidden="true"></div>
+      <p class="kicker">Black belts only</p>
+      <h1>Welcome to <span class="gold">Masters Club</span><span id="heroName"></span></h1>
+      <p id="heroSub">You've earned your black belt. Masters Club is where you keep building on it.</p>
+    </section>
+
+    <section class="card">
+      <h2>What is Masters Club?</h2>
+      <p class="lead">Masters Club is our advanced program for black belts only. It's the next step after Black Belt Club: extra training with other black belts, focused on getting you ready for your next level.</p>
+      <ul class="benefits">
+        <li><div><b>Black belts only</b><small>Train alongside other black belts at your level and above.</small></div></li>
+        <li><div><b>Advanced content</b><small>Higher-level techniques, weapons and self defence that go beyond the regular syllabus.</small></div></li>
+        <li><div><b>Ready for your next grading</b><small>Extra time on your new curriculum, so you hit your next level with confidence.</small></div></li>
+        <li><div><b>Lead by example</b><small>Be part of the group our coloured belts look up to.</small></div></li>
+      </ul>
+    </section>
+
+    <section class="card offer">
+      <h2>Join today</h2>
+      <div class="price-row"><span class="now">+$20</span><span class="per">per week, added to your membership</span></div>
+      <p class="lead">The same price as Black Belt Club.</p>
+
+      <form id="form">
+        <div class="field" id="nameBox" hidden><label for="sname">Student's full name</label><input id="sname" autocomplete="off" placeholder="First and last name"></div>
+        <div class="field"><label for="sphone">Best phone number for us to call (optional)</label><input id="sphone" type="tel" autocomplete="tel" placeholder="04xx xxx xxx"></div>
+        <label class="check" id="c2" style="margin-top:16px">
+          <input type="checkbox" id="consent">
+          <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
+          <span class="ctext"><b>Yes, I agree to add <span class="wk">$20</span> per week to my membership for Masters Club</b><small>An admin will call you to set it up. Nothing is charged through this page.</small></span>
+        </label>
+        <button class="btn" id="go" type="submit" disabled>Join Masters Club</button>
+        <p class="fine">By joining you're asking us to add Masters Club to your membership. One of our team will call you to confirm the details and arrange payment. No payment is taken on this page.</p>
+      </form>
+    </section>
+
+    <section class="card" id="poloCard" hidden>
+      <div class="polo"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0z"/></svg></span>
+        <div><h2 style="margin:0">Your black belt polo</h2><p class="lead" style="margin-top:4px" id="poloTxt">The 2026 polo has the names of everyone who earned their black belt or a Dan this year on the back, including you.</p></div></div>
+      <a class="btn ghost" id="poloBtn" target="_blank" rel="noopener">Order your polo</a>
+      <p class="paid" id="poloPaid" hidden>Your polo is already paid for. Thank you!</p>
+    </section>
+
+    <footer>Questions? Call us on <a class="phone" href="tel:">the academy</a>.</footer>
+  </div>
+
+  <div id="done" hidden>
+    <section class="card done">
+      <div class="tick"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+      <h2>You're in</h2>
+      <p id="doneMsg">Welcome to Masters Club. One of our admins will call you shortly to finish setting everything up.</p>
+    </section>
+    <section class="card" id="poloCard2" hidden>
+      <div class="polo"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M8 3l-5 3 2 5 3-1v11h8V10l3 1 2-5-5-3a4 4 0 0 1-8 0z"/></svg></span>
+        <div><h2 style="margin:0">Need your black belt polo?</h2><p class="lead" style="margin-top:4px">You can add a Masters Club uniform with it too.</p></div></div>
+      <a class="btn" id="poloBtn2" target="_blank" rel="noopener">Order your polo</a>
+    </section>
+    <footer>Questions? Call us on <a class="phone" href="tel:">the academy</a>.</footer>
+  </div>
+</main>
+
+<script>
+// Masters Club landing page: /masters-club/#t=<token> (personal), or /masters-club/ (asks for the student's name)
+const CFG = window.TOOLKIT_CONFIG || {};
+const PHONE = '(02) 9569 1943', TEL = 'tel:' + PHONE.replace(/[^+\d]/g, '');
+const $ = s => document.querySelector(s);
+let token = new URLSearchParams(location.hash.replace(/^#/, '')).get('t') || '';
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let INFO = null;
+
+async function call(action, extra = {}) {
+  const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY }, body: JSON.stringify({ action, token, ...extra }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.error) throw new Error(j.error || ('HTTP ' + r.status));
+  return j;
+}
+function showError(html) { $('#loading').hidden = true; $('#content').hidden = true; $('#done').hidden = true; const e = $('#error'); e.hidden = false; e.className = 'card'; e.innerHTML = `<p class="err" style="border:0;padding:0">${html}</p>`; }
+function polo(p){
+  const on = p && p.link; $('#poloCard').hidden = !on; $('#poloCard2').hidden = !(on && !p.paid);
+  if (!on) return; $('#poloBtn').href = p.link; $('#poloBtn2').href = p.link;
+  $('#poloBtn').hidden = !!p.paid; $('#poloPaid').hidden = !p.paid;
+}
+function render(info) {
+  INFO = info; $('#loading').hidden = true;
+  document.querySelectorAll('.phone').forEach(a => { a.textContent = PHONE; a.href = TEL; });
+  if (info.weekly) { $('.price-row .now').textContent = '+$' + info.weekly; document.querySelectorAll('.wk').forEach(x => x.textContent = '$' + info.weekly); }
+  if (info.found && info.enrolled) { showError(`Good news: you're already in Masters Club. If that's not right, call us on <a href="${TEL}">${PHONE}</a>.`); return; }
+  if (info.found && info.signed) { $('#content').hidden = true; $('#done').hidden = false; $('#doneMsg').textContent = 'Thanks ' + (info.first_name || '') + '. We\'ve got your Masters Club sign-up. One of our admins will call you shortly to finish setting everything up.'; polo(info.polo); return; }
+  $('#heroName').textContent = info.first_name ? (', ' + info.first_name) : '';
+  if (info.belt) $('#heroSub').textContent = `Congratulations on your ${info.belt}. Masters Club is where you keep building on it.`;
+  $('#nameBox').hidden = !!info.found;
+  polo(info.polo);
+  $('#content').hidden = false;
+}
+const sync = () => { $('#c2').classList.toggle('on', $('#consent').checked); $('#go').disabled = !$('#consent').checked; };
+$('#consent').addEventListener('change', sync);
+// no code in the link: look the student up by name as they type, so their own polo link can show
+let lt; $('#sname').addEventListener('input', () => { clearTimeout(lt); lt = setTimeout(async () => {
+  const n = $('#sname').value.trim(); if (n.length < 5 || token) return;
+  try { const r = await call('mc_info', { name: n }); if (r.found) { polo(r.polo); INFO = { ...INFO, matched: r.token }; if (r.enrolled) showError(`Good news: you're already in Masters Club. If that's not right, call us on <a href="${TEL}">${PHONE}</a>.`); } } catch (e) {}
+}, 500); });
+$('#form').addEventListener('submit', async ev => {
+  ev.preventDefault(); if (!$('#consent').checked) return;
+  if (!INFO.found && $('#sname').value.trim().length < 3) { $('#sname').focus(); return; }
+  const btn = $('#go'); btn.disabled = true; btn.innerHTML = '<span class="spin"></span> Joining…';
+  try {
+    if (INFO.matched && !token) token = INFO.matched;
+    await call('mc_signup', { consent: true, name: $('#sname').value.trim(), phone: $('#sphone').value.trim() });
+    $('#content').hidden = true; $('#done').hidden = false; window.scrollTo(0, 0);
+  } catch (e) {
+    btn.disabled = false; btn.textContent = 'Join Masters Club';
+    const p = document.createElement('p'); p.className = 'err'; p.style.marginTop = '14px'; p.textContent = 'Something went wrong (' + e.message + '). Please call us on ' + PHONE + ' and we\'ll sort it out.'; $('#form').appendChild(p);
+  }
+});
+(async () => {
+  if (!CFG.SUPABASE_URL) return showError('This page is not configured yet. Please try again later.');
+  try { render(await call('mc_info')); }
+  catch (e) { showError(`We couldn't open your invitation (${esc(e.message)}). Please call us on <a href="${TEL}">${PHONE}</a>.`); }
+})();
+</script>
+</body>
+</html>
