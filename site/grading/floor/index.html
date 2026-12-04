@@ -1392,7 +1392,7 @@ function render(){
     $('#currPanel').innerHTML = cu?COMPONENTS.map(comp=>{const items=(cu.cats||{})[comp]||[]; return items.length?`<div class="cp-sec"><div class="cp-h">${comp}</div>${items.map((it,ix)=>{const k=saidKey(belt,comp,ix),done=mc&&said.has(k); return `<div class="cp-it ${mc?'say':''} ${done?'done':''}"${mc?` data-say="${k}"`:''}>${mc?'<span class="sk"></span>':''}<span>${it}</span></div>`;}).join('')}</div>`:'';}).join(''):'<div class="cp-it" style="color:var(--ink-3)">No curriculum for this group.</div>';
     if(mc) $$('#currPanel .cp-it.say').forEach(el=>el.onclick=()=>{ const k=el.dataset.say; said.has(k)?said.delete(k):said.add(k); render(); });
   }
-  { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; if(isTate()) mb.textContent='✉ Message'; } }
+  { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; if(msgTeam()) mb.textContent='✉ Message'; } }
   refreshPresent();   // keep the Present overlay (layout + moves) in step with every state change
 }
 const shortBelt=b=>b;
@@ -2269,7 +2269,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     if(/^\d\d:\d\d$/.test(hm)){ const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5), d=mins(now)-mins(hm), over=d-(s.mins||0);
       behind = d<0 ? `<span class="bbp-late ok">${-d} min ahead</span>` : over>0 ? `<span class="bbp-late bad">${over} min behind</span>` : `<span class="bbp-late ok">On time</span>`; } }
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
-  const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${behind}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${isTate()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
+  const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${behind}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${msgTeam()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
     <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
@@ -2579,19 +2579,22 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
 // ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
-const canMsgSarah=()=>(!isSarah()||isTate())&&state.role!=='signin'&&state.role!=='staff';
+const canMsgSarah=()=>(!isSarah()||msgTeam())&&state.role!=='signin'&&state.role!=='staff';
 // Tate can message Sarah, Hakan or Mark (signed "Tate"); everyone else messages Sarah
-const MSG_TO={Sarah:'hub-412185504@staff.amatoolkit.local', Hakan:'hub-412764224@staff.amatoolkit.local', Mark:'hub-432917313@staff.amatoolkit.local'};
+const MSG_TO={Sarah:'hub-412185504@staff.amatoolkit.local', Hakan:'hub-412764224@staff.amatoolkit.local', Mark:'hub-432917313@staff.amatoolkit.local', Tate:'theggatonklenner@gmail.com'};
+// Tate, Mark and Hakan can message each other and Sarah (signed with their name); anyone else messages Sarah
+const msgMe=()=>Object.keys(MSG_TO).find(k=>MSG_TO[k]===ME)||'';
+const msgTeam=()=>['Tate','Mark','Hakan'].includes(msgMe());
 const isTate=()=>ME==='theggatonklenner@gmail.com';
 const smFrom=()=>{ try{ return localStorage.getItem('cb_floor_msg_from')||''; }catch(e){ return ''; } };
 const myFirst=()=>{ const n=(ME||'').split('@')[0].split(/[._-]/)[0]; return n?n[0].toUpperCase()+n.slice(1):''; };
 function openMsgSarah(){ document.querySelectorAll('.sm-compose').forEach(x=>x.remove());
   const quick=['Speed up a little','Slow down','Next group get ready','Water break','Check the time','Come see me'];
   const w=document.createElement('div'); w.className='sm-compose';
-  const tos=isTate()?Object.keys(MSG_TO).filter(k=>MSG_TO[k]!==ME):['Sarah']; let to=tos[0];
-  w.innerHTML=`<div class="box"><h3>${isTate()?'Send a message':'Message Sarah'}</h3>${isTate()?`<div class="chips smto" style="margin-bottom:12px">${tos.map((k,i)=>`<button data-to="${k}" style="${i?'':'background:#1a7a4c;color:#fff;border-color:#1a7a4c'}">To ${k}</button>`).join('')}</div>`:''}<div class="chips">${quick.map(q=>`<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+  const tos=msgTeam()?Object.keys(MSG_TO).filter(k=>MSG_TO[k]!==ME):['Sarah']; let to=tos[0];
+  w.innerHTML=`<div class="box"><h3>${msgTeam()?'Send a message':'Message Sarah'}</h3>${msgTeam()?`<div class="chips smto" style="margin-bottom:12px">${tos.map((k,i)=>`<button data-to="${k}" style="${i?'':'background:#1a7a4c;color:#fff;border-color:#1a7a4c'}">To ${k}</button>`).join('')}</div>`:''}<div class="chips">${quick.map(q=>`<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
     <textarea maxlength="280" placeholder="Or type a message…"></textarea>
-    <label style="display:${isTate()?'none':'flex'};gap:8px;align-items:center;margin-top:8px;font-size:14px;color:#555">From <input class="smf" maxlength="30" value="${esc(isTate()?'Tate':smFrom())}" placeholder="Your name" style="flex:1;font:15px inherit;border:1.5px solid #d9d9d9;border-radius:8px;padding:7px 9px"></label><div class="row2"><button class="x">Cancel</button><button class="go">Send</button></div></div>`;
+    <label style="display:${msgTeam()?'none':'flex'};gap:8px;align-items:center;margin-top:8px;font-size:14px;color:#555">From <input class="smf" maxlength="30" value="${esc(msgTeam()?msgMe():smFrom())}" placeholder="Your name" style="flex:1;font:15px inherit;border:1.5px solid #d9d9d9;border-radius:8px;padding:7px 9px"></label><div class="row2"><button class="x">Cancel</button><button class="go">Send</button></div></div>`;
   const ta=w.querySelector('textarea'), send=async t=>{ t=String(t||'').trim(); if(!t) return ta.focus(); const fr=w.querySelector('.smf').value.trim(); if(!fr){ w.querySelector('.smf').focus(); return toast('Add your name so Sarah knows who it\'s from.',3000); } try{ localStorage.setItem('cb_floor_msg_from',fr); }catch(e){}
     try{ const {error}=await sb.rpc('cb_floor_msg_send',{p_day:DAYID,p_body:t,p_from:fr,p_to:MSG_TO[to]}); if(error) throw error; w.remove(); toast('Sent to '+to+'.',2500); }catch(e){ toast('Couldn\'t send: '+(e.message||e),4000); } };
   w.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>send(b.dataset.q));
