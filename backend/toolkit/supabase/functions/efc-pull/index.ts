@@ -346,6 +346,26 @@ Deno.serve(async (req) => {
   // one on keepDay. dryRun=1 lists what it would cancel. members = comma-separated EFC member guids.
   // read-only: each member's EFC status and their latest class bookings. ?school=&members=id1,id2&n=3&days=120[&raw=1]
   // ---- read only: members at a school with money owing (overdueBalance > 0). ?school=&all=1 (all: any unpaid balance too) ----
+  // ---- read only: who is in each club programme (Black Belt Club, Masters Club, ...). ?school=&match=club ----
+  if (op === 'clubs') {
+    const re = new RegExp(url.searchParams.get('match') || 'club', 'i'); const out = [], progsSeen = [];
+    for (const s of schools) {
+      const key = Deno.env.get(s.secret); if (!key) continue;
+      const id = await efcGet(key, '/identity'); const loc = id.status === 200 ? (id.body.locations || [])[0] : null; if (!loc) continue;
+      const progs = await efcGet(key, `/locations/${loc.id}/programmes`);
+      for (const p of (Array.isArray(progs.body) ? progs.body : [])) {
+        progsSeen.push(s.name + ': ' + p.name); if (!re.test(p.name || '')) continue;
+        for (let page = 1; page <= 30; page++) {
+          const a = await efcGet(key, `/locations/${loc.id}/programmes/${p.id}/assessments/query?pageSize=200&pageNumber=${page}`);
+          const recs = (a.body && a.body.records) || []; if (a.status !== 200) break;
+          for (const r of recs) { const m = r.member || {}; out.push({ school: s.name, programme: p.name, id: m.id, name: `${String(m.firstName || '').trim()} ${String(m.lastName || '').trim()}`.trim(), status: m.status || r.status || null, archived: !!(m.archived || r.archived), grade: r.grade && r.grade.name || null }); }
+          if (recs.length < 200) break;
+        }
+      }
+    }
+    return json({ ok: true, op: 'clubs', programmes: progsSeen, members: out });
+  }
+
   if (op === 'overdue') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const locId = EFC_LOCATIONS[schoolName] || '';
