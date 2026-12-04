@@ -1742,13 +1742,36 @@ export async function handle(req, db, env = {}, http = fetch) {
         weekly: (cs && cs.bbc_weekly) || 20, uniform_full: cs && cs.bbc_uniform_full, uniform_now: cs && cs.bbc_uniform_now, enrolled, signed: !!f.signed_at });
     }
 
+    // ---- Masters Club: match each invite to its GoHighLevel contact (phone first, then email; look up only), so ?c={{contact.id}} opens it ----
+    if (body.action === 'mc_link_contacts') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (!okCron) return fail('Not allowed.', 403);
+      const { data: rows } = await db.from('cb_mc_flow').select('token, member_key, full_name, phone, email').is('ghl_contact_id', null).not('member_key', 'is', null);
+      const out = { matched: 0, missing: [] };
+      for (const f of (rows || [])) {
+        let id = null;
+        for (const [k, v] of [['number', phoneE164(f.phone)], ['email', f.email]]) {
+          if (!v || id) continue;
+          try { const r = await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(env.GHL_LOCATION_ID)}&${k}=${encodeURIComponent(v)}`, { method: 'GET' }); if (r.contact && r.contact.id) id = r.contact.id; } catch (_) { }
+        }
+        if (id) { await db.from('cb_mc_flow').update({ ghl_contact_id: id, updated_at: new Date().toISOString() }).eq('token', f.token); out.matched++; } else out.missing.push(f.full_name);
+      }
+      return json({ ok: true, ...out });
+    }
+
     // ---- Families (no sign-in): the Masters Club landing page (/masters-club/#t=<token>), same steps as Black Belt Club ----
     // mc_info: the invite (or a lookup by the student's full name when the link has no code), with their personal polo link.
     // mc_signup: records the sign-up and emails the team (cb_settings.bbc_notify_email); it also shows in bbc_feed for the hub.
     if (body.action === 'mc_info' || body.action === 'mc_signup') {
       const tok = String(body.token || ''), nm = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
       let f = null;
+      const cid = String(body.contact || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
       if (/^[A-Za-z0-9_-]{8,}$/.test(tok)) { const { data } = await db.from('cb_mc_flow').select('*').eq('token', tok).maybeSingle(); f = data; }
+      else if (cid.length >= 8) {   // personal link from a GoHighLevel email: ?c={{contact.id}}. One contact can be a family with more than one student.
+        const { data } = await db.from('cb_mc_flow').select('*').eq('ghl_contact_id', cid).order('full_name');
+        if (data && data.length === 1) f = data[0];
+        else if (data && data.length > 1 && body.action === 'mc_info') return json({ ok: true, found: false, multi: data.map(x => ({ token: x.token, first_name: first(x.full_name || ''), name: x.full_name, belt: x.belt, signed: !!x.signed_at })) });
+      }
       else if (nm.length >= 3) { const { data } = await db.from('cb_mc_flow').select('*').ilike('full_name', nm.replace(/[%_]/g, '')).limit(2); if (data && data.length === 1) f = data[0]; }
       const inMc = async mk => { if (!mk) return false; const { data } = await db.from('efc_club_members').select('member_key').eq('member_key', mk).eq('programme', "Master's Club").limit(1); return !!(data && data.length); };
       const poloFor = async sid => { if (!sid) return null; const { data } = await db.from('prep_polo_orders').select('token, status').eq('student_id', sid).eq('year', 2026).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(1);
