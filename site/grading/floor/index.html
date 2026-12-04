@@ -2250,6 +2250,13 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const chip=p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`;
   const cHead=`${isBoard?'Board breaking done':'Kick combo done'} <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span>`;
   // kick combo: one person at a time, in floor order (as seen from the front: left to right, front then back in each column); tap when they've done it
+  // a step for a set of people by size (e.g. "Smallest 30" / "Last 25" Probationary): youngest first, everyone checked in on this grading
+  let pickHtml='';
+  if(s.pick){ const want=new RegExp(s.pick.belt,'i'), gix=bbGIdx(G);
+    const pool=STUDENTS.filter(p=>want.test(p.target||'') && gradingIdxOf(p)===gix && !absentIds.has(p.id)).sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));
+    const ppl=s.pick.first!=null?pool.slice(0,s.pick.first):pool.slice(s.pick.skip||0);
+    const lineOfP=p=>{ const g=state.groups[groupOf(p.id)]; return g?lineName(g):''; };
+    pickHtml=`<div class="bbp-combo"><div class="bbp-combo-h">${s.pick.first!=null?'Smallest '+s.pick.first:'The rest'} <span>${ppl.length} here · youngest first</span></div><div class="bbp-combo-l">${ppl.map(p=>`<button disabled style="cursor:default">${esc(floorName(p))}${p.age?` <small style="opacity:.6">${p.age}</small>`:''}<small style="opacity:.5"> · ${esc(lineOfP(p))}</small></button>`).join('')}</div></div>`; }
   let comboQ='', comboCur=null;
   if(cPeople.length){ const where={};
     cLines.forEach((g,li)=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
@@ -2273,7 +2280,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${behind}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${msgTeam()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
-    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}${pickHtml}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
