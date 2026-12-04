@@ -2159,7 +2159,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
   const lines=tbl?[]:bbLinesFor(s.title,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
-  const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null).length} people</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
+  const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
@@ -2236,7 +2236,7 @@ function cbMovePanel(part, adults){ const tgt=esc(part.belt)+' → '+esc(nextOf(
 function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots);
   // seen from the front, where the laptop is: front row at the bottom and turned round (left and right swap too), like looking at the class
   const gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows).map(p=>({...p,x:100-p.x,y:100-p.y})), cw=crowding(pos);
-  return `<div class="floor${cw.crowd?' crowd':''}" id="cbFloor">`+'<div class="instr front-bot">Front · instructors (you)</div>'+pos.map((p,i)=>{ const s=byId(lay[i]);
+  return `<div class="floor${cw.crowd?' crowd':''}" id="cbFloor">`+'<div class="instr front-bot">Front · instructors (you)</div>'+pos.map((p,i)=>{ const s0=byId(lay[i]), s=s0&&!absentIds.has(s0.id)?s0:null;   // Present shows only who is here
     if(!s) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
     return `<div class="spot${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%"><div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div><div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
   }).join('')+`</div>`; }
@@ -2457,8 +2457,12 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
     el.hidden=false; await rsOpenSlot(reRs.slot, reRs.gnum, reRs.glabel); if(reRs.present && RS) openRsPresent(); }
   // keep every grading's run sheet on this device, so it opens with no signal
   if(BBMODE() && hasGradings()) gradingsPresent().forEach(g => { try{ sb.rpc('cb_runsheet_for_slot',{p_day:DAYID,p_slot:gradingInfo(g.idx).time}).then(()=>{},()=>{}); }catch(e){} });
-  if (pollT) clearInterval(pollT); pollT = setInterval(pollDay, 4000);
+  if (pollT) clearInterval(pollT); pollT = setInterval(pollTick, 1500);
 }
+// every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
+let lastPoll = 0;
+function pollTick() { const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
+  if (!fast && Date.now() - lastPoll < 3900) return; lastPoll = Date.now(); pollDay(); }
 async function pollDay() {
   if (!DAYID || loading || state.sel || dragging || $('#modal').classList.contains('open')) return;   // don't clobber mid-action
   let data, res; try { res = await sb.rpc('cb_floor_load', { p_day: DAYID }); data = res.data; } catch (e) { return; }
@@ -2471,7 +2475,7 @@ async function pollDay() {
     // don't clobber a just-moved arrangement: skip reloading groups while our own save is pending/in-flight
     if (data.groups && data.groups.length && Date.now() >= groupsSaveUntil) loadGroups(data.groups); }
   finally { loading = false; }
-  keepScroll(render);
+  keepScroll(render); refreshPresent();
 }
 
 // day picker + sign-in
