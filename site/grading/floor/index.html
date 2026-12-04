@@ -195,6 +195,20 @@ body[data-role="signin"]{overflow:hidden}
   border:3px solid var(--mat-line);box-shadow:inset 0 0 0 2px rgba(255,255,255,.06)}
 .floor .instr{position:absolute;top:8px;left:50%;transform:translateX(-50%);font-family:var(--fd);font-size:13px;letter-spacing:.02em;text-transform:none;color:rgba(255,255,255,.6);font-weight:700}
 .floor .instr.front-bot{top:auto;bottom:8px}
+.sm-stack{position:fixed;left:16px;bottom:16px;z-index:20000;display:flex;flex-direction:column;gap:10px;pointer-events:none;max-width:min(440px,90vw)}
+.sm-card{pointer-events:auto;background:#fff8d6;color:#1c1c1c;border:2px solid #f2b705;border-radius:14px;padding:12px 40px 12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.3);position:relative;animation:smIn .2s ease-out;font-size:20px;line-height:1.3}
+.sm-card b{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#7a5c00;margin-bottom:2px}
+.sm-card button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:20px;cursor:pointer;color:#7a5c00}
+@keyframes smIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
+.sm-compose{position:fixed;inset:0;z-index:20010;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}
+.sm-compose .box{background:#fff;color:#1c1c1c;border-radius:16px;padding:18px;width:min(460px,96vw)}
+.sm-compose h3{margin:0 0 10px;font-size:20px}
+.sm-compose .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.sm-compose .chips button{border:1.5px solid #d9d9d9;background:#fafafa;border-radius:999px;padding:8px 12px;font-size:15px;cursor:pointer}
+.sm-compose textarea{width:100%;min-height:70px;font:16px inherit;border:1.5px solid #d9d9d9;border-radius:10px;padding:10px;box-sizing:border-box}
+.sm-compose .row2{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.sm-compose .row2 button{border-radius:10px;padding:10px 16px;font-size:15px;border:1.5px solid #d9d9d9;background:#fff;cursor:pointer}
+.sm-compose .row2 .go{background:#1a7a4c;color:#fff;border-color:#1a7a4c}
 .spot{position:absolute;transform:translate(-50%,-50%);width:88px;display:flex;flex-direction:column;align-items:center;gap:6px;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .spot:active{cursor:grabbing}
 .spot .dot{position:relative;width:58px;height:58px;border-radius:50%;display:grid;place-items:center;font-family:var(--fd);font-weight:700;font-size:19px;color:#fff;transition:transform .1s;
@@ -612,6 +626,7 @@ body.stand .stand-tag{display:inline}
   <button class="pill code" id="codePill" hidden title="Check-in code — enter it on a check-in station">Code <b id="codeVal">—</b></button>
   <span class="pill" id="herePill">0 here</span>
   <button class="pill" id="rsLiveBtn" title="Live run sheet — step through the grading" hidden>▶ Run sheet</button>
+  <button class="pill" id="msgSarahBtn" title="Send Sarah a quick message (pops up on her screen)" hidden>✉ Sarah</button>
   <button class="pill" id="cbPresentBtn" title="Present the selected group's curriculum on the big screen" hidden>▶ Present</button>
   <button class="pill" id="rsBtn" title="Runsheet — printable running order" hidden>Print</button>
   <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.8-1.4-1.9-3.3-2.2.9a7.6 7.6 0 0 0-2.6-1.5L13.9 2h-3.8l-.3 2.4a7.6 7.6 0 0 0-2.6 1.5l-2.2-.9L3.1 8.3 4.9 9.7a7.8 7.8 0 0 0 0 3l-1.8 1.4 1.9 3.3 2.2-.9a7.6 7.6 0 0 0 2.6 1.5l.3 2.4h3.8l.3-2.4a7.6 7.6 0 0 0 2.6-1.5l2.2.9 1.9-3.3z"/></svg></button>
@@ -1322,8 +1337,7 @@ function render(){
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`; }).join(''):'<div class="co-done" style="color:rgba(0,0,0,.5)">No one from this group has checked in yet.</div>');
     $$('#floor .spot').forEach(el=>el.onclick=()=>openProfile(+el.dataset.s));
   } else {
-    // admin's live group: people stand where Sarah sees them (only who's here, packed in her order), still draggable
-    const aLive=(role==='admin'||role==='super') && g.status==='current' && hereIds.length>0;
+    const aLive=false;   // (admin uses the same full layout as Sarah's Present: real spots, anyone not here as an empty spot)
     const flip=(role==='admin'||role==='super');   // admin sees the floor from the front like Sarah's Present: front at the bottom, left and right swapped
     const pos0=aLive ? slotPos({...g,slots:null},hereIds.length,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))) : slotPos(g,g.spots,g.rows);   // front row first, centre out; then the back row
     const pos=flip ? pos0.map(p=>({...p,x:100-p.x,y:100-p.y})) : pos0, cw=crowding(pos);
@@ -1359,6 +1373,7 @@ function render(){
     $('#currPanel').innerHTML = cu?COMPONENTS.map(comp=>{const items=(cu.cats||{})[comp]||[]; return items.length?`<div class="cp-sec"><div class="cp-h">${comp}</div>${items.map((it,ix)=>{const k=saidKey(belt,comp,ix),done=mc&&said.has(k); return `<div class="cp-it ${mc?'say':''} ${done?'done':''}"${mc?` data-say="${k}"`:''}>${mc?'<span class="sk"></span>':''}<span>${it}</span></div>`;}).join('')}</div>`:'';}).join(''):'<div class="cp-it" style="color:var(--ink-3)">No curriculum for this group.</div>';
     if(mc) $$('#currPanel .cp-it.say').forEach(el=>el.onclick=()=>{ const k=el.dataset.say; said.has(k)?said.delete(k):said.add(k); render(); });
   }
+  { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; } }
   refreshPresent();   // keep the Present overlay (layout + moves) in step with every state change
 }
 const shortBelt=b=>b;
@@ -2184,13 +2199,13 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lname=g=>esc(lineName(g));
   const floor=lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
-  el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}<button class="pz-x" title="Close">✕</button></div>
+  el.innerHTML=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${canMsgSarah()?'<button class="pz-x pz-msg" title="Message Sarah" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">✉ Sarah</button>':''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
     <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${body}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
-  el.querySelector('.pz-x').onclick=cbPresentClose;
+  el.querySelector('.pz-x:not(.pz-msg)').onclick=cbPresentClose; { const pm=el.querySelector('.pz-msg'); if(pm) pm.onclick=openMsgSarah; }
   el.querySelector('#cbNext').onclick=()=>{ if(nx){ BBP.i++; renderBbPresent(); } else cbPresentClose(); };
   el.querySelector('#cbPrev').onclick=()=>{ if(BBP.i>0){ BBP.i--; renderBbPresent(); } };
   el.querySelectorAll('.bbp-chips button').forEach(b=>b.onclick=()=>{ BBP.i=+b.dataset.i; renderBbPresent(); });
@@ -2483,12 +2498,35 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
   if (pollT) clearInterval(pollT); pollT = setInterval(pollTick, 1500);
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
+// ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
+const canMsgSarah=()=>state.role!=='sarah'&&state.role!=='signin'&&state.role!=='staff';
+const smFrom=()=>{ try{ return localStorage.getItem('cb_floor_msg_from')||''; }catch(e){ return ''; } };
+const myFirst=()=>{ const n=(ME||'').split('@')[0].split(/[._-]/)[0]; return n?n[0].toUpperCase()+n.slice(1):''; };
+function openMsgSarah(){ document.querySelectorAll('.sm-compose').forEach(x=>x.remove());
+  const quick=['Speed up a little','Slow down','Next group get ready','Water break','Check the time','Come see me'];
+  const w=document.createElement('div'); w.className='sm-compose';
+  w.innerHTML=`<div class="box"><h3>Message Sarah</h3><div class="chips">${quick.map(q=>`<button data-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>
+    <textarea maxlength="280" placeholder="Or type a message…"></textarea>
+    <label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:14px;color:#555">From <input class="smf" maxlength="30" value="${esc(smFrom())}" placeholder="Your name" style="flex:1;font:15px inherit;border:1.5px solid #d9d9d9;border-radius:8px;padding:7px 9px"></label><div class="row2"><button class="x">Cancel</button><button class="go">Send</button></div></div>`;
+  const ta=w.querySelector('textarea'), send=async t=>{ t=String(t||'').trim(); if(!t) return ta.focus(); const fr=w.querySelector('.smf').value.trim(); if(!fr){ w.querySelector('.smf').focus(); return toast('Add your name so Sarah knows who it\'s from.',3000); } try{ localStorage.setItem('cb_floor_msg_from',fr); }catch(e){}
+    try{ const {error}=await sb.rpc('cb_floor_msg_send',{p_day:DAYID,p_body:t,p_from:fr}); if(error) throw error; w.remove(); toast('Sent to Sarah.',2500); }catch(e){ toast('Couldn\'t send: '+(e.message||e),4000); } };
+  w.querySelectorAll('[data-q]').forEach(b=>b.onclick=()=>send(b.dataset.q));
+  w.querySelector('.go').onclick=()=>send(ta.value); w.querySelector('.x').onclick=()=>w.remove();
+  w.onclick=e=>{ if(e.target===w) w.remove(); }; document.body.appendChild(w); ta.focus(); }
+let SM_LAST=null, lastMsgCheck=0;
+async function msgCheck(){ if(state.role!=='sarah'||!DAYID||Date.now()-lastMsgCheck<2500) return; lastMsgCheck=Date.now();
+  try{ const {data}=await sb.rpc('cb_floor_msgs_get',{p_day:DAYID,p_after:SM_LAST||0}); if(!Array.isArray(data)) return;
+    const first=SM_LAST==null; data.forEach(m=>{ SM_LAST=Math.max(SM_LAST||0,m.id); if(!first||Date.now()/1000-m.at<120) smShow(m); }); if(first&&SM_LAST==null) SM_LAST=0; }catch(e){} }
+function smShow(m){ let st=document.querySelector('.sm-stack'); if(!st){ st=document.createElement('div'); st.className='sm-stack'; document.body.appendChild(st); }
+  const c=document.createElement('div'); c.className='sm-card'; c.innerHTML=`<b>From ${esc(m.from||'staff')}</b>${esc(m.body)}<button aria-label="Dismiss">✕</button>`;
+  c.querySelector('button').onclick=()=>c.remove(); st.appendChild(c); try{ navigator.vibrate&&navigator.vibrate(150); }catch(e){}
+  setTimeout(()=>c.remove(), 45000); }
 // remote reload: staff can ask every open floor screen for this day (or one screen type, e.g. 'sarah') to reload (cb_floor_reload)
 const OPENED_AT = Date.now() / 1000; let lastReloadCheck = 0;
 async function reloadCheck() { if (!DAYID || Date.now() - lastReloadCheck < 15000) return; lastReloadCheck = Date.now();
   try { const { data } = await sb.rpc('cb_floor_reload_get', { p_day: DAYID }); if (data && data.at > OPENED_AT && (!data.role || data.role === state.role) && Date.now() / 1000 - data.at < 600) location.reload(); } catch (e) {} }
 let lastPoll = 0;
-function pollTick() { reloadCheck(); const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
+function pollTick() { reloadCheck(); msgCheck(); const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
   if (!fast && Date.now() - lastPoll < 3900) return; lastPoll = Date.now(); pollDay(); }
 async function pollDay() {
   if (!DAYID || loading || state.sel || dragging || $('#modal').classList.contains('open')) return;   // don't clobber mid-action
@@ -2549,6 +2587,7 @@ async function boot() {
   if (!session && window.Off) session = Off.storedSession();   // no signal: Supabase can't refresh it, but it's still yours
   if (!session) { $('#gate').hidden = false; $('#gate').classList.remove('board'); $('#gateMsg').textContent = 'Sign in with your AMA hub mobile and PIN'; $('#siForm').hidden = false; $('#daypick').hidden = true; try { if (window.AmaHub) AmaHub.mount(HUB); } catch (e) {} return; }
   ME = (session.user.email || '').toLowerCase();
+  window.AmaIdleHold = true;   // the floor runs on stands and laptops all day: never idle-sign-out here (it was only held once a day was open)
   const { data: perms } = await sb.rpc('app_my_perms', { p_app: 'cb' }); PERMS = perms || [];
   canSuper = (ME === SUPER_EMAIL);
   // The screen comes from the login (no switcher): Super for the owner; otherwise the screen set for them on the Staff logins
