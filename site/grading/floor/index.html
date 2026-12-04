@@ -2075,7 +2075,7 @@ const bbHM=t=>{ const m=String(t||'').match(/(\d+):(\d+)\s*([ap])m/i); if(!m) re
 const bbCalm=t=>String(t).replace(/\b[A-Z][A-Z0-9 &'\-]{2,}[A-Z]\b/g,w=>w.charAt(0)+w.slice(1).toLowerCase()).replace(/^\w/,c=>c.toUpperCase()).replace(/:$/,'');
 const BB_LBL=/^(hand techniques|hand combos|combo kicks|re-breakable board kicks|patterns:?|knife defence:?|self defence|kicking pads|bo staff|kama skills|on foam boards|terminology)$/i;
 function bbSlots(G){ return (G.slots||[]).filter(s=>!/^finish$/i.test(s.title)); }
-async function openBbPresent(){ bbTicksPull().then(ch=>{ if(ch) renderBbPresent(); });
+async function openBbPresent(){ BBLEAD_AT=0; BBLEAD_SENT=''; setTimeout(()=>Promise.all([bbTicksPull(), bbLeadPull()]).then(([a,b])=>{ if(a||b) renderBbPresent(); }), 400);
   let all; try{ all=await bbLoad(); }catch(e){ return toast('Could not load the black belt running order.',4000); }
   if(!all.length) return toast('No black belt running order yet.',3500);
   const t=gradingInfo(state.grading||0).time, gi=Math.max(0, all.findIndex(G=>bbHM(G.from)===t));
@@ -2116,6 +2116,15 @@ function bbTicks(g,i){ const m=bbTicksAll(), k=g+'|'+i; return m[k]||(m[k]=new S
 // shared with everyone on the day (cb_bb_ticks): each tap is sent straight away; the poll brings in everyone else's
 let BBTK_PEND=0, BBTK_LAST=0;
 async function bbTickSend(key,k,on){ if(!DAYID) return; BBTK_PEND++; try{ const {data,error}=await sb.rpc('cb_bb_tick',{p_day:DAYID,p_key:key,p_k:k,p_on:on}); if(!error&&Array.isArray(data)){ bbTicksAll()[key]=new Set(data); bbTicksSave(); } }catch(e){} finally{ BBTK_PEND--; BBTK_LAST=Date.now(); } }
+// Sarah leads: wherever her Present is, everyone else's Present jumps there when she moves (they can look around in between)
+const bbIsLead=()=>state.role==='sarah';
+let BBLEAD_SENT='', BBLEAD_AT=0;
+function bbLeadSend(){ if(!bbIsLead()||!DAYID) return; const k=BBP.g+'|'+BBP.i; if(k===BBLEAD_SENT) return; BBLEAD_SENT=k;
+  try{ sb.rpc('cb_bb_present_set',{p_day:DAYID,p_g:BBP.g,p_i:BBP.i}).then(()=>{},()=>{}); }catch(e){} }
+async function bbLeadPull(){ if(bbIsLead()||!DAYID) return false; let r; try{ r=await sb.rpc('cb_bb_present_get',{p_day:DAYID}); }catch(e){ return false; }
+  const d=r&&r.data; if(!d||!(d.at>BBLEAD_AT)) return false; const first=!BBLEAD_AT; BBLEAD_AT=d.at;
+  if(first&&Date.now()/1000-d.at>3*3600) return false;   // an old position from another day of use: ignore
+  if(BBP.g===d.g&&BBP.i===d.i) return false; BBP.g=d.g; BBP.i=d.i; return true; }
 async function bbTicksPull(){ if(!DAYID||!BBMODE()||BBTK_PEND||Date.now()-BBTK_LAST<1500) return false;
   let r; try{ r=await sb.rpc('cb_bb_ticks_get',{p_day:DAYID}); }catch(e){ return false; } if(!r||r.error||!r.data||BBTK_PEND) return false;
   const m=bbTicksAll(), before=JSON.stringify(Object.keys(m).sort().map(k=>[k,[...m[k]].sort((a,b)=>a-b)]).filter(x=>x[1].length));
@@ -2156,6 +2165,7 @@ function bbLinesFor(title, G){
       pick.forEach(g=>{ if(g && !out.includes(g)) out.push(g); }); }); });
   return out; }
 function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; const G=(window.BB_GRADINGS||[])[BBP.g]; if(!G){ cbPresentClose(); return; }
+  bbLeadSend();
   const sl=bbSlots(G); BBP.i=Math.max(0,Math.min(BBP.i,sl.length-1)); const s=sl[BBP.i], nx=sl[BBP.i+1];
   const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
   const tt=s.title.match(/^(.*?)(\s+(?:\(?ALL.*|Probationary Black Belt|First Dan.*|Second Dan.*|3rd Dan.*|2nd Dan.*|Third Dan|\d(?:st|nd|rd|th) Dan.*))$/);
@@ -2484,7 +2494,7 @@ async function pollDay() {
     if (data.groups && data.groups.length && Date.now() >= groupsSaveUntil) loadGroups(data.groups); }
   finally { loading = false; }
   keepScroll(render); refreshPresent();
-  if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') bbTicksPull().then(ch => { if (ch) renderBbPresent(); }); }
+  if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') Promise.all([bbTicksPull(), bbLeadPull()]).then(([a, b]) => { if (a || b) renderBbPresent(); }); }
 }
 
 // day picker + sign-in
