@@ -294,7 +294,7 @@ async function checkIn(entryId, also){
   showDone(data,st,false,was);
 }
 const CONES={Yellow:'#f2c200',Green:'#2e9d4c',Red:'#d93025',Blue:'#1e6fd9',Orange:'#f28c28',Purple:'#7b3fb5',Pink:'#e85a9a',White:'#ffffff'};   // same as the floor app
-const where=(cone,title,bb,cc)=>!cone?null:(bb||DAY.bb)?{label:title?`Group ${title}`:'Your line', big:'Line '+cone}:cc&&CONES[cc]?{label:'Your group', big:cc+' Cone', cc}:{label:'Your group', big:'Cone '+cone};
+const where=(cone,title,bb,cc)=>!cone?null:(bb||DAY.bb)?(title?{label:'Your group', big:/^group\b/i.test(title)?title:'Group '+title}:{label:'Your line', big:'Line '+cone}):cc&&CONES[cc]?{label:'Your group', big:cc+' Cone', cc}:{label:'Your group', big:'Cone '+cone};
 function renderFam(){
   const box=$('#doneFam'); box.innerHTML='';
   const me=DONE&&STUDENTS.find(x=>x.entry_id===DONE.id); if(!me||!me.fam) return;
@@ -317,7 +317,7 @@ function showDone(data,st,isErr,was){
     const w=where((data&&data.cone)||(st&&st.cone), (data&&data.gtitle)||(st&&st.gtitle), data&&data.bb, (data&&data.cc)||(st&&st.cc));
     const bf=shortB(data&&data.belt_from), bt=shortB(data&&data.belt_to);
     $('#doneName').textContent=was?`You’re in, ${name}!`:`You’re already checked in, ${name}`;
-    $('#doneMsg').textContent=w?((DAY.bb||(data&&data.bb))?'Head to your line and line up there:':'Go stand at your group cone:'):'Take a seat — a staff member will place you.';
+    $('#doneMsg').textContent=w?((DAY.bb||(data&&data.bb))?(w.label==='Your group'?'Head to your group and line up there:':'Head to your line and line up there:'):'Go stand at your group cone:'):'Take a seat — a staff member will place you.';
     $('#doneCone').parentElement.style.display=w?'':'none';
     if(w){ $('#doneCone').previousElementSibling.textContent=w.label; $('#doneCone').textContent=w.big; }
     const cb=$('#doneCone').parentElement;   // the box takes the cone's colour
