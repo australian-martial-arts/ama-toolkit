@@ -1742,6 +1742,44 @@ export async function handle(req, db, env = {}, http = fetch) {
         weekly: (cs && cs.bbc_weekly) || 20, uniform_full: cs && cs.bbc_uniform_full, uniform_now: cs && cs.bbc_uniform_now, enrolled, signed: !!f.signed_at });
     }
 
+    // ---- Families (no sign-in): the Masters Club landing page (/masters-club/#t=<token>), same steps as Black Belt Club ----
+    // mc_info: the invite (or a lookup by the student's full name when the link has no code), with their personal polo link.
+    // mc_signup: records the sign-up and emails the team (cb_settings.bbc_notify_email); it also shows in bbc_feed for the hub.
+    if (body.action === 'mc_info' || body.action === 'mc_signup') {
+      const tok = String(body.token || ''), nm = String(body.name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+      let f = null;
+      if (/^[A-Za-z0-9_-]{8,}$/.test(tok)) { const { data } = await db.from('cb_mc_flow').select('*').eq('token', tok).maybeSingle(); f = data; }
+      else if (nm.length >= 3) { const { data } = await db.from('cb_mc_flow').select('*').ilike('full_name', nm.replace(/[%_]/g, '')).limit(2); if (data && data.length === 1) f = data[0]; }
+      const inMc = async mk => { if (!mk) return false; const { data } = await db.from('efc_club_members').select('member_key').eq('member_key', mk).eq('programme', "Master's Club").limit(1); return !!(data && data.length); };
+      const poloFor = async sid => { if (!sid) return null; const { data } = await db.from('prep_polo_orders').select('token, status').eq('student_id', sid).eq('year', 2026).neq('status', 'cancelled').order('created_at', { ascending: false }).limit(1);
+        const o = data && data[0]; return o ? { link: SITE + 'polo#' + o.token, paid: !['invited', 'pending'].includes(o.status) } : null; };
+      if (body.action === 'mc_signup') {
+        if (!body.consent) return fail('Please tick the box to agree.', 400);
+        const who = f ? (f.full_name || nm) : nm; if (!who) return fail('Please add the student\'s name.', 400);
+        const ph = String(body.phone || '').replace(/[^\d+ ]/g, '').slice(0, 20) || null, now = new Date().toISOString();
+        let first_time = true;
+        if (f) { first_time = !f.signed_at; if (first_time) await db.from('cb_mc_flow').update({ status: 'signed', signed_at: now, sub_consent: true, signup_phone: ph, updated_at: now }).eq('token', f.token); }
+        else { const t = 'w' + crypto.randomUUID().replace(/-/g, '').slice(0, 15); await db.from('cb_mc_flow').insert({ token: t, full_name: null, signup_name: who, signup_phone: ph, status: 'signed', signed_at: now, sub_consent: true }); }
+        if (first_time) try {
+          const okE = v => v && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
+          const esc2 = x => String(x == null ? '' : x).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+          const { data: cs2 } = await db.from('cb_settings').select('bbc_notify_email').eq('id', 1).maybeSingle();
+          const addrs = [...new Set(String((cs2 && cs2.bbc_notify_email) || '').split(/[,;\n]/).map(x => x.trim()).filter(okE).map(x => x.toLowerCase()))];
+          const extra = f ? `${f.belt ? 'Belt: ' + f.belt + '\n' : ''}` : 'Not on the invite list: check the name in EFC.\n';
+          const subject = `Masters Club sign-up: ${who}`;
+          const text = `${who} just signed up for Masters Club through the landing page.\n\n${extra}${ph ? 'Phone: ' + ph + '\n' : ''}Agreed to +$20/week: Yes\n\nAn admin needs to:\n1. Set up the payment in EFC\n2. Call to confirm they have received the DDR`;
+          const html = `<div style="font-family:Arial,sans-serif;font-size:15px;color:#1c1c1c"><p><b>${esc2(who)}</b> just signed up for <b>Masters Club</b> through the landing page.</p><ul>${f && f.belt ? `<li>Belt: <b>${esc2(f.belt)}</b></li>` : '<li><b>Not on the invite list</b>: check the name in EFC</li>'}${ph ? `<li>Phone: <b>${esc2(ph)}</b></li>` : ''}<li>Agreed to +$20/week: <b>Yes</b></li></ul><p>An admin needs to:</p><ol><li>Set up the payment in EFC</li><li>Call to confirm they have received the DDR</li></ol></div>`;
+          for (const email of addrs) { try { const cid = await contactFor({ full_name: 'AMA Masters Club', email }, null); if (cid) await sendEmailTo(cid, { subject, html, text }); } catch (_) { } }
+        } catch (e) { console.error('mc signup notify', e); }
+        return json({ ok: true });
+      }
+      if (!f && tok) return json({ ok: false, error: 'This link isn\'t valid.' }, 404);
+      const { data: cs } = await db.from('cb_settings').select('bbc_weekly').eq('id', 1).maybeSingle();
+      if (!f) return json({ ok: true, found: false, weekly: (cs && cs.bbc_weekly) || 20 });
+      return json({ ok: true, found: true, token: f.token, first_name: first(f.full_name || ''), belt: f.belt, weekly: (cs && cs.bbc_weekly) || 20,
+        enrolled: await inMc(f.member_key), signed: !!f.signed_at, polo: await poloFor(f.polo_student) });
+    }
+
     // ---- Black Belt Club sign-ups feed for Mark's hub (coloured-belts-40). key is cb_settings.hook_key. ----
     // Returns new sign-ups to action on the hub's "my day / main" view. Pass { ack:[member_key,...] } to mark them picked up.
     if (body.action === 'bbc_feed') {
@@ -1749,11 +1787,15 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (!st || !st.hook_key || String(body.key || '') !== st.hook_key) return fail('Not allowed.', 403);
       if (Array.isArray(body.ack) && body.ack.length) {
         await db.from('cb_bbc_flow').update({ feed_seen_at: new Date().toISOString() }).in('member_key', body.ack.map(String).slice(0, 500));
+        await db.from('cb_mc_flow').update({ feed_seen_at: new Date().toISOString() }).in('token', body.ack.map(x => String(x).replace(/^mc:/, '')).slice(0, 500));
         return json({ ok: true, acked: body.ack.length });
       }
       const rows = await allRows(() => db.from('cb_bbc_flow').select('member_key, full_name, phone, email, signed_at, uniform_claim, sub_consent, day_id').eq('status', 'signed').is('feed_seen_at', null).order('signed_at'));
       const signups = (rows || []).map(f => ({ member_key: f.member_key, name: f.full_name, phone: f.phone, email: f.email,
         signed_at: f.signed_at, wants_uniform: !!f.uniform_claim, agreed_weekly: !!f.sub_consent, day_id: f.day_id }));
+      const mrows = await allRows(() => db.from('cb_mc_flow').select('token, member_key, full_name, signup_name, phone, signup_phone, email, signed_at, sub_consent, day_id').eq('status', 'signed').is('feed_seen_at', null).order('signed_at'));
+      for (const f of (mrows || [])) signups.push({ member_key: 'mc:' + f.token, name: (f.full_name || f.signup_name || '') + ' (Masters Club)', club: 'Masters Club', phone: f.signup_phone || f.phone, email: f.email,
+        signed_at: f.signed_at, wants_uniform: false, agreed_weekly: !!f.sub_consent, day_id: f.day_id });
       return json({ ok: true, signups });
     }
 
