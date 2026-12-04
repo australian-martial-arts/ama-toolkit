@@ -1438,6 +1438,13 @@ function spotUnder(e,self,root){ root=root||$('#floor'); for(const n of document
 function refreshPresent(){ const pz=document.getElementById('cbPresent'); if(pz && !pz.hidden) renderCbPresent(); }
 function dropMove(gi,g,from,to){ const s=state.groups[gi].slots, t=s[from]; s[from]=s[to]; s[to]=t; state.groups[gi].order='manual'; persistGroups(); render(); refreshPresent(); const rl=document.getElementById('rsLive'); if(rl && !rl.hidden) renderRsLive(); } // swap the two dots — lock the arrangement so it's never reflowed
 
+// black belt prep sessions this person went to (latest prep cycle), loaded once per day
+let PREP={_day:null,m:null};
+async function prepLoad(){ if(PREP._day===DAYID&&PREP.m) return PREP.m; try{ const {data}=await sb.rpc('cb_floor_prep',{p_day:DAYID}); PREP={_day:DAYID,m:data||{}}; }catch(e){ PREP={_day:DAYID,m:{}}; } return PREP.m; }
+function prepHtml(s){ const e=id2entry[s.id]; if(!PREP.m||PREP._day!==DAYID){ prepLoad().then(()=>{ if(state.sel===s.id){ const el=document.getElementById('prepBox'); if(el) el.outerHTML=prepHtml(s); } }); return '<div class="ovsec" id="prepBox"><div class="ovlabel">Prep sessions</div><div class="muted">Loading…</div></div>'; }
+  const ss=PREP.m[e]; if(!ss) return '<div class="ovsec" id="prepBox"><div class="ovlabel">Prep sessions</div><div class="muted">Not on the prep list</div></div>';
+  const went=ss.filter(x=>x.status==='present').length, fmt=d=>{ const t=new Date(d+'T12:00:00'); return t.toLocaleDateString('en-AU',{day:'numeric',month:'short'}); };
+  return `<div class="ovsec" id="prepBox"><div class="ovlabel">Prep sessions <span class="muted">${went} of ${ss.length}</span></div><div class="chips">${ss.map(x=>`<div class="chip"><span>Session ${x.n} · ${fmt(x.date)}</span><b style="color:${x.status==='present'?'#1a7a4c':x.status==='excused'?'#9a6b00':x.status==='absent'?'#b42318':'#8a8a8a'}">${x.status==='present'?'✓ Went':x.status==='excused'?'Excused':x.status==='absent'?'✗ Missed':'Not marked'}</b></div>`).join('')}</div></div>`; }
 function openProfile(id){
   const s=STUDENTS.find(x=>x.id===id); if(!s) return; state.sel=id;
   const role=state.role, full=role==='admin'||role==='super', hasScore=full||role==='master', hasOv=full||role==='sarah';
@@ -1462,6 +1469,7 @@ function openProfile(id){
         <div class="capline">${s.classes} classes since grading${currOf(s).min?` · min ${currOf(s).min} needed`:''} · last graded ${s.lastGap} wks ago</div>
         ${s.days.length?`<div class="ovsec"><div class="ovlabel">Training${packVal?` <span class="muted">${packVal}</span>`:''}</div>
           <div class="days">${DAYS.map(dn=>`<span class="day ${s.days.includes(dn)?'on':''}">${dn[0]}</span>`).join('')}</div></div>`:''}
+        ${BBMODE()?prepHtml(s):''}
         <div class="ovsec"><div class="ovlabel">Membership</div>
           <div class="chips">
             <div class="chip"><span>Black Belt Club</span><b class="${s.bbc?'gold':''}">${s.bbc?'Member':s.bbcInv?'Invited':'Not a member'}</b></div>
@@ -2117,7 +2125,7 @@ async function openBbPresent(){ BBLEAD_AT=0; BBLEAD_SENT=''; setTimeout(()=>Prom
   const t=gradingInfo(state.grading||0).time, gi=Math.max(0, all.findIndex(G=>bbHM(G.from)===t));
   BBP={g: all.findIndex(G=>bbHM(G.from)===t)>=0 ? gi : Math.min(state.grading||0, all.length-1), i:0};
   const sl=bbSlots(all[BBP.g]), now=new Date().toLocaleTimeString('en-GB',{timeZone:'Australia/Sydney',hour:'2-digit',minute:'2-digit'});   // on the day: start at what's on now
-  sl.forEach((s,i)=>{ if(bbHM(s.time)<=now && DAYINFO && String(DAYINFO.grading_date||'')===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})) BBP.i=i; });
+  sl.forEach((s,i)=>{ if(bbHM(s.time)<=now && DAYINFO && String(DAYINFO.date||DAYINFO.grading_date||'').slice(0,10)===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})) BBP.i=i; });
   rsPresentInjectCSS(); bbInjectCSS();
   let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; el.dataset.bb='1'; renderBbPresent(); }
 function bbInjectCSS(){ if(document.getElementById('bbpCSS')) return; const st=document.createElement('style'); st.id='bbpCSS';
@@ -2248,7 +2256,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
       : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
   // how far behind the run sheet we are (shown to Mark and Tate): now vs this step's start time, on the grading day
   let behind='';
-  if((ME===MARK_EMAIL||isTate()) && DAYINFO && String(DAYINFO.grading_date||'')===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})){
+  if((ME===MARK_EMAIL||isTate()) && DAYINFO && String(DAYINFO.date||DAYINFO.grading_date||'').slice(0,10)===new Date().toLocaleDateString('en-CA',{timeZone:'Australia/Sydney'})){
     const hm=bbHM(s.time), now=new Date().toLocaleTimeString('en-GB',{timeZone:'Australia/Sydney',hour:'2-digit',minute:'2-digit'});
     if(/^\d\d:\d\d$/.test(hm)){ const mins=t=>+t.slice(0,2)*60+ +t.slice(3,5), d=mins(now)-mins(hm), over=d-(s.mins||0);
       behind = d<0 ? `<span class="bbp-late ok">${-d} min ahead</span>` : over>0 ? `<span class="bbp-late bad">${over} min behind</span>` : `<span class="bbp-late ok">On time</span>`; } }
