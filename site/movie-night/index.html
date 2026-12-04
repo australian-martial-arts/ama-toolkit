@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Black Belt Movie Night · Australian Martial Arts Academy</title>
+<link rel="icon" href="/icons/ama-id-cards.png">
+<script src="/config.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --night:#0E0E0E; --gold:#FFD200; --paper:#FFFFFF; --ink:#1c1c1c; --muted:#6b675e; --line:#E3DFD5; --ok:#1F7A45; --err:#B3261E; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #F2F0EB; color: var(--ink); font-family: Inter, Arial, sans-serif; -webkit-text-size-adjust: 100%; }
+  header { background: var(--night); color: #fff; text-align: center; padding: 26px 20px 30px; }
+  header img { width: 60px; height: auto; display: block; margin: 0 auto 14px; }
+  header .kick { font: 700 11px Inter, Arial, sans-serif; letter-spacing: .32em; color: var(--gold); text-transform: uppercase; }
+  header h1 { font-family: Oswald, "Arial Narrow", Arial, sans-serif; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; font-size: 34px; line-height: 1.05; margin: 8px 0 0; }
+  main { max-width: 520px; margin: -14px auto 0; padding: 0 14px 40px; }
+  .card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 22px 20px; margin-bottom: 14px; }
+  .facts { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; font-size: 16px; }
+  .facts dt { font: 700 11px Inter, Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); padding-top: 4px; }
+  .facts dd { margin: 0; font-weight: 600; }
+  h2 { font-family: Oswald, "Arial Narrow", Arial, sans-serif; font-weight: 600; font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 15px; line-height: 1.5; }
+  .choice { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .choice button { font: 700 16px Inter, Arial, sans-serif; border-radius: 12px; padding: 16px 10px; cursor: pointer; border: 2px solid var(--line); background: #fff; color: var(--ink); }
+  .choice button.yes.on { background: var(--night); color: var(--gold); border-color: var(--night); }
+  .choice button.no.on { background: #fff; border-color: var(--ink); }
+  .row { margin-top: 20px; }
+  .label { font: 700 11px Inter, Arial, sans-serif; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); margin-bottom: 8px; }
+  .step { display: flex; align-items: center; gap: 0; border: 2px solid var(--line); border-radius: 12px; width: max-content; overflow: hidden; }
+  .step button { width: 54px; height: 50px; font: 600 24px Inter, Arial, sans-serif; background: #fff; border: 0; cursor: pointer; color: var(--ink); }
+  .step button:disabled { color: #ccc; cursor: default; }
+  .step output { min-width: 70px; text-align: center; font: 700 22px Inter, Arial, sans-serif; }
+  .hint { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  input[type=text], input[type=email], textarea { width: 100%; font: 16px Inter, Arial, sans-serif; border: 2px solid var(--line); border-radius: 10px; padding: 12px; background: #fff; color: var(--ink); }
+  input:focus, textarea:focus { outline: none; border-color: var(--ink); }
+  textarea { min-height: 70px; resize: vertical; }
+  .save { margin-top: 20px; width: 100%; font: 700 16px Inter, Arial, sans-serif; letter-spacing: .06em; color: var(--gold); background: var(--night); border: 0; border-radius: 12px; padding: 16px; cursor: pointer; }
+  .save[disabled] { opacity: .5; cursor: default; }
+  .msg { margin-top: 12px; font-size: 14px; text-align: center; min-height: 1.2em; }
+  .msg.err { color: var(--err); }
+  .done { display: none; text-align: center; }
+  .done.show { display: block; }
+  .done .big { font-family: Oswald, Arial, sans-serif; font-weight: 700; font-size: 28px; text-transform: uppercase; letter-spacing: .03em; margin: 4px 0 6px; }
+  .done .tick { width: 54px; height: 54px; border-radius: 50%; background: var(--gold); color: var(--night); display: flex; align-items: center; justify-content: center; margin: 0 auto 6px; font-size: 28px; font-weight: 700; }
+  .done p { color: var(--muted); margin: 0 0 16px; line-height: 1.5; }
+  .links { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  .links a, .links button { font: 600 14px Inter, Arial, sans-serif; color: var(--ink); background: #fff; border: 2px solid var(--line); border-radius: 999px; padding: 10px 16px; text-decoration: none; cursor: pointer; }
+  .hide { display: none !important; }
+  /* staff list */
+  .tot { display: flex; gap: 10px; margin-bottom: 14px; }
+  .tot div { flex: 1; background: var(--night); color: #fff; border-radius: 12px; padding: 14px; text-align: center; }
+  .tot b { display: block; font: 700 30px Oswald, Arial, sans-serif; color: var(--gold); }
+  .tot span { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 9px 6px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  td.n { text-align: center; font-weight: 700; }
+  tr.no td { color: var(--muted); }
+</style>
+</head>
+<body>
+<header>
+  <img src="https://www.australianmartialarts.com.au/wp-content/uploads/2019/12/logo1.png" alt="AMA">
+  <div class="kick">Black Belt Team</div>
+  <h1>Movie Night</h1>
+</header>
+<main>
+  <section class="card" id="details">
+    <dl class="facts">
+      <dt>When</dt><dd>Saturday 12 December, 5:30pm</dd>
+      <dt>Where</dt><dd>AMA Sydenham</dd>
+      <dt>Food</dt><dd>Pizza and drinks, around 6pm</dd>
+      <dt>Movie</dt><dd>To be announced</dd>
+    </dl>
+  </section>
+
+  <section class="card" id="form">
+    <h2 id="hi">Are you coming?</h2>
+    <p class="sub">Let us know so we order enough pizza. You can change your answer any time from this page.</p>
+    <div class="row hide" id="whoRow" style="margin-top:0;margin-bottom:18px">
+      <div class="label">Student's name</div>
+      <input type="text" id="name" autocomplete="name" placeholder="First and last name">
+      <div class="row" style="margin-top:12px"><div class="label">Email</div><input type="email" id="email" autocomplete="email" placeholder="you@example.com"></div>
+    </div>
+    <div class="choice">
+      <button class="yes" id="bYes" type="button">Yes, we'll be there</button>
+      <button class="no" id="bNo" type="button">Can't make it</button>
+    </div>
+    <div id="moreRow" class="hide">
+      <div class="row">
+        <div class="label">How many people are coming?</div>
+        <div class="step"><button type="button" id="minus" aria-label="Fewer">−</button><output id="cnt">1</output><button type="button" id="plus" aria-label="More">+</button></div>
+        <div class="hint">Count everyone, including the student.</div>
+      </div>
+      <div class="row">
+        <div class="label">Anything we should know? (optional)</div>
+        <textarea id="note" maxlength="300" placeholder="Dietary needs, arriving late…"></textarea>
+      </div>
+    </div>
+    <button class="save hide" id="save" type="button">Send RSVP</button>
+    <div class="msg" id="msg"></div>
+  </section>
+
+  <section class="card done" id="done">
+    <div class="tick">✓</div>
+    <div class="big" id="doneBig">You're in</div>
+    <p id="doneTxt"></p>
+    <div class="links">
+      <a id="cal" class="hide" target="_blank" rel="noopener">Add to Google Calendar</a>
+      <a id="ics" class="hide" download="ama-movie-night.ics">Add to Apple / Outlook</a>
+      <button type="button" id="change">Change my answer</button>
+    </div>
+  </section>
+
+  <section id="staff" class="hide"></section>
+</main>
+
+<script>
+(function(){
+  var CFG = window.TOOLKIT_CONFIG || {};
+  var EVENT = 'bb-movie-2026-12';
+  var q = new URLSearchParams(location.search);
+  var contact = (q.get('c') || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+  if (/^\{\{|contact/i.test(q.get('c') || '')) contact = '';   // merge tag not filled in
+  var first = (q.get('n') || '').trim(); if (/\{\{/.test(first)) first = '';
+  var $ = function(id){ return document.getElementById(id); };
+  var state = { going: null, people: 1 };
+  var KEY = 'rsvp_' + EVENT;
+
+  function rpc(name, body){
+    return fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/' + name, { method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + CFG.SUPABASE_KEY },
+      body: JSON.stringify(body) }).then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j && j.message || 'Something went wrong'); return j; }); });
+  }
+
+  // staff view: ?list=1 (needs a toolkit sign-in on this browser)
+  if (q.get('list')) { staffList(); return; }
+
+  if (first) $('hi').textContent = 'Are you coming, ' + first + '?';
+  if (!contact) $('whoRow').classList.remove('hide');
+  try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && !contact) { $('name').value = saved.name || ''; $('email').value = saved.email || ''; } } catch(e){}
+
+  function paint(){
+    $('bYes').classList.toggle('on', state.going === true);
+    $('bNo').classList.toggle('on', state.going === false);
+    $('moreRow').classList.toggle('hide', state.going !== true);
+    $('save').classList.toggle('hide', state.going === null);
+    $('cnt').textContent = state.people;
+    $('minus').disabled = state.people <= 1; $('plus').disabled = state.people >= 12;
+  }
+  $('bYes').onclick = function(){ state.going = true; paint(); };
+  $('bNo').onclick = function(){ state.going = false; paint(); };
+  $('minus').onclick = function(){ if (state.people > 1) state.people--; paint(); };
+  $('plus').onclick = function(){ if (state.people < 12) state.people++; paint(); };
+  $('change').onclick = function(){ $('done').classList.remove('show'); $('form').classList.remove('hide'); paint(); };
+
+  function send(note){
+    var name = contact ? first : $('name').value.trim(), email = contact ? '' : $('email').value.trim();
+    if (!contact && name.length < 2) { $('msg').className = 'msg err'; $('msg').textContent = 'Please add the student\'s name.'; $('name').focus(); return Promise.resolve(); }
+    $('save').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Sending…';
+    return rpc('event_rsvp_submit', { p_event: EVENT, p_contact: contact || null, p_name: name || null, p_email: email || null,
+        p_going: state.going, p_people: state.people, p_note: note })
+      .then(function(r){
+        try { localStorage.setItem(KEY, JSON.stringify({ name: name, email: email, going: r.going, people: r.people })); } catch(e){}
+        $('msg').textContent = ''; showDone(r);
+      })
+      .catch(function(e){ $('msg').className = 'msg err'; $('msg').textContent = 'That didn\'t send. Please try again. (' + e.message + ')'; })
+      .then(function(){ $('save').disabled = false; });
+  }
+  $('save').onclick = function(){ send(state.going ? $('note').value : null); };
+
+  function showDone(r){
+    $('form').classList.add('hide'); $('done').classList.add('show'); state.going = r.going; state.people = r.people || 1; if (r.note) $('note').value = r.note;
+    if (r.going) {
+      $('doneBig').textContent = 'You\'re in';
+      $('doneTxt').textContent = (r.people > 1 ? 'Pizza for ' + r.people + ' people. ' : 'Pizza for one. ') + 'See you Saturday 12 December at 5:30pm at AMA Sydenham.' + (r.people === 1 ? ' Bringing someone? Tap "Change my answer".' : '');
+      $('cal').classList.remove('hide'); $('ics').classList.remove('hide');
+    } else {
+      $('doneBig').textContent = 'Thanks for letting us know';
+      $('doneTxt').textContent = 'Sorry you can\'t make it. If plans change, tap below and switch to yes.';
+      $('cal').classList.add('hide'); $('ics').classList.add('hide');
+    }
+  }
+
+  // calendar links (Sat 12 Dec 2026, 5:30pm to 8:30pm Sydney time = 06:30 to 09:30 UTC)
+  var T = 'AMA Black Belt Movie Night', LOC = 'AMA Sydenham', DET = 'Pizza and drinks around 6pm. Movie to be announced.';
+  $('cal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(T) + '&dates=20261212T063000Z/20261212T093000Z&location=' + encodeURIComponent(LOC) + '&details=' + encodeURIComponent(DET);
+  $('ics').href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AMA//Movie Night//EN','BEGIN:VEVENT','UID:bb-movie-2026-12@train-ama.com','DTSTAMP:20261204T000000Z','DTSTART:20261212T063000Z','DTEND:20261212T093000Z','SUMMARY:' + T,'LOCATION:' + LOC,'DESCRIPTION:' + DET,'END:VEVENT','END:VCALENDAR'].join('\r\n'));
+
+  // one tap from the email: ?a=yes or ?a=no records the answer straight away
+  var a = (q.get('a') || '').toLowerCase();
+  if ((a === 'yes' || a === 'no') && (contact || ($('name').value || '').trim().length > 1)) {
+    state.going = a === 'yes'; paint(); send(null);
+  } else {
+    if (a === 'yes') state.going = true; else if (a === 'no') state.going = false;
+    paint();
+  }
+
+  function staffList(){
+    $('details').classList.add('hide'); $('form').classList.add('hide');
+    var el = $('staff'); el.classList.remove('hide'); el.innerHTML = '<div class="card">Loading…</div>';
+    var tok = null;
+    try { var s = JSON.parse(localStorage.getItem('sb-ptdrcxngaptcgswfbjhg-auth-token') || 'null'); tok = s && (s.access_token || (s.currentSession && s.currentSession.access_token)); } catch(e){}
+    if (!tok) { el.innerHTML = '<div class="card">Sign in to the AMA Toolkit on this browser first, then reload this page.</div>'; return; }
+    fetch(CFG.SUPABASE_URL + '/rest/v1/rpc/event_rsvp_list', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + tok }, body: JSON.stringify({ p_event: EVENT }) })
+      .then(function(r){ return r.json().then(function(j){ if (!r.ok) throw new Error(j && j.message || r.status); return j; }); })
+      .then(function(d){
+        var esc = function(s){ return String(s == null ? '' : s).replace(/[&<>"]/g, function(c){ return { '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]; }); };
+        el.innerHTML = '<div class="tot"><div><b>' + d.people + '</b><span>People</span></div><div><b>' + d.yes + '</b><span>Families yes</span></div><div><b>' + d.no + '</b><span>Can\'t come</span></div></div>' +
+          '<div class="card" style="padding:10px 12px"><table><tr><th>Name</th><th>Going</th><th style="text-align:center">People</th><th>Note</th></tr>' +
+          d.rows.map(function(r){ return '<tr class="' + (r.going ? '' : 'no') + '"><td>' + esc(r.name || r.contact_id) + (r.email ? '<br><small>' + esc(r.email) + '</small>' : '') + '</td><td>' + (r.going ? 'Yes' : 'No') + '</td><td class="n">' + (r.going ? r.people : '') + '</td><td>' + esc(r.note) + '</td></tr>'; }).join('') +
+          '</table></div>';
+      })
+      .catch(function(e){ el.innerHTML = '<div class="card">Couldn\'t load the list: ' + e.message + '</div>'; });
+  }
+})();
+</script>
+</body>
+</html>
