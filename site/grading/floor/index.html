@@ -198,16 +198,22 @@ body[data-role="signin"]{overflow:hidden}
 .pz-screen .bbp-combo{margin-top:16px;border-top:1px solid #2a312d;padding-top:12px}
 .pz-screen .bbp-combo-h{font-weight:700;color:#f5c518;font-size:18px;margin-bottom:8px}.pz-screen .bbp-combo-h span{color:#cdd5cd;margin-left:8px}
 .pz-screen .bbp-combo-l{display:flex;flex-wrap:wrap;gap:8px}
+.pz-screen .bbp-cq-now{display:flex;align-items:baseline;gap:14px;width:100%;text-align:left;background:#2e9d4c;color:#fff;border:0;border-radius:14px;padding:14px 18px;font-family:inherit;font-size:34px;font-weight:700;cursor:pointer}
+.pz-screen .bbp-cq-now small{font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.85}.pz-screen .bbp-cq-now em{margin-left:auto;font-style:normal;font-size:16px;opacity:.9}
+.pz-screen .bbp-cq-next{margin-top:8px;color:#a9b3ad;font-size:18px}.pz-screen .bbp-cq-next b{color:#e8ece9}
+.pz-screen .bbp-cq-all{color:#7fd6a2;font-size:22px;font-weight:700}
+.pz-screen .bbp-cq-undo{margin-top:8px;background:none;border:1px solid #3a443e;color:#a9b3ad;border-radius:999px;padding:5px 12px;font-family:inherit;font-size:14px;cursor:pointer}
 .pz-screen .bbp-combo-g{color:#a9b3ad;font-weight:700;font-size:14px;margin:10px 0 6px;text-transform:uppercase;letter-spacing:.05em}
 .pz-screen .bbp-combo.board{border-top:0;margin-top:0;padding-top:0;overflow:auto}
-.pz-screen .bbp-combo-l button{font:600 17px inherit;padding:9px 14px;border-radius:999px;border:1.5px solid #3a443e;background:#161b18;color:#e8ece9;cursor:pointer}
+.pz-screen .bbp-combo-l button{font-family:inherit;font-size:17px;font-weight:600;padding:9px 14px;border-radius:999px;border:1.5px solid #3a443e;background:#161b18;color:#e8ece9;cursor:pointer}
 .pz-screen .bbp-combo-l button.on{background:#2e9d4c;border-color:#2e9d4c;color:#fff}
+.pz-screen .spot.kcur .dot{box-shadow:0 0 0 5px #f5c518;animation:kcur 1.2s ease-in-out infinite alternate}@keyframes kcur{to{box-shadow:0 0 0 9px rgba(245,197,24,.35)}}
 .pz-screen .spot.kdone .dot{box-shadow:0 0 0 4px #2e9d4c;position:relative}
 .pz-screen .spot.kdone .dot::after{content:'✓';position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;background:#2e9d4c;color:#fff;font-size:14px;display:flex;align-items:center;justify-content:center}
-.sm-stack{position:fixed;left:16px;bottom:16px;z-index:20000;display:flex;flex-direction:column;gap:10px;pointer-events:none;max-width:min(440px,90vw)}
-.sm-card{pointer-events:auto;background:#fff8d6;color:#1c1c1c;border:2px solid #f2b705;border-radius:14px;padding:12px 40px 12px 14px;box-shadow:0 10px 30px rgba(0,0,0,.3);position:relative;animation:smIn .2s ease-out;font-size:20px;line-height:1.3}
-.sm-card b{display:block;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#7a5c00;margin-bottom:2px}
-.sm-card button{position:absolute;top:6px;right:8px;border:0;background:none;font-size:20px;cursor:pointer;color:#7a5c00}
+.sm-stack{position:fixed;left:50%;top:18px;transform:translateX(-50%);z-index:20000;display:flex;flex-direction:column;gap:12px;pointer-events:none;width:min(760px,94vw)}
+.sm-card{pointer-events:auto;background:#fff3b0;color:#1c1c1c;border:4px solid #f2b705;border-radius:20px;padding:20px 64px 20px 24px;box-shadow:0 16px 50px rgba(0,0,0,.45);position:relative;animation:smIn .25s ease-out;font-size:clamp(28px,3.4vw,44px);font-weight:700;line-height:1.2}
+.sm-card b{display:block;font-size:clamp(15px,1.6vw,20px);letter-spacing:.08em;text-transform:uppercase;color:#7a5c00;margin-bottom:6px}
+.sm-card button{position:absolute;top:10px;right:12px;border:0;background:rgba(0,0,0,.08);border-radius:50%;width:44px;height:44px;font-size:24px;cursor:pointer;color:#7a5c00}
 @keyframes smIn{from{transform:translateY(12px);opacity:0}to{transform:none;opacity:1}}
 .sm-compose{position:fixed;inset:0;z-index:20010;background:rgba(0,0,0,.35);display:grid;place-items:center;padding:16px}
 .sm-compose .box{background:#fff;color:#1c1c1c;border-radius:16px;padding:18px;width:min(460px,96vw)}
@@ -2226,7 +2232,17 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
   const chip=p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`;
   const cHead=`${isBoard?'Board breaking done':'Kick combo done'} <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span>`;
-  const combo=cPeople.length?`<div class="bbp-combo${isBoard?' board':''}"><div class="bbp-combo-h">${cHead}</div>${isBoard&&cLines.length>1
+  // kick combo: one person at a time, in floor order (as seen from the front, front row first, left to right); tap when they've done it
+  let comboQ='', comboCur=null;
+  if(!isBoard && cPeople.length){ const where={};
+    cLines.forEach((g,li)=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
+      lay.forEach((id,i)=>{ if(id!=null&&pos[i]) where[id]={li, y:100-pos[i].y, x:100-pos[i].x}; }); });
+    const ord=cPeople.slice().sort((a,b)=>{ const A=where[a.id]||{li:99,y:0,x:0}, B=where[b.id]||{li:99,y:0,x:0}; return A.li-B.li || (B.y-A.y) || (A.x-B.x); });
+    const isD=p=>cDone.has(id2entry[p.id]), left=ord.filter(p=>!isD(p)), cur=left[0], nxt=left[1], last=ord.filter(isD).pop(); comboCur=cur?cur.id:null;
+    comboQ=`<div class="bbp-combo"><div class="bbp-combo-h">Kick combo <span>${ord.length-left.length}/${ord.length} done</span></div>
+      ${cur?`<button class="bbp-cq-now" data-ce="${esc(id2entry[cur.id]||'')}"><small>Now</small>${esc(floorName(cur))}<em>Tap when done ✓</em></button>${nxt?`<div class="bbp-cq-next">Next: <b>${esc(floorName(nxt))}</b></div>`:''}`:'<div class="bbp-cq-all">✓ Everyone has done their kick combo</div>'}
+      ${last?`<button class="bbp-cq-undo" data-ce="${esc(id2entry[last.id]||'')}">↶ Undo ${esc(floorName(last))}</button>`:''}</div>`; }
+  const combo=comboQ ? comboQ : cPeople.length?`<div class="bbp-combo${isBoard?' board':''}"><div class="bbp-combo-h">${cHead}</div>${isBoard&&cLines.length>1
       ? cLines.map(g=>{ const ps=g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean); return ps.length?`<div class="bbp-combo-g">${esc(lineName(g))}${g.target?' · '+esc(g.target):''}</div><div class="bbp-combo-l">${ps.map(chip).join('')}</div>`:''; }).join('')
       : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
@@ -2249,7 +2265,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   tkPaint();
   el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const on=!cDone.has(e); on?cDone.add(e):cDone.delete(e); renderBbPresent(); bbDoneSend(cKey,e,on); });
-  if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])));
+  if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>{ sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])); sp.classList.toggle('kcur', +sp.dataset.s===comboCur); });
   savePos();   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
   bbFit(el); }
