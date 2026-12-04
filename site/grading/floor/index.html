@@ -2256,13 +2256,16 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
   const floor=comb ? comb : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
-  const isBoard=/board breaking/i.test(s.title);   // board breaking: a list of everyone breaking, by line, to mark off
+  const isAward=/award ceremony/i.test(s.title);   // certificates: everyone on this grading, in kick-combo floor order, one at a time
+  const isBoard=/board breaking/i.test(s.title)||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
   const KC=/kick combination of|combination kick of|kick combo of choice/i, hasChoice=isBoard||s.items.some(x=>KC.test(x.t||'')||(x.sub||[]).some(y=>KC.test(y)));   // only kick combos (not one-step 'of your choice')
   let cLines=hasChoice?bbLinesFor(s.title,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
   if(isBoard && (!cLines.length || /all groups/i.test(s.title))){ cLines=state.groups.filter(g=>lineGrading(g).idx===bbGIdx(G) && g.slots.some(v=>v!=null));
     const am=s.title.match(/all\s+(\d+(?:st|nd|rd|th))\s+dans?/i);   // "All 2nd Dans": only lines going for that Dan (2nd Dan and its levels)
     if(am){ const want=am[1].toLowerCase()+' dan'; cLines=cLines.filter(g=>g.slots.map(byId).filter(Boolean).some(p=>bbRankNorm(p.target||'').startsWith(want))); } }
-  const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
+  if(isAward) cLines=state.groups.filter(g=>lineGrading(g).idx===bbGIdx(G) && g.slots.some(v=>v!=null));
+  const cFailed=isAward?cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(p=>p&&p.result==='fail')):[];
+  const cPeople=cLines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean)).filter(p=>!(isAward&&p.result==='fail'));
   const chip=p=>`<button data-ce="${esc(id2entry[p.id]||'')}" class="${cDone.has(id2entry[p.id])?'on':''}">${cDone.has(id2entry[p.id])?'✓ ':''}${esc(floorName(p))}</button>`;
   const cHead=`${isBoard?'Board breaking done':'Kick combo done'} <span>${cPeople.filter(p=>cDone.has(id2entry[p.id])).length}/${cPeople.length}</span>`;
   // kick combo: one person at a time, in floor order (as seen from the front: left to right, front then back in each column); tap when they've done it
@@ -2279,11 +2282,11 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
       lay.forEach((id,i)=>{ if(id!=null&&pos[i]) where[id]={li, y:100-pos[i].y, x:100-pos[i].x}; }); });
     const ord=cPeople.slice().sort((a,b)=>{ const A=where[a.id]||{li:99,y:0,x:0}, B=where[b.id]||{li:99,y:0,x:0}; const ra=Math.round(A.y/15), rb=Math.round(B.y/15), ca=Math.round(A.x/8), cb=Math.round(B.x/8); return A.li-B.li || (ca-cb) || (rb-ra) || (A.x-B.x); });   // column by column, left to right: the front person, then the one behind them
     const isD=p=>cDone.has(id2entry[p.id]), left=ord.filter(p=>!isD(p)), cur=left[0], nxt=left[1], last=ord.filter(isD).pop(); comboCur=cur?cur.id:null;
-    const belt=p=>String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1'), what=isBoard?'Board breaking':'Kick combo', lineOf=p=>{ const g=cLines[(where[p.id]||{}).li]; return g&&cLines.length>1?lineName(g):''; };
+    const belt=p=>String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1'), what=isAward?'Certificates':isBoard?'Board breaking':'Kick combo', lineOf=p=>{ const g=cLines[(where[p.id]||{}).li]; return g&&cLines.length>1?lineName(g):''; }, failNote=cFailed.length?`<div class="bbp-cq-next" style="color:#e0786f">No certificate (failed): <b>${cFailed.map(p=>esc(floorName(p))).join(', ')}</b></div>`:'';
     comboQ=`<div class="bbp-combo${isBoard?' big':''}"><div class="bbp-combo-h">${what} <span>${ord.length-left.length}/${ord.length} done</span></div>
       ${cur&&isBoard&&(!last||belt(last)!==belt(cur))?`<div class="bbp-cq-belt">${last?'Belt change → ':''}${esc(belt(cur))}</div>`:''}
-      ${cur?`<button class="bbp-cq-now" data-ce="${esc(id2entry[cur.id]||'')}"><small>Now${lineOf(cur)?' · '+esc(lineOf(cur)):''}${isBoard?' · '+esc(belt(cur)):''}</small>${esc(floorName(cur))}<em>Tap when done ✓</em></button>${nxt?`<div class="bbp-cq-next">Next: <b>${esc(floorName(nxt))}</b>${isBoard&&belt(nxt)!==belt(cur)?` <span class="bbp-cq-bc">belt change → ${esc(belt(nxt))}</span>`:lineOf(nxt)&&lineOf(nxt)!==lineOf(cur)?' · '+esc(lineOf(nxt)):''}</div>`:''}`:`<div class="bbp-cq-all">✓ Everyone has done their ${isBoard?'board break':'kick combo'}</div>`}
-      ${last?`<button class="bbp-cq-undo" data-ce="${esc(id2entry[last.id]||'')}">↶ Undo ${esc(floorName(last))}</button>`:''}</div>`; }
+      ${cur?`<button class="bbp-cq-now" data-ce="${esc(id2entry[cur.id]||'')}"><small>Now${lineOf(cur)?' · '+esc(lineOf(cur)):''}${isBoard?' · '+esc(belt(cur)):''}</small>${esc(isAward?cur.name:floorName(cur))}<em>${isAward?'Tap when handed out ✓':'Tap when done ✓'}</em></button>${nxt?`<div class="bbp-cq-next">Next: <b>${esc(floorName(nxt))}</b>${isBoard&&belt(nxt)!==belt(cur)?` <span class="bbp-cq-bc">belt change → ${esc(belt(nxt))}</span>`:lineOf(nxt)&&lineOf(nxt)!==lineOf(cur)?' · '+esc(lineOf(nxt)):''}</div>`:''}`:`<div class="bbp-cq-all">✓ ${isAward?'Every certificate handed out':'Everyone has done their '+(isBoard?'board break':'kick combo')}</div>`}
+      ${last?`<button class="bbp-cq-undo" data-ce="${esc(id2entry[last.id]||'')}">↶ Undo ${esc(floorName(last))}</button>`:''}${failNote}</div>`; }
   const combo=comboQ ? comboQ : cPeople.length?`<div class="bbp-combo${isBoard?' board':''}"><div class="bbp-combo-h">${cHead}</div>${isBoard&&cLines.length>1
       ? cLines.map(g=>{ const ps=g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean); return ps.length?`<div class="bbp-combo-g">${esc(lineName(g))}${g.target?' · '+esc(g.target):''}</div><div class="bbp-combo-l">${ps.map(chip).join('')}</div>`:''; }).join('')
       : `<div class="bbp-combo-l">${cPeople.map(chip).join('')}</div>`}</div>`:'';
