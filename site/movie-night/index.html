@@ -139,8 +139,9 @@
   }
 
   // staff view: ?list=1 (needs a toolkit sign-in on this browser)
-  if (q.get('list')) { staffList(); return; }
+  if (q.get('list')) { location.replace('/movie-night/responses/'); return; }
 
+  var full = first; first = first.split(/\s+/)[0] || '';   // the link may carry the full name; greet by first name
   if (first) $('hi').textContent = 'Are you coming, ' + first + '?';
   if (!contact) $('whoRow').classList.remove('hide');
   try { var saved = JSON.parse(localStorage.getItem(KEY) || 'null'); if (saved && !contact) { $('name').value = saved.name || ''; $('email').value = saved.email || ''; } } catch(e){}
@@ -160,7 +161,7 @@
   $('change').onclick = function(){ $('done').classList.remove('show'); $('form').classList.remove('hide'); paint(); };
 
   function send(note){
-    var name = contact ? first : $('name').value.trim(), email = contact ? '' : $('email').value.trim();
+    var name = contact ? full : $('name').value.trim(), email = contact ? '' : $('email').value.trim();
     if (!contact && name.length < 2) { $('msg').className = 'msg err'; $('msg').textContent = 'Please add the student\'s name.'; $('name').focus(); return Promise.resolve(); }
     $('save').disabled = true; $('msg').className = 'msg'; $('msg').textContent = 'Sending…';
     return rpc('event_rsvp_submit', { p_event: EVENT, p_contact: contact || null, p_name: name || null, p_email: email || null,

@@ -164,7 +164,8 @@ function draw(a) {
   const groups = [
     ['Gradings', [
       (a.prep.length || a.cb.length || a.card.length) && { href: 'grading/', icon: 'belt', name: 'Gradings', meta: 'Coloured belts and every program, Black Belt Gradings and ID cards' },
-      (a.cb.includes('admin') || a.cb.includes('days') || a.cb.includes('settings')) && { href: 'grading/helpers/admin/', icon: 'helpers', name: 'Grading Helpers', meta: 'Open grading days for helpers and invite black belts to sign up' }]],
+      (a.cb.includes('admin') || a.cb.includes('days') || a.cb.includes('settings')) && { href: 'grading/helpers/admin/', icon: 'helpers', name: 'Grading Helpers', meta: 'Open grading days for helpers and invite black belts to sign up' },
+      (a.cb.includes('admin') || a.cb.includes('days')) && { href: 'movie-night/responses/', icon: 'helpers', name: 'Movie Night RSVPs', meta: 'Black belt movie night, Sat 12 Dec: who is coming and how many for pizza' }]],
     ['Members', [a.aw.length > 0 && { href: 'awards/', icon: 'medal', name: 'Long service awards', meta: 'Who reaches 5, 10, 15 years and more in time for the December order' }]],
     ['Dojang TV', [
       (a.party || a.remote) && { href: a.party ? 'tv/edit/' : 'tv/remote/', icon: 'tv', name: 'TV', meta: a.edit ? 'Photos, videos and notices on the big screen' : 'Birthday posters and messages on the big screen',

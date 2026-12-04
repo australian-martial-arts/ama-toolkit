@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Movie Night RSVPs · AMA Toolkit</title>
+<link rel="icon" href="/icons/ama-id-cards.png">
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/hub-signin.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --night:#0E0E0E; --gold:#FFD200; --ink:#1c1c1c; --muted:#6b675e; --line:#E3DFD5; --err:#B3261E; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F2F0EB; color: var(--ink); font-family: Inter, Arial, sans-serif; }
+  header { background: var(--night); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  header a.back { color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; opacity: .8; }
+  header h1 { font: 700 20px Oswald, Arial, sans-serif; letter-spacing: .04em; text-transform: uppercase; margin: 0; flex: 1; }
+  header .live { font-size: 12px; color: var(--gold); }
+  main { max-width: 900px; margin: 0 auto; padding: 16px 14px 60px; }
+  .tot { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+  .tot div { background: var(--night); color: #fff; border-radius: 12px; padding: 14px; text-align: center; }
+  .tot b { display: block; font: 700 34px Oswald, Arial, sans-serif; color: var(--gold); line-height: 1.1; }
+  .tot span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bar input[type=search] { flex: 1; min-width: 160px; }
+  input, select, textarea { font: 15px Inter, Arial, sans-serif; border: 1.5px solid var(--line); border-radius: 8px; padding: 9px 10px; background: #fff; color: var(--ink); }
+  button { font: 600 14px Inter, Arial, sans-serif; border-radius: 8px; padding: 9px 14px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.pri { background: var(--night); color: var(--gold); border-color: var(--night); }
+  .seg button.on { background: var(--night); color: #fff; border-color: var(--night); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+  td.n { text-align: center; font-weight: 700; font-size: 16px; }
+  tr.no td { color: var(--muted); }
+  .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 9px; border-radius: 999px; }
+  .pill.y { background: #E5F3EA; color: #1F7A45; } .pill.n { background: #F1EFEA; color: var(--muted); }
+  small { color: var(--muted); }
+  .acts button { padding: 5px 9px; font-size: 12px; }
+  .msg { padding: 30px; text-align: center; color: var(--muted); }
+  .err { color: var(--err); }
+  dialog { border: 0; border-radius: 14px; padding: 20px; width: min(420px, 92vw); }
+  dialog::backdrop { background: rgba(0,0,0,.45); }
+  dialog h2 { font: 700 20px Oswald, Arial, sans-serif; margin: 0 0 14px; }
+  dialog label { display: block; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 12px 0 6px; }
+  dialog input, dialog textarea, dialog select { width: 100%; }
+  dialog .row { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+  .link { font-size: 13px; color: var(--muted); margin-top: 8px; word-break: break-all; }
+  @media (max-width: 600px) { td.em, th.em { display: none; } }
+</style>
+</head>
+<body>
+<header><a class="back" href="/">‹ Toolkit</a><h1>Movie Night RSVPs</h1><span class="live" id="live"></span></header>
+<main id="main"><div class="msg">Loading…</div></main>
+
+<dialog id="dlg"><form method="dialog" id="frm">
+  <h2 id="dlgT">Add RSVP</h2>
+  <label>Name</label><input id="fName" required placeholder="Student's name">
+  <label>Coming?</label><select id="fGoing"><option value="1">Yes</option><option value="0">No</option></select>
+  <label>How many people</label><input id="fPeople" type="number" min="1" max="12" value="1">
+  <label>Note</label><textarea id="fNote" rows="2"></textarea>
+  <div class="row"><button type="button" id="fDel" hidden style="margin-right:auto;color:var(--err)">Delete</button><button type="button" id="fCancel">Cancel</button><button class="pri" id="fSave">Save</button></div>
+</form></dialog>
+
+<script>
+const CFG = window.TOOLKIT_CONFIG, EVENT = 'bb-movie-2026-12';
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+let DATA = null, filter = 'all', search = '', editing = null;
+
+async function load(){
+  const { data, error } = await sb.rpc('event_rsvp_list', { p_event: EVENT });
+  if (error) { $('main').innerHTML = `<div class="card msg err">${esc(/not allowed/.test(error.message) ? 'Your login can\'t see RSVPs. Ask an admin for grading days access.' : error.message)}</div>`; return; }
+  DATA = data; $('live').textContent = 'Updated ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); draw();
+}
+function draw(){
+  const d = DATA, q = search.toLowerCase();
+  const rows = d.rows.filter(r => (filter === 'all' || (filter === 'yes') === r.going) && (!q || (r.name || '').toLowerCase().includes(q) || (r.note || '').toLowerCase().includes(q)));
+  const keep = document.activeElement && document.activeElement.id === 'q';
+  $('main').innerHTML = `
+    <div class="tot"><div><b>${d.people}</b><span>People coming</span></div><div><b>${d.yes}</b><span>Said yes</span></div><div><b>${d.no}</b><span>Can't come</span></div></div>
+    <div class="card">
+      <div class="bar">
+        <input type="search" id="q" placeholder="Search names or notes" value="${esc(search)}">
+        <span class="seg"><button data-f="all" class="${filter==='all'?'on':''}">All</button> <button data-f="yes" class="${filter==='yes'?'on':''}">Yes</button> <button data-f="no" class="${filter==='no'?'on':''}">No</button></span>
+        <button id="add" class="pri">+ Add</button>
+        <button id="csv">Download</button>
+      </div>
+      <div class="link">RSVP page for families: app.train-ama.com/movienight</div>
+    </div>
+    <div class="card" style="padding:4px 10px">
+      ${rows.length ? `<table><tr><th>Name</th><th>Coming</th><th style="text-align:center">People</th><th>Note</th><th class="em">Replied</th><th></th></tr>
+      ${rows.map(r => `<tr class="${r.going ? '' : 'no'}"><td><b>${esc(r.name || 'No name')}</b>${r.staff ? ' <small>(added by staff)</small>' : ''}</td>
+        <td><span class="pill ${r.going ? 'y' : 'n'}">${r.going ? 'Yes' : 'No'}</span></td><td class="n">${r.going ? r.people : ''}</td>
+        <td>${esc(r.note)}</td><td class="em"><small>${new Date(r.at).toLocaleString([], { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}</small></td>
+        <td class="acts"><button data-e="${r.id}">Edit</button></td></tr>`).join('')}</table>` : '<div class="msg">No RSVPs yet.</div>'}
+    </div>`;
+  $('q').oninput = e => { search = e.target.value; draw(); };
+  if (keep) { const i = $('q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { filter = b.dataset.f; draw(); });
+  document.querySelectorAll('[data-e]').forEach(b => b.onclick = () => openDlg(DATA.rows.find(r => r.id == b.dataset.e)));
+  $('add').onclick = () => openDlg(null);
+  $('csv').onclick = downloadCsv;
+}
+function openDlg(r){
+  editing = r; $('dlgT').textContent = r ? 'Edit RSVP' : 'Add RSVP';
+  $('fName').value = r ? (r.name || '') : ''; $('fGoing').value = !r || r.going ? '1' : '0';
+  $('fPeople').value = r && r.going ? r.people : 1; $('fNote').value = r ? (r.note || '') : ''; $('fDel').hidden = !r;
+  $('dlg').showModal(); $('fName').focus();
+}
+$('fCancel').onclick = () => $('dlg').close();
+$('fGoing').onchange = () => { $('fPeople').disabled = $('fGoing').value === '0'; };
+$('frm').onsubmit = async e => { e.preventDefault();
+  const { error } = await sb.rpc('event_rsvp_staff_save', { p_event: EVENT, p_id: editing ? editing.id : null, p_name: $('fName').value, p_going: $('fGoing').value === '1', p_people: +$('fPeople').value || 1, p_note: $('fNote').value });
+  if (error) return alert(error.message);
+  $('dlg').close(); load(); };
+$('fDel').onclick = async () => { if (!editing || !confirm('Delete this RSVP?')) return;
+  const { error } = await sb.rpc('event_rsvp_staff_delete', { p_event: EVENT, p_id: editing.id }); if (error) return alert(error.message);
+  $('dlg').close(); load(); };
+function downloadCsv(){
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const lines = [['Name','Coming','People','Note','Email','Replied'].map(q).join(',')].concat(DATA.rows.map(r => [r.name, r.going ? 'Yes' : 'No', r.going ? r.people : 0, r.note, r.email, r.at].map(q).join(',')));
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' })); a.download = 'movie-night-rsvps.csv'; a.click();
+}
+(async () => {
+  try { if (window.AmaHub && AmaHub.recheck) await AmaHub.recheck({ sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY }); } catch (e) {}
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('main').innerHTML = '<div class="card msg">Sign in on the <a href="/">AMA Toolkit</a> first, then come back here.</div>'; return; }
+  await load(); setInterval(() => { if (!$('dlg').open) load(); }, 30000);
+})();
+</script>
+</body>
+</html>
