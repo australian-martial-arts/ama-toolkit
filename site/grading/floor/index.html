@@ -2137,7 +2137,10 @@ function bbTicks(g,i){ const m=bbTicksAll(), k=g+'|'+i; return m[k]||(m[k]=new S
 let BBTK_PEND=0, BBTK_LAST=0;
 async function bbTickSend(key,k,on){ if(!DAYID) return; BBTK_PEND++; try{ const {data,error}=await sb.rpc('cb_bb_tick',{p_day:DAYID,p_key:key,p_k:k,p_on:on}); if(!error&&Array.isArray(data)){ bbTicksAll()[key]=new Set(data); bbTicksSave(); } }catch(e){} finally{ BBTK_PEND--; BBTK_LAST=Date.now(); } }
 // Sarah leads: wherever her Present is, everyone else's Present jumps there when she moves (they can look around in between)
-const bbIsLead=()=>state.role==='sarah';
+// Sarah is her own login (Hakan's login also uses the Sarah screen, but he isn't the lead and can message her)
+const SARAH_EMAIL='hub-412185504@staff.amatoolkit.local';
+const isSarah=()=>ME===SARAH_EMAIL;
+const bbIsLead=()=>isSarah();
 let BBLEAD_SENT='', BBLEAD_AT=0;
 function bbLeadSend(){ if(!bbIsLead()||!DAYID) return; const k=BBP.g+'|'+BBP.i; if(k===BBLEAD_SENT) return; BBLEAD_SENT=k;
   try{ sb.rpc('cb_bb_present_set',{p_day:DAYID,p_g:BBP.g,p_i:BBP.i}).then(()=>{},()=>{}); }catch(e){} }
@@ -2499,7 +2502,7 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
 // ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
-const canMsgSarah=()=>state.role!=='sarah'&&state.role!=='signin'&&state.role!=='staff';
+const canMsgSarah=()=>!isSarah()&&state.role!=='signin'&&state.role!=='staff';
 const smFrom=()=>{ try{ return localStorage.getItem('cb_floor_msg_from')||''; }catch(e){ return ''; } };
 const myFirst=()=>{ const n=(ME||'').split('@')[0].split(/[._-]/)[0]; return n?n[0].toUpperCase()+n.slice(1):''; };
 function openMsgSarah(){ document.querySelectorAll('.sm-compose').forEach(x=>x.remove());
@@ -2514,7 +2517,7 @@ function openMsgSarah(){ document.querySelectorAll('.sm-compose').forEach(x=>x.r
   w.querySelector('.go').onclick=()=>send(ta.value); w.querySelector('.x').onclick=()=>w.remove();
   w.onclick=e=>{ if(e.target===w) w.remove(); }; document.body.appendChild(w); ta.focus(); }
 let SM_LAST=null, lastMsgCheck=0;
-async function msgCheck(){ if(state.role!=='sarah'||!DAYID||Date.now()-lastMsgCheck<2500) return; lastMsgCheck=Date.now();
+async function msgCheck(){ if(!isSarah()||!DAYID||Date.now()-lastMsgCheck<2500) return; lastMsgCheck=Date.now();
   try{ const {data}=await sb.rpc('cb_floor_msgs_get',{p_day:DAYID,p_after:SM_LAST||0}); if(!Array.isArray(data)) return;
     const first=SM_LAST==null; data.forEach(m=>{ SM_LAST=Math.max(SM_LAST||0,m.id); if(!first||Date.now()/1000-m.at<120) smShow(m); }); if(first&&SM_LAST==null) SM_LAST=0; }catch(e){} }
 function smShow(m){ let st=document.querySelector('.sm-stack'); if(!st){ st=document.createElement('div'); st.className='sm-stack'; document.body.appendChild(st); }
