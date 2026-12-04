@@ -553,6 +553,16 @@ body.stand .stand-tag{display:inline}
 .co-state svg{width:15px;height:15px}
 /* Floor-staff screen: group counts + helper assignment */
 #staffView{padding-top:16px;padding-bottom:40px}
+.ct-now{display:flex;align-items:center;gap:18px;width:100%;margin:12px 0 6px;padding:18px 24px;border:0;border-radius:14px;background:#2e9e4f;color:#fff;cursor:pointer;text-align:left;font-family:inherit}
+.ct-now small{font-size:13px;letter-spacing:.06em;text-transform:uppercase;opacity:.85;font-weight:700}
+.ct-now b{font-size:clamp(28px,5vw,52px);flex:1}.ct-now em{font-style:normal;font-weight:700;opacity:.9}
+.ct-next{font-size:20px;margin:4px 0 14px;opacity:.85}.ct-bc{background:#e8b10f;color:#111;border-radius:6px;padding:2px 8px;font-size:15px;font-weight:700}
+.ct-all{font-size:22px;font-weight:700;color:#3fbf6a;margin:14px 0}
+.ct-row{display:flex;align-items:center;gap:10px;cursor:pointer}.ct-row.ct-cur{outline:2px solid #2e9e4f}
+.ct-n{min-width:26px;text-align:right;opacity:.55;font-weight:700}
+.ct-row.ct-fail{opacity:.6;cursor:default}.ct-row.ct-fail b{text-decoration:line-through}
+.ct-pf{margin-left:auto;border:1px solid #d0453a;color:#d0453a;background:transparent;border-radius:8px;padding:6px 10px;font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ct-pf.on,.ct-pf.sure{background:#d0453a;color:#fff}
 .cv-top{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-bottom:12px}.cv-top h2{margin:0;font-family:var(--fd);font-size:22px}.cv-top .cv-n{color:var(--muted);font-weight:600}
 .cv-top .inp{flex:1;min-width:200px}.cv-seg{display:flex;gap:4px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:3px}.cv-seg button{border:0;background:none;padding:7px 12px;border-radius:8px;font-weight:700;color:var(--muted);cursor:pointer}.cv-seg button.on{background:var(--card,#fff);color:var(--ink)}
 .cv-bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden;margin-bottom:14px}.cv-bar i{display:block;height:100%;background:var(--accent,#1f8a4c)}
@@ -1079,6 +1089,44 @@ function renderCheckinView(){
     if(arriving && s0 && !s0.paid) setTimeout(()=>toast(`${s0.name.split(' ')[0]} hasn't paid.`, 8000, 'Record payment', ()=>openPay(id)), 50); });
   const ad=$('#cvAdd'); if(ad) ad.onclick=openAddPerson;
 }
+// ---- Certificates view (admins, from the view switcher): who gets a certificate, in the same order as the kick combo list
+// (line by line; in each line column by column from the left, front person then the one behind). Tap a name when the
+// certificate is handed out (shared, cb_bb_done key 'cert|<grading>'). Fail / Pass on each row; a fail gets no certificate.
+let CERT={q:''};
+function certOrder(gix){
+  const lines=state.groups.filter(g=>lineGrading(g).idx===gix && g.slots.some(v=>v!=null)), where={};
+  lines.forEach((g,li)=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
+    lay.forEach((id,i)=>{ if(id!=null&&pos[i]) where[id]={li, y:100-pos[i].y, x:100-pos[i].x}; }); });
+  const ppl=lines.flatMap(g=>g.slots.filter(v=>v!=null&&!absentIds.has(v)).map(byId).filter(Boolean));
+  return { lines, where, ord: ppl.sort((a,b)=>{ const A=where[a.id]||{li:99,y:0,x:0}, B=where[b.id]||{li:99,y:0,x:0}; const ra=Math.round(A.y/15), rb=Math.round(B.y/15), ca=Math.round(A.x/8), cb=Math.round(B.x/8); return A.li-B.li || (ca-cb) || (rb-ra) || (A.x-B.x); }) }; }
+function renderCertView(){
+  const sv=$('#staffView'); if(!sv) return;
+  const grs=hasGradings()?gradingsPresent().filter(g=>g.time).sort((a,b)=>a.idx-b.idx):[], NUMW=['One','Two','Three','Four','Five','Six'];
+  if(state.grading==null && grs.length) state.grading=grs[0].idx;
+  const gix=state.grading||0, key='cert|'+gix, done=bbDone(key), {lines,where,ord}=certOrder(gix);
+  const rank=p=>String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1');
+  const ok=ord.filter(p=>p.result!=='fail'), failed=ord.filter(p=>p.result==='fail'), isD=p=>done.has(id2entry[p.id]);
+  const left=ok.filter(p=>!isD(p)), cur=left[0], nxt=left[1];
+  const q=CERT.q.trim().toLowerCase(), shown=ord.filter(p=>!q||p.name.toLowerCase().includes(q));
+  const lineOf=p=>{ const g=lines[(where[p.id]||{}).li]; return g?lineName(g):''; };
+  const focused=document.activeElement&&document.activeElement.id==='ctQ', pos=focused?document.activeElement.selectionStart:null;
+  sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===gix?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}
+    <div class="cv-top"><h2>Certificates${grs.length>1?' · Grading '+(NUMW[gix]||gix+1):''}</h2><span class="cv-n">${ok.filter(isD).length} of ${ok.length} handed out${failed.length?` · ${failed.length} failed`:''}</span>
+      <input class="inp" id="ctQ" type="search" placeholder="Find a name" value="${esc(CERT.q)}" autocomplete="off"></div>
+    <div class="cv-bar"><i style="width:${ok.length?ok.filter(isD).length/ok.length*100:0}%"></i></div>
+    ${!q?(cur?`<button class="ct-now" data-ct="${cur.id}"><small>Now · ${esc(lineOf(cur))} · ${esc(rank(cur))}</small><b>${esc(cur.name)}</b><em>Tap when handed out ✓</em></button>${nxt?`<div class="ct-next">Next: <b>${esc(nxt.name)}</b>${rank(nxt)!==rank(cur)?` <span class="ct-bc">belt change → ${esc(rank(nxt))}</span>`:''}</div>`:''}`:(ok.length?'<div class="ct-all">✓ Every certificate handed out</div>':'')):''}
+    <div class="cv-grid">${shown.map((p,i)=>{ const f=p.result==='fail', d=isD(p), hd=(i===0||rank(shown[i-1])!==rank(p))?`<div class="cv-h"><span class="sw" style="background:${beltC(p.belt)}"></span>${esc(rank(p))}</div>`:'';
+      return hd+`<div class="cv-row ct-row${d?' here':''}${f?' ct-fail':''}${cur&&cur.id===p.id?' ct-cur':''}" data-ct="${f?'':p.id}">
+        <span class="ct-n">${ord.indexOf(p)+1}</span><span class="sg-dot" style="background:${beltC(p.belt)}${phS(p)}">${initials(p.name)}</span>
+        <span class="cv-t"><b>${esc(p.name)}</b><small>${f?'Failed · no certificate':esc(rank(p))} · ${esc(lineOf(p))}</small></span>
+        <button class="ct-pf${f?' on':''}" data-pf="${p.id}">${f?'Undo fail':'Fail'}</button><span class="cv-ck">${d&&!f?'✓':''}</span></div>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name.':'No one checked in on this grading.'}</div>`}</div>`;
+  const qi=$('#ctQ'); qi.oninput=()=>{ CERT.q=qi.value; renderCertView(); }; if(focused){ qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(e){} }
+  $$('#cvGr [data-g]').forEach(b=>b.onclick=()=>{ state.grading=+b.dataset.g; renderCertView(); });
+  $$('#staffView [data-ct]').forEach(b=>b.onclick=e=>{ if(e.target.closest('.ct-pf')) return; const id=+b.dataset.ct; if(!id) return; const en=id2entry[id]; if(!en) return; const D=bbDone(key), on=!D.has(en); on?D.add(en):D.delete(en); bbDoneSend(key,en,on); renderCertView(); });   // look the set up now: a pull since the last draw replaces it
+  $$('#staffView .ct-pf').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=+b.dataset.pf, p=byId(id); if(!p) return;
+    if(p.result==='fail'){ persistResult(id,null); } else if(confirmFail(p)){ persistResult(id,'fail'); } });
+  bbDonePull().then(ch=>{ if(ch && state.role==='certs') renderCertView(); }); }
+function confirmFail(p){ const b=document.querySelector('.ct-pf[data-pf="'+p.id+'"]'); if(b && b.dataset.sure!=='1'){ b.dataset.sure='1'; b.textContent='Tap again to fail'; b.classList.add('sure'); setTimeout(()=>{ if(b.isConnected){ b.dataset.sure=''; b.textContent='Fail'; b.classList.remove('sure'); } },3000); return false; } return true; }
 async function cbFn(body){ const { data:{ session } }=await sb.auth.getSession(); if(!session) throw new Error('Signed out');
   const r=await fetch(CFG.SUPABASE_URL+'/functions/v1/cb',{ method:'POST', headers:{ 'Content-Type':'application/json', apikey:CFG.SUPABASE_KEY, Authorization:'Bearer '+session.access_token }, body:JSON.stringify(body) });
   const j=await r.json().catch(()=>({})); if(!r.ok||j.error) throw new Error(j.error||('Error '+r.status)); return j; }
@@ -1168,13 +1216,13 @@ function renderStaff(){
 }
 
 // ---- admin view switcher (preview the Sarah / Master / Floor-staff screens) ----
-const VIEW_LABELS={ admin:'My view', super:'My view', sarah:'Sarah', master:'Master', staff:'Check-in' };
+const VIEW_LABELS={ admin:'My view', super:'My view', sarah:'Sarah', master:'Master', staff:'Check-in', certs:'Certificates' };
 function mineRole(){ return state.baseRole==='super'?'super':'admin'; }
 function canSwitchView(){ return state.baseRole==='admin'||state.baseRole==='super'; }
 function renderSwitch(){
   const sw=$('#viewSwitch'), note=$('#viewAsNote'), can=canSwitchView();
   sw.hidden=!can; if(!can){ note.hidden=true; return; }
-  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Check-in'}];
+  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Check-in'}].concat(BBMODE()?[{v:'certs',label:'Certificates'}]:[]);
   sw.innerHTML=opts.map(o=>`<button data-v="${o.v}" class="${state.role===o.v?'on':''}">${o.label}</button>`).join('');
   $$('#viewSwitch button').forEach(b=>b.onclick=()=>applyView(b.dataset.v));
   if(state.role===mine){ note.hidden=true; } else { note.hidden=false; note.textContent='Viewing as '+(VIEW_LABELS[state.role]||state.role); }
@@ -1224,9 +1272,10 @@ function render(){
     else sMode='next';
   }
   if(role==='signin'){ $('#kiosk').hidden=false; renderKiosk(); } else { $('#kiosk').hidden=true; }
-  $('#app').hidden = (role==='staff');
-  $('#staffView').hidden = (role!=='staff');
-  if(role==='staff') renderCheckinView();   // staff screen: everyone on the grading, tap to check in
+  $('#app').hidden = (role==='staff'||role==='certs');
+  $('#staffView').hidden = (role!=='staff'&&role!=='certs');
+  if(role==='staff') renderCheckinView();
+  if(role==='certs') renderCertView();   // certificates: everyone on the grading in kick-combo floor order, tap when handed out   // staff screen: everyone on the grading, tap to check in
   if(role==='master'){ const li=groups.findIndex(gg=>gg.status==='current'); if(li>=0) state.active=li; }  // Master follows the live group
   $('#herePill').textContent=totalHere+' here';
   $('#sHere').textContent=totalHere;
@@ -2256,7 +2305,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
   const floor=comb ? comb : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
-  const isAward=/award ceremony/i.test(s.title);   // certificates: everyone on this grading, in kick-combo floor order, one at a time
+  const isAward=false;   // certificates live in their own view now (Certificates, in the view switcher), not on Present
   const isBoard=/board breaking/i.test(s.title)||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
   const KC=/kick combination of|combination kick of|kick combo of choice/i, hasChoice=isBoard||s.items.some(x=>KC.test(x.t||'')||(x.sub||[]).some(y=>KC.test(y)));   // only kick combos (not one-step 'of your choice')
   let cLines=hasChoice?bbLinesFor(s.title,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
@@ -2320,7 +2369,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   tkPaint();
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
   else el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
-  el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const on=!cDone.has(e); on?cDone.add(e):cDone.delete(e); renderBbPresent(); bbDoneSend(cKey,e,on); });
+  el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const D=bbDone(cKey), on=!D.has(e); on?D.add(e):D.delete(e); bbDoneSend(cKey,e,on); renderBbPresent(); });
   if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>{ sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])); sp.classList.toggle('kcur', +sp.dataset.s===comboCur); });
   savePos();   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
