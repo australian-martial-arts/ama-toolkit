@@ -2075,7 +2075,7 @@ const bbHM=t=>{ const m=String(t||'').match(/(\d+):(\d+)\s*([ap])m/i); if(!m) re
 const bbCalm=t=>String(t).replace(/\b[A-Z][A-Z0-9 &'\-]{2,}[A-Z]\b/g,w=>w.charAt(0)+w.slice(1).toLowerCase()).replace(/^\w/,c=>c.toUpperCase()).replace(/:$/,'');
 const BB_LBL=/^(hand techniques|hand combos|combo kicks|re-breakable board kicks|patterns:?|knife defence:?|self defence|kicking pads|bo staff|kama skills|on foam boards|terminology)$/i;
 function bbSlots(G){ return (G.slots||[]).filter(s=>!/^finish$/i.test(s.title)); }
-async function openBbPresent(){
+async function openBbPresent(){ bbTicksPull().then(ch=>{ if(ch) renderBbPresent(); });
   let all; try{ all=await bbLoad(); }catch(e){ return toast('Could not load the black belt running order.',4000); }
   if(!all.length) return toast('No black belt running order yet.',3500);
   const t=gradingInfo(state.grading||0).time, gi=Math.max(0, all.findIndex(G=>bbHM(G.from)===t));
@@ -2113,6 +2113,14 @@ let BBTK=null;
 function bbTicksKey(){ return 'bb_ticks_'+(DAYID||''); }
 function bbTicksAll(){ if(!BBTK||BBTK._day!==DAYID){ let o={}; try{ o=JSON.parse(localStorage.getItem(bbTicksKey())||'{}')||{}; }catch(e){} BBTK={_day:DAYID,m:{}}; for(const k in o) BBTK.m[k]=new Set(o[k]); } return BBTK.m; }
 function bbTicks(g,i){ const m=bbTicksAll(), k=g+'|'+i; return m[k]||(m[k]=new Set()); }
+// shared with everyone on the day (cb_bb_ticks): each tap is sent straight away; the poll brings in everyone else's
+let BBTK_PEND=0, BBTK_LAST=0;
+async function bbTickSend(key,k,on){ if(!DAYID) return; BBTK_PEND++; try{ const {data,error}=await sb.rpc('cb_bb_tick',{p_day:DAYID,p_key:key,p_k:k,p_on:on}); if(!error&&Array.isArray(data)){ bbTicksAll()[key]=new Set(data); bbTicksSave(); } }catch(e){} finally{ BBTK_PEND--; BBTK_LAST=Date.now(); } }
+async function bbTicksPull(){ if(!DAYID||!BBMODE()||BBTK_PEND||Date.now()-BBTK_LAST<1500) return false;
+  let r; try{ r=await sb.rpc('cb_bb_ticks_get',{p_day:DAYID}); }catch(e){ return false; } if(!r||r.error||!r.data||BBTK_PEND) return false;
+  const m=bbTicksAll(), before=JSON.stringify(Object.keys(m).sort().map(k=>[k,[...m[k]].sort((a,b)=>a-b)]).filter(x=>x[1].length));
+  for(const k in m) delete m[k]; for(const k in r.data) m[k]=new Set(r.data[k]); bbTicksSave();
+  return JSON.stringify(Object.keys(m).sort().map(k=>[k,[...m[k]].sort((a,b)=>a-b)]).filter(x=>x[1].length))!==before; }
 function bbTicksSave(){ try{ const o={}; const m=bbTicksAll(); for(const k in m) if(m[k].size) o[k]=[...m[k]]; localStorage.setItem(bbTicksKey(), JSON.stringify(o)); }catch(e){} }
 function bbTickLeaves(root){ return root ? [...root.querySelectorAll('li:not(.lbl):not(.lbl2)')].filter(li=>!li.querySelector('li')) : []; }   // moves = list items with no list under them
 function bbTickTotal(s){ const d=document.createElement('div'); d.innerHTML=(s.items&&s.items.length?bbItemsHtml(s.items):'')+((s.tables||[]).map(bbTableHtml).join('')); return bbTickLeaves(d).length; }
@@ -2176,7 +2184,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const tkPaint=()=>{ const d=tkLis.filter((li,k)=>tkSet.has(k)).length, t=tkLis.length; tkLis.forEach((li,k)=>li.classList.toggle('on',tkSet.has(k)));
     if(tc){ tc.hidden=!t; tc.textContent=(d===t?'✓ ':'')+d+'/'+t; tc.classList.toggle('all',d===t); }
     const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
-  tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); tkSet.has(k)?tkSet.delete(k):tkSet.add(k); bbTicksSave(); tkPaint(); }; });
+  tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
   el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });   // drag to swap people, tap for their profile
   const on=el.querySelector('.bbp-chips .on'); if(on) on.scrollIntoView({inline:'center',block:'nearest'});
@@ -2476,6 +2484,7 @@ async function pollDay() {
     if (data.groups && data.groups.length && Date.now() >= groupsSaveUntil) loadGroups(data.groups); }
   finally { loading = false; }
   keepScroll(render); refreshPresent();
+  if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') bbTicksPull().then(ch => { if (ch) renderBbPresent(); }); }
 }
 
 // day picker + sign-in
