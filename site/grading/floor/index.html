@@ -2343,13 +2343,14 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   // level tables: the lines' floor plans first (side by side, whole width); "Curriculum" swaps to the tables and back
   const tLines=tbl?bbStepLines(s,G).slice(0,4):[], tKey=BBP.g+'|'+BBP.i, showCur=!tLines.length || BBP.cur===tKey;
   const tStack=tLines.length>1 && /3rd Dan Level/i.test(s.title);   // 3rd Dan Levels 1, 2 and 3 are up together: one floor, a row per level
-  const tFloors=tLines.length&&!showCur ? tStack ? bbStackFloor(tLines, tKey) : `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
+  const tFloors=tLines.length&&!showCur ? tStack ? bbStackFloor(tLines, BBP.g+'|999') : `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
   const tBtn=tLines.length ? `<button class="bbp-tswap" data-cur="${showCur?'0':'1'}">${showCur?'▦ Floor plan':'☰ Curriculum'}</button>` : '';
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
   // PBB self defence step: always one big group
   const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
-  const floor=comb ? comb : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
+  const sStack=!comb && lines.length>1 && /3rd Dan Level/i.test(s.title);   // 3rd Dan Levels up together (no curriculum table on this step): the same one floor, rows of 8
+  const floor=comb ? comb : sStack ? `<div class="bbp-floors" style="flex:1.15;display:flex;flex-direction:column;min-width:0">${bbStackFloor(lines, BBP.g+'|999')}</div>` : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
   const isAward=false;   // certificates live in their own view now (Certificates, in the view switcher), not on Present
   const isBoard=/board breaking/i.test(s.title)||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
@@ -2419,7 +2420,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
   el.querySelectorAll('.bbp-tswap').forEach(b=>b.onclick=()=>{ BBP.cur=b.dataset.cur==='1'?tKey:null; renderBbPresent(); });
-  if(tStack){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>{
+  if(tStack||sStack){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>{
       // drag a person onto another spot to swap them (or onto an empty spot to move them); a tap without moving uses tap-to-swap
       sp.addEventListener('pointerdown',ev=>{ if(ev.button&&ev.button!==0) return; const k=+sp.dataset.k, x0=ev.clientX, y0=ev.clientY; let moved=false;
         const mv=e=>{ const dx=e.clientX-x0, dy=e.clientY-y0; if(!moved && Math.hypot(dx,dy)<8) return; if(!moved){ if(!sp.dataset.s){ return; } moved=true; BBSTACK_DRAG=true; sp.style.zIndex='50'; sp.style.pointerEvents='none'; sp.style.transition='none'; }
@@ -2434,7 +2435,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     el.querySelectorAll('.bbp-stack-reset').forEach(b=>b.onclick=()=>{ if(!BBSTACK_CUR) return; delete BBSTACK[BBSTACK_CUR.key]; BBSTACK_SEL=null; BBSTACK_PEND++; sb.rpc('cb_bb_stack_set',{p_day:DAYID,p_key:BBSTACK_CUR.key,p_ord:[]}).then(()=>{},()=>{}).finally(()=>{ BBSTACK_PEND--; BBSTACK_LAST=Date.now(); }); renderBbPresent(); }); }
   else el.querySelectorAll('.bbp-tflo .floor').forEach((fl,k)=>{ const g=tLines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
-  else el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
+  else if(!sStack) el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const D=bbDone(cKey), on=!D.has(e); on?D.add(e):D.delete(e); bbDoneSend(cKey,e,on); renderBbPresent(); });
   if(hasChoice) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>{ sp.classList.toggle('kdone', cDone.has(id2entry[+sp.dataset.s])); sp.classList.toggle('kcur', +sp.dataset.s===comboCur); });
   savePos();   // drag to swap people, tap for their profile
