@@ -1506,18 +1506,22 @@ function prepHtml(s){ const e=id2entry[s.id]; if(!PREP.m||PREP._day!==DAYID){ pr
 const RECENT={};
 const efcSchool=loc=>{ const L=String(loc||'').toLowerCase(); return ['Marrickville','Sydenham','West','Concord','Sylvania'].find(k=>L.includes(k.toLowerCase()))||null; };
 function recentHtml(s){
-  const mid=String(s.member_key||'').replace(/^efc:/,''), sch=efcSchool(s.loc), box=inner=>`<div class="ovsec" id="recentBox"><div class="ovlabel">Last sign-ins <span class="muted">${esc(s.loc||'')}</span></div>${inner}</div>`;
+  const mid=String(s.member_key||'').replace(/^efc:/,''), sch=efcSchool(s.loc), box=(inner,sub)=>`<div class="ovsec" id="recentBox"><div class="ovlabel">Training <span class="muted">${sub||''}</span></div>${inner}</div>`;
   if(!/^[0-9a-f-]{36}$/i.test(mid)||!sch) return box('<div class="muted">Not linked to EFC</div>');
   const r=RECENT[s.id];
   if(r===undefined){ RECENT[s.id]=null; (async()=>{ try{ const {data:{session}}=await sb.auth.getSession();
-      const res=await fetch(CFG.SUPABASE_URL+'/functions/v1/efc-pull?op=recent&n=2&days=365&school='+encodeURIComponent(sch)+'&members='+mid,{method:'POST',headers:{apikey:CFG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token}});
-      const j=await res.json(); RECENT[s.id]=(j.ok&&j.out&&j.out[0])?j.out[0].recent||[]:{err:j.error||'Could not load'}; }catch(e){ RECENT[s.id]={err:'Could not load'}; }
+      const q='op=everywhere&n=2&school='+encodeURIComponent(sch)+'&member='+mid+'&name='+encodeURIComponent(s.name);
+      const res=await fetch(CFG.SUPABASE_URL+'/functions/v1/efc-pull?'+q,{method:'POST',headers:{apikey:CFG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token}});
+      const j=await res.json(); RECENT[s.id]=j.ok?j:{err:j.error||'Could not load'}; }catch(e){ RECENT[s.id]={err:'Could not load'}; }
     if(state.sel===s.id){ const el=document.getElementById('recentBox'); if(el) el.outerHTML=recentHtml(s); } })(); }
-  if(!r) return box('<div class="muted">Loading…</div>');
-  if(r.err) return box(`<div class="muted">${esc(r.err)}</div>`);
-  if(!r.length) return box('<div class="muted">No sign-ins in the last year</div>');
+  if(!r) return box('<div class="muted">Checking all locations…</div>', 'Usually '+esc(sch));
+  if(r.err) return box(`<div class="muted">${esc(r.err)}</div>`, 'Usually '+esc(sch));
+  const sc=(r.schools||[]).filter(x=>x.total>0).sort((a,b)=>b.total-a.total), home=sc[0]?sc[0].school:sch;
+  const others=sc.filter(x=>x.school!==home);
   const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
-  return box(`<div class="chips">${r.map(x=>`<div class="chip"><span>${esc(fmt(x.date))}${x.time?' · '+esc(x.time):''}</span><b>${esc(x.name||'Class')}</b></div>`).join('')}</div>`); }
+  const locs=sc.length?`<div class="muted" style="margin:2px 0 6px">${sc.map(x=>`${esc(x.school)} ${x.total}`).join(' · ')} <span>(sign-ins, last 12 months)</span></div>`:'';
+  const list=(r.recent||[]).length?`<div class="chips">${r.recent.map(x=>`<div class="chip"><span>${esc(fmt(x.date))}${x.time?' · '+esc(x.time):''} · ${esc(x.school)}</span><b>${esc(x.name||'Class')}</b></div>`).join('')}</div>`:'<div class="muted">No sign-ins in the last year</div>';
+  return box(locs+list, `Usually ${esc(home)}${others.length?' · also '+others.map(x=>esc(x.school)).join(', '):''}`); }
 function openProfile(id){
   const s=STUDENTS.find(x=>x.id===id); if(!s) return; state.sel=id;
   const role=state.role, full=role==='admin'||role==='super', hasScore=full||role==='master', hasOv=full||role==='sarah';

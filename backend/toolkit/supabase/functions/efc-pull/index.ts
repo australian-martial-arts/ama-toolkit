@@ -391,6 +391,56 @@ Deno.serve(async (req) => {
     return json({ ok: true, op: 'overdue', school: schoolName, members: all.length, owing, tried });
   }
 
+  // Sign-ins at every school: member ids are per school, so find the same person at the other schools by name (+ birth date when both have one)
+  if (op === 'everywhere') {
+    const name = (url.searchParams.get('name') || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const homeSchool = (url.searchParams.get('school') || '').trim(), homeId = (url.searchParams.get('member') || '').trim();
+    let dob = (url.searchParams.get('dob') || '').slice(0, 10);
+    if (!dob && homeId) { const { data: hm } = await svc.from('efc_members').select('date_of_birth').eq('member_key', 'efc:' + homeId).maybeSingle(); dob = hm && hm.date_of_birth ? String(hm.date_of_birth).slice(0, 10) : ''; }
+    const n = Math.min(10, +(url.searchParams.get('n') || 2) || 2);
+    if (!name) return json({ error: 'need name' }, 400);
+    const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), from = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+    const g = globalThis as any; g.__efcRoster = g.__efcRoster || {};
+    const roster = async (sch, locId, key) => {
+      const c = g.__efcRoster[sch]; if (c && Date.now() - c.at < 30 * 60e3) return c.list;
+      const all = [];
+      for (let page = 1; page <= 40; page++) {
+        const r = await efcGet(key, `/locations/${locId}/members?pageSize=200&pageNumber=${page}`);
+        const recs = Array.isArray(r.body) ? r.body : ((r.body && r.body.records) || []);
+        if (r.status !== 200 || !recs.length) break; all.push(...recs); if (recs.length < 200) break;
+      }
+      const list = all.map(m => ({ id: m.id, name: `${String(m.firstName || '').trim()} ${String(m.lastName || '').trim()}`.trim().toLowerCase().replace(/\s+/g, ' '), dob: String(m.dateOfBirth || m.dob || '').slice(0, 10) }));
+      g.__efcRoster[sch] = { at: Date.now(), list }; return list;
+    };
+    const nameOf = bk => (bk && bk.bookable && bk.bookable.name) || (bk && bk.name) || '';
+    const signins = async (locId, key, mid) => {
+      const arr = [];
+      for (let pg = 1; pg <= 10; pg++) {
+        const b = await efcGet(key, `/locations/${locId}/members/${mid}/bookings?startDate=${from}&endDate=${today}&pageSize=200&pageNumber=${pg}`);
+        const rec = Array.isArray(b.body) ? b.body : ((b.body && b.body.records) || []); arr.push(...rec);
+        if (Array.isArray(b.body) || !rec.length || !(b.body.totalRecords > arr.length)) break;
+      }
+      return arr.filter(bk => String(bk.date || '').slice(0, 10) <= today && !/grading/i.test(nameOf(bk)) && (bk.attended || (bk.checkIn && bk.checkIn.status === 'present')))
+        .map(bk => ({ date: String(bk.date).slice(0, 10), time: String(bk.startTime || '').slice(0, 5), name: nameOf(bk) }));
+    };
+    const per = await Promise.all(SCHOOLS.map(async sc => {
+      const sch = sc.name, locId = EFC_LOCATIONS[sch], key = Deno.env.get(sc.secret);
+      if (!locId || !key) return null;
+      try {
+        let ids = [];
+        if (sch === homeSchool && homeId) ids = [homeId];
+        else ids = (await roster(sch, locId, key)).filter(m => m.name === name && (!dob || !m.dob || m.dob === dob)).map(m => m.id).slice(0, 3);
+        if (!ids.length) return null;
+        const rows = (await Promise.all(ids.map(id => signins(locId, key, id)))).flat();
+        const seen = new Set(), uniq = rows.filter(r => { const k = r.date + r.time + r.name; if (seen.has(k)) return false; seen.add(k); return true; });
+        return { school: sch, member: sch === homeSchool, total: uniq.length, last: uniq.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0] || null, rows: uniq.map(r => ({ ...r, school: sch })) };
+      } catch (e) { return { school: sch, error: String(e).slice(0, 120), total: 0, rows: [] }; }
+    }));
+    const found = per.filter(Boolean);
+    const recent = found.flatMap(x => x.rows).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, n);
+    return json({ ok: true, op: 'everywhere', from, to: today, schools: found.map(({ rows, ...x }) => x), recent });
+  }
+
   if (op === 'recent') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const locId = EFC_LOCATIONS[schoolName] || '';
