@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Next-step emails · AMA Toolkit</title>
+<link rel="icon" href="/icons/ama-id-cards.png">
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/hub-signin.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root { --night:#0E0E0E; --gold:#FFD200; --ink:#1c1c1c; --muted:#6b675e; --line:#E3DFD5; --err:#B3261E; --ok:#1F7A45; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #F2F0EB; color: var(--ink); font-family: Inter, Arial, sans-serif; }
+  header { background: var(--night); color: #fff; padding: 14px 18px; display: flex; align-items: center; gap: 12px; }
+  header a.back { color: #fff; text-decoration: none; font-weight: 600; font-size: 14px; opacity: .8; }
+  header h1 { font: 700 20px Oswald, Arial, sans-serif; letter-spacing: .04em; text-transform: uppercase; margin: 0; flex: 1; }
+  header .sub { font-size: 12px; color: var(--gold); }
+  main { max-width: 980px; margin: 0 auto; padding: 16px 14px 90px; }
+  .tot { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px; }
+  .tot div { background: var(--night); color: #fff; border-radius: 12px; padding: 12px; text-align: center; }
+  .tot b { display: block; font: 700 30px Oswald, Arial, sans-serif; color: var(--gold); line-height: 1.1; }
+  .tot span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .bar input[type=search] { flex: 1; min-width: 160px; }
+  input, select { font: 15px Inter, Arial, sans-serif; border: 1.5px solid var(--line); border-radius: 8px; padding: 9px 10px; background: #fff; color: var(--ink); }
+  button { font: 600 14px Inter, Arial, sans-serif; border-radius: 8px; padding: 9px 14px; border: 1.5px solid var(--line); background: #fff; color: var(--ink); cursor: pointer; }
+  button.pri { background: var(--night); color: var(--gold); border-color: var(--night); }
+  button:disabled { opacity: .5; cursor: default; }
+  .seg button.on { background: var(--night); color: #fff; border-color: var(--night); }
+  h3 { font: 700 15px Oswald, Arial, sans-serif; letter-spacing: .06em; text-transform: uppercase; margin: 16px 4px 6px; display: flex; align-items: center; gap: 10px; }
+  h3 small { font: 500 12px Inter, Arial, sans-serif; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  h3 label { margin-left: auto; font: 600 12px Inter, Arial, sans-serif; letter-spacing: 0; text-transform: none; color: var(--muted); cursor: pointer; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td { padding: 9px 8px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tr:last-child td { border-bottom: 0; }
+  td.ck { width: 32px; } td.ck input { width: 18px; height: 18px; }
+  .pill { display: inline-block; font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin: 2px 4px 2px 0; white-space: nowrap; }
+  .p-mc { background: #FFF6CC; color: #7a5b00; } .p-oath { background: #0E0E0E; color: var(--gold); } .p-club { background: #F1EFEA; color: var(--muted); }
+  .p-sent { background: #E5F3EA; color: var(--ok); } .p-err { background: #FBE9E7; color: var(--err); } .p-signed { background: #E5F3EA; color: var(--ok); }
+  small { color: var(--muted); }
+  .msg { padding: 30px; text-align: center; color: var(--muted); }
+  .err { color: var(--err); }
+  .foot { position: fixed; left: 0; right: 0; bottom: 0; background: var(--night); color: #fff; padding: 12px 16px; display: flex; gap: 12px; align-items: center; justify-content: center; }
+  .foot b { color: var(--gold); }
+  dialog { border: 0; border-radius: 14px; padding: 0; width: min(680px, 96vw); height: min(860px, 92vh); }
+  dialog::backdrop { background: rgba(0,0,0,.5); }
+  .dh { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+  .dh div { flex: 1; font-size: 13px; } .dh b { font-size: 15px; }
+  dialog iframe { border: 0; width: 100%; height: calc(100% - 62px); background: #F2F0EB; }
+  @media (max-width: 640px) { .tot { grid-template-columns: repeat(2, 1fr); } td.em { display: none; } }
+</style>
+</head>
+<body>
+<header><a class="back" href="/">‹ Toolkit</a><h1>Next-step emails</h1><span class="sub" id="sub"></span></header>
+<main id="main"><div class="msg">Loading…</div></main>
+<div class="foot" id="foot" hidden><span id="selN"></span><button class="pri" id="send">Send</button></div>
+<dialog id="dlg"><div class="dh"><div id="dlgT"></div><button id="dlgSend" class="pri">Send this one</button><button id="dlgX">Close</button></div><iframe id="frame" title="Email preview"></iframe></dialog>
+
+<script>
+const CFG = window.TOOLKIT_CONFIG;
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
+const DAY = new URLSearchParams(location.search).get('day') || '';
+const ORDER = ['Probationary Black Belt','1st Dan Black Belt','1st Dan Level 1','2nd Dan','2nd Dan Level 1','2nd Dan Level 2','3rd Dan','3rd Dan Level 1','3rd Dan Level 2','3rd Dan Level 3'];
+let D = null, show = 'unsent', q = '', sel = new Set(), busy = false, prevId = null;
+
+async function call(body){
+  const { data: { session } } = await sb.auth.getSession();
+  const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY, Authorization: 'Bearer ' + session.access_token }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({})); if (!r.ok || j.error) throw new Error(j.error || ('Error ' + r.status)); return j;
+}
+async function load(){
+  try { D = await call({ action: 'ns_list', day_id: DAY || undefined }); }
+  catch (e) { $('main').innerHTML = `<div class="card msg err">${esc(e.message)}</div>`; return; }
+  const dt = D.day.date ? new Date(D.day.date + 'T00:00').toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' }) : '';
+  $('sub').textContent = [D.day.location, dt].filter(Boolean).join(' · ');
+  for (const id of [...sel]) { const r = D.rows.find(x => x.entry_id === id); if (!r || r.sent_at) sel.delete(id); }
+  draw();
+}
+const canSend = r => !r.sent_at && r.email && r.template;
+function draw(){
+  const rows = D.rows, ql = q.toLowerCase();
+  const list = rows.filter(r => (show === 'all' || (show === 'sent') === !!r.sent_at) && (!ql || r.name.toLowerCase().includes(ql)));
+  const belts = [...new Set(list.map(r => r.belt_to))].sort((a, b) => (ORDER.indexOf(a) + 1 || 99) - (ORDER.indexOf(b) + 1 || 99));
+  const sent = rows.filter(r => r.sent_at).length;
+  const keep = document.activeElement && document.activeElement.id === 'q';
+  $('main').innerHTML = `
+    <div class="tot"><div><b>${rows.length}</b><span>Passed</span></div><div><b>${sent}</b><span>Sent</span></div><div><b>${rows.filter(r => r.masters).length}</b><span>Get Masters Club</span></div><div><b>${rows.filter(r => r.oath).length}</b><span>Get oath link</span></div></div>
+    <div class="card"><div class="bar">
+      <input type="search" id="q" placeholder="Find a name" value="${esc(q)}">
+      <span class="seg"><button data-f="unsent" class="${show==='unsent'?'on':''}">Not sent</button> <button data-f="sent" class="${show==='sent'?'on':''}">Sent</button> <button data-f="all" class="${show==='all'?'on':''}">All</button></span>
+      <button id="reload">Refresh</button>
+    </div><div style="font-size:13px;color:var(--muted);margin-top:8px">Only students marked as passed show here. Masters Club part goes to people in neither Black Belt Club nor Masters Club. New Probationary Black Belts get their Black Belt Oath link. Tap a name to see their email.</div></div>
+    ${belts.map(b => { const bl = list.filter(r => r.belt_to === b), ok = bl.filter(canSend), all = ok.length && ok.every(r => sel.has(r.entry_id));
+      return `<h3>${esc(b)} <small>${bl.length}</small>${ok.length ? `<label><input type="checkbox" data-all="${esc(b)}" ${all ? 'checked' : ''}> Select all ${ok.length}</label>` : ''}</h3>
+      <div class="card" style="padding:2px 8px"><table>${bl.map(r => `<tr>
+        <td class="ck">${canSend(r) ? `<input type="checkbox" data-s="${r.entry_id}" ${sel.has(r.entry_id) ? 'checked' : ''}>` : ''}</td>
+        <td><a href="#" data-p="${r.entry_id}" style="color:inherit;font-weight:700;text-decoration:none">${esc(r.name)}</a><br>
+          ${r.masters ? '<span class="pill p-mc">Masters Club offer</span>' : `<span class="pill p-club">${esc(r.clubs.join(', ') || 'In a club')}</span>`}
+          ${r.oath ? `<span class="pill ${r.oath_signed ? 'p-signed' : 'p-oath'}">${r.oath_signed ? 'Oath signed' : 'Oath link'}</span>` : ''}
+          ${!r.template ? '<span class="pill p-err">No email for this belt</span>' : ''}${!r.email ? '<span class="pill p-err">No email address</span>' : ''}
+          ${r.error ? `<span class="pill p-err" title="${esc(r.error)}">Last send failed</span>` : ''}</td>
+        <td class="em"><small>${esc(r.email || '')}</small></td>
+        <td style="text-align:right">${r.sent_at ? `<span class="pill p-sent">Sent ${new Date(r.sent_at).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })}</span>` : ''}</td></tr>`).join('')}</table></div>`; }).join('') || `<div class="card msg">${rows.length ? 'No one here.' : 'No one is marked as passed yet.'}</div>`}`;
+  $('q').oninput = e => { q = e.target.value; draw(); };
+  if (keep) { const i = $('q'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); }
+  document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { show = b.dataset.f; draw(); });
+  document.querySelectorAll('[data-s]').forEach(c => c.onchange = () => { c.checked ? sel.add(c.dataset.s) : sel.delete(c.dataset.s); draw(); });
+  document.querySelectorAll('[data-all]').forEach(c => c.onchange = () => { list.filter(r => r.belt_to === c.dataset.all && canSend(r)).forEach(r => c.checked ? sel.add(r.entry_id) : sel.delete(r.entry_id)); draw(); });
+  document.querySelectorAll('[data-p]').forEach(a => a.onclick = e => { e.preventDefault(); preview(a.dataset.p); });
+  $('reload').onclick = load;
+  $('foot').hidden = !sel.size; $('selN').innerHTML = `<b>${sel.size}</b> selected`; $('send').textContent = `Send ${sel.size} email${sel.size === 1 ? '' : 's'}`;
+}
+async function preview(id){
+  prevId = id; const r = D.rows.find(x => x.entry_id === id);
+  $('dlgT').innerHTML = `<b>${esc(r.name)}</b><br><small>Loading…</small>`; $('frame').srcdoc = ''; $('dlgSend').hidden = !canSend(r); $('dlg').showModal();
+  try { const p = await call({ action: 'ns_preview', day_id: D.day.day_id, entry_id: id });
+    $('dlgT').innerHTML = `<b>${esc(r.name)}</b> · ${esc(r.email || 'no email')}<br><small>${esc(p.subject)}</small>`; $('frame').srcdoc = p.html; }
+  catch (e) { $('dlgT').innerHTML = `<b>${esc(r.name)}</b><br><span class="err">${esc(e.message)}</span>`; }
+}
+async function send(ids){
+  if (busy || !ids.length) return;
+  if (!confirm(`Send the next-step email to ${ids.length} famil${ids.length === 1 ? 'y' : 'ies'} now?`)) return;
+  busy = true; $('send').disabled = true; $('dlgSend').disabled = true;
+  const out = [];
+  try { for (let i = 0; i < ids.length; i += 20) { $('send').textContent = `Sending ${Math.min(i + 20, ids.length)} of ${ids.length}…`; const r = await call({ action: 'ns_send', day_id: D.day.day_id, entry_ids: ids.slice(i, i + 20) }); out.push(...r.results); } }
+  catch (e) { alert('Stopped: ' + e.message); }
+  busy = false; $('send').disabled = false; $('dlgSend').disabled = false;
+  const ok = out.filter(r => r.status === 'sent').length, bad = out.filter(r => r.status !== 'sent');
+  ids.forEach(id => sel.delete(id));
+  alert(`${ok} sent.` + (bad.length ? `\n\nNot sent:\n` + bad.map(r => `${r.name || r.entry_id}: ${r.error || r.status}`).join('\n') : ''));
+  if ($('dlg').open) $('dlg').close();
+  load();
+}
+$('send').onclick = () => send([...sel]);
+$('dlgSend').onclick = () => send([prevId]);
+$('dlgX').onclick = () => $('dlg').close();
+(async () => {
+  try { if (window.AmaHub && AmaHub.recheck) await AmaHub.recheck({ sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY }); } catch (e) {}
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) { $('main').innerHTML = '<div class="card msg">Sign in on the <a href="/">AMA Toolkit</a> first, then come back here.</div>'; return; }
+  await load();
+})();
+</script>
+</body>
+</html>
