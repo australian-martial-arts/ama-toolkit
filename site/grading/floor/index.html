@@ -2310,8 +2310,12 @@ async function bbStackPull(){ if(!DAYID||!BBMODE()||BBSTACK_PEND||Date.now()-BBS
 function bbCombinedFloor(lines, depth, byAge, tag){
   const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
   if(byAge) ppl.sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));   // youngest in Line 1, so each line of 4 is close in age
-  const cols=Math.max(1,Math.ceil(ppl.length/depth)), name=lines.map(g=>lineName(g)).join(' + ');
-  const spots=ppl.map((p,k)=>{ const c=Math.floor(k/depth), r=k%depth, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
+  // line sizes: full lines of `depth`; a short last line is evened out with the one before it (22 in 3s -> ... 3, 2, 2)
+  const N=ppl.length, full=Math.floor(N/depth), rem=N%depth, sizes=Array(full).fill(depth);
+  if(rem){ if(full){ const t=sizes.pop()+rem; sizes.push(Math.ceil(t/2), Math.floor(t/2)); } else sizes.push(rem); }
+  const at=[]; sizes.forEach((sz,c)=>{ for(let r=0;r<sz;r++) at.push([c,r]); });
+  const cols=Math.max(1,sizes.length), name=lines.map(g=>lineName(g)).join(' + ');
+  const spots=ppl.map((p,k)=>{ const c=at[k][0], r=at[k][1], x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
     return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}${tag?(m=>m?` <small style="opacity:.75">L${m[1]}</small>`:'')(String(p.target||'').match(/Level\s*(\d)/i)):''}</div></div>`; }).join('');
   const labels=Array.from({length:cols},(_,c)=>`<div class="instr" style="top:4px;left:${(c+.5)/cols*100}%;font-size:12px">Line ${c+1}</div>`).join('');
   return `<div class="pz-layout bbp-floors bbp-comb" style="flex:1.6"><div class="pz-lh" style="font-size:18px">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
