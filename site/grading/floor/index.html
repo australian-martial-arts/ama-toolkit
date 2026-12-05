@@ -2277,11 +2277,14 @@ function bbStackFloor(lines){   // several lines up together: one floor, the fir
   // each line's people in their floor order as seen from the front (left and right swapped, like the other Present floors), then spread evenly
   const rowOf=g=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
     return lay.map((id,i)=>({p:id!=null?byId(id):null, x:pos[i]?100-pos[i].x:0, y:pos[i]?100-pos[i].y:0})).filter(o=>o.p&&!absentIds.has(o.p.id)).sort((a,b)=>Math.round(a.x/6)-Math.round(b.x/6)||a.y-b.y).map(o=>o.p); };
-  const rows=lines.map(rowOf), R=rows.length, tot=rows.reduce((a,r)=>a+r.length,0);
-  const spots=rows.map((ppl,r)=>ppl.map((p,k)=>{ const x=(k+.5)/ppl.length*100, y=100-((r+.5)/R*84+8);
-    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}${resBadge(p)}</div><div class="nm">${floorName(p)}</div></div>`; }).join('')).join('');
-  const labels=lines.map((g,r)=>`<div class="instr" style="top:${100-((r+.5)/R*84+8)}%;left:6px;transform:translateY(-50%);text-align:left;font-size:13px">${esc(lineName(g))}<br><small>${esc(String((rows[r][0]||{}).target||'').replace(/ Black Belt$/,''))}</small></div>`).join('');
-  return `<div class="bbp-tflo n1 bbp-comb"><div class="pz-layout"><div class="pz-lh">${lines.map(g=>esc(lineName(g))).join(' + ')} · ${tot} here · up together, a row each</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div></div>`; }
+  // all of them in rows of 8 across, in level order (first line's people first): the front row left to right, then the next row back
+  const all=lines.flatMap((g,li)=>rowOf(g).map(p=>({p,li}))), per=8, R=Math.max(1,Math.ceil(all.length/per));
+  const lvl=li=>{ const m=String(((rowOf(lines[li])[0])||{}).target||'').match(/Level\s*(\d)/i); return m?'L'+m[1]:esc(lineName(lines[li])); };
+  const tags=lines.map((_,li)=>lvl(li));
+  const spots=all.map((o,k)=>{ const r=Math.floor(k/per), c=k%per, x=(c+.5)/per*100, y=100-((r+.5)/R*80+10), p=o.p;
+    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}${resBadge(p)}</div><div class="nm">${floorName(p)} <small style="opacity:.7">${tags[o.li]}</small></div></div>`; }).join('');
+  const labels=Array.from({length:R},(_,r)=>`<div class="instr" style="top:${100-((r+.5)/R*80+10)}%;left:6px;transform:translateY(-50%);font-size:13px">Row ${r+1}</div>`).join('');
+  return `<div class="bbp-tflo n1 bbp-comb"><div class="pz-layout"><div class="pz-lh">${lines.map(g=>esc(lineName(g))).join(' + ')} · ${all.length} here · ${R} row${R>1?'s':''} of 8, ${tags.join(' then ')}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div></div>`; }
 function bbCombinedFloor(lines, depth){
   const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
   const cols=Math.max(1,Math.ceil(ppl.length/depth)), name=lines.map(g=>lineName(g)).join(' + ');
