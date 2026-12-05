@@ -919,7 +919,7 @@ function splitOversize(){ const max = state.spotsOut || BB_MAX; let changed = fa
         const ng = j < fam.length ? fam[j] : JSON.parse(JSON.stringify({ ...g, slots: [] }));
         ng.slots = part.concat(Array(Math.max(0, Math.min(max, sz + 1) - sz)).fill(null)); ng.spots = ng.slots.length; ng.rows = ng.spots > 8 ? 2 : 1; out.push(ng); }
       changed = true; return; }
-    if (k && g.spots > max && g.slots.filter(v => v != null).length < g.spots) { const ids = g.slots.filter(v => v != null), sp = Math.max(max, ids.length); g.slots = ids.concat(Array(Math.max(0, sp - ids.length)).fill(null)); if (g.spots !== sp) { g.spots = sp; g.rows = sp > 8 ? 2 : 1; changed = true; } }   // fits: just drop the extra empty spots
+    if (k && g.spots > max && !handPlaced(g) && g.slots.filter(v => v != null).length < g.spots) {   /* a hand-placed line keeps its spots (and its gaps) */ const ids = g.slots.filter(v => v != null), sp = Math.max(max, ids.length); g.slots = ids.concat(Array(Math.max(0, sp - ids.length)).fill(null)); if (g.spots !== sp) { g.spots = sp; g.rows = sp > 8 ? 2 : 1; changed = true; } }   // fits: just drop the extra empty spots
     out.push(g); });
   if (changed) { state.groups = out; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); recone(); }
   return changed; }
