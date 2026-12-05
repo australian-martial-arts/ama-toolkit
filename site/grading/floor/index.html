@@ -2711,11 +2711,17 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
       if(pos.bbp && BBMODE() && !slot) reBb=pos.bbp; } }catch(e){}
   if (slot && BBMODE()) { const gi = slotTimes().indexOf(slot);   // opened from a grading card: go to that grading's first line
     if (gi >= 0) { state.grading = gi; const li = state.groups.findIndex(g => lineGrading(g).idx === gi); if (li >= 0) state.active = li; } }
+  // black belt days: if the grading you were on is finished (every line done), come back on the next grading that isn't
+  let movedOn = false;
+  if (BBMODE() && hasGradings() && !slot && state.groups[state.active]) { const gi0 = lineGrading(state.groups[state.active]).idx;
+    if (!state.groups.some(g => lineGrading(g).idx === gi0 && g.status !== 'past' && g.slots.some(v => v != null))) {
+      const nx = state.groups.findIndex(g => lineGrading(g).idx > gi0 && g.status !== 'past' && g.slots.some(v => v != null));
+      if (nx >= 0) { state.active = nx; state.grading = lineGrading(state.groups[nx]).idx; movedOn = true; } } }
   $('#gate').hidden = true; render();
   loadPhotos(dayId);   // photos in the circles (from this device straight away, then refreshed)
   const geReady = window.GE ? GE.attach(DAYID) : null;   // a grading event on this day adds its tools to the run sheet (event.js)
   if(reopen) openCbPresent(reopen.gi, reopen.move);
-  if(reBb) openBbPresent().then(()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden&&el.dataset.bb==='1'){ BBP.g=reBb.g; BBP.i=reBb.i; renderBbPresent(); } });   // a reload goes back onto Present (Sarah's step takes over for everyone else)
+  if(reBb) openBbPresent().then(()=>{ const el=document.getElementById('cbPresent'); if(el&&!el.hidden&&el.dataset.bb==='1' && !movedOn){ BBP.g=reBb.g; BBP.i=reBb.i; renderBbPresent(); } });   // (moved on to the next grading: Present opens at its start)   // a reload goes back onto Present (Sarah's step takes over for everyone else)
   // a refresh comes back to the run sheet (and its Present screen) you had open; its step and ticks are saved live
   if(reRs){ try{ await geReady; }catch(e){} rsInjectCSS(); let el=document.getElementById('rsLive'); if(!el){ el=document.createElement('div'); el.id='rsLive'; document.body.appendChild(el); }
     el.hidden=false; await rsOpenSlot(reRs.slot, reRs.gnum, reRs.glabel); if(reRs.present && RS) openRsPresent(); }
