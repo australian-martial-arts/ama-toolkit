@@ -2274,6 +2274,7 @@ function bbGroupRanks(G){ const out={};   // doc group number -> [target belts]
 function bbGIdx(G){ const i=slotTimes().indexOf(bbHM(G&&G.from)); return i>=0?i:(state.grading||0); }
 function bbSdNow(s){ const d=document.createElement('div'); d.innerHTML=bbItemsHtml(s.items||[]); const lv=bbTickLeaves(d), tk=bbTicks(BBP.g,BBP.i);
   const k=lv.findIndex((_,i)=>!tk.has(i)); return k>=0 && /self[\s-]*defen[cs]e/i.test(lv[k].textContent); }
+function bbLvlStack(lines){ return lines.length>1 && lines.every(g=>g.slots.map(byId).filter(Boolean).some(p=>/3rd Dan Level/i.test(p.target||''))); }   // 3rd Dan level lines are always up together
 function bbStackFloor(lines, key){   // several lines up together: one floor, the first line at the front (bottom), each line its own row, left to right
   // each line's people in their floor order as seen from the front (left and right swapped, like the other Present floors), then spread evenly
   const rowOf=g=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
@@ -2342,14 +2343,14 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
   // level tables: the lines' floor plans first (side by side, whole width); "Curriculum" swaps to the tables and back
   const tLines=tbl?bbStepLines(s,G).slice(0,4):[], tKey=BBP.g+'|'+BBP.i, showCur=!tLines.length || BBP.cur===tKey;
-  const tStack=tLines.length>1 && /3rd Dan Level/i.test(s.title);   // 3rd Dan Levels 1, 2 and 3 are up together: one floor, a row per level
+  const tStack=bbLvlStack(tLines);   // 3rd Dan Levels 1, 2 and 3 are up together: one floor, a row per level
   const tFloors=tLines.length&&!showCur ? tStack ? bbStackFloor(tLines, BBP.g+'|999') : `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
   const tBtn=tLines.length ? `<button class="bbp-tswap" data-cur="${showCur?'0':'1'}">${showCur?'▦ Floor plan':'☰ Curriculum'}</button>` : '';
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
   // PBB self defence step: always one big group
   const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
-  const sStack=!comb && lines.length>1 && /3rd Dan Level/i.test(s.title);   // 3rd Dan Levels up together (no curriculum table on this step): the same one floor, rows of 8
+  const sStack=!comb && bbLvlStack(lines);   // 3rd Dan Levels up together (no curriculum table on this step): the same one floor, rows of 8
   const floor=comb ? comb : sStack ? `<div class="bbp-floors" style="flex:1.15;display:flex;flex-direction:column;min-width:0">${bbStackFloor(lines, BBP.g+'|999')}</div>` : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
   const isAward=false;   // certificates live in their own view now (Certificates, in the view switcher), not on Present
