@@ -2316,7 +2316,7 @@ let BBSTACK_DRAG=false, BBSTACK={}, BBSTACK_DAY=null, BBSTACK_SEL=null, BBSTACK_
 function bbStackArr(key, ids){ if(BBSTACK_DAY!==DAYID){ BBSTACK={}; BBSTACK_DAY=DAYID; }
   const saved=BBSTACK[key]; if(!saved||!saved.length) return ids.slice();
   const here=new Set(ids), arr=saved.map(e=>{ const id=e!=null?entry2id[e]:null; return id!=null&&here.has(id)?id:null; }), placed=new Set(arr.filter(x=>x!=null));
-  ids.forEach(id=>{ if(placed.has(id)) return; const g=arr.indexOf(null); if(g>=0) arr[g]=id; else arr.push(id); });
+  ids.forEach(id=>{ if(id==null||placed.has(id)) return; const g=arr.indexOf(null); if(g>=0) arr[g]=id; else arr.push(id); });
   while(arr.length && arr[arr.length-1]==null) arr.pop(); return arr; }
 function bbStackTap(k){ const cur=BBSTACK_CUR; if(!cur) return;
   if(BBSTACK_SEL==null){ if(cur.arr[k]==null) return; BBSTACK_SEL=k; renderBbPresent(); return; }
@@ -2327,18 +2327,23 @@ function bbStackSwap(a,k){ const cur=BBSTACK_CUR; if(!cur) return; if(a!==k){ co
   renderBbPresent(); }
 async function bbStackPull(){ if(!DAYID||!BBMODE()||BBSTACK_PEND||Date.now()-BBSTACK_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_stack_get',{p_day:DAYID}); }catch(e){ return false; }
   if(!r||r.error||!r.data||BBSTACK_PEND) return false; const before=JSON.stringify(BBSTACK); BBSTACK={...r.data}; BBSTACK_DAY=DAYID; return JSON.stringify(BBSTACK)!==before; }
-function bbCombinedFloor(lines, depth, byAge, tag){
+function bbCombinedFloor(lines, depth, byAge, tag){   // one big group in lines of `depth` (front to back); drag or tap two to swap (shared, cb_bb_stack by step)
   const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
-  if(byAge) ppl.sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));   // youngest in Line 1, so each line of 4 is close in age
+  if(byAge) ppl.sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));   // youngest in Line 1, so each line is close in age
   // line sizes: full lines of `depth`; a short last line is evened out with the one before it (22 in 3s -> ... 3, 2, 2)
   const N=ppl.length, full=Math.floor(N/depth), rem=N%depth, sizes=Array(full).fill(depth);
   if(rem){ if(full){ const t=sizes.pop()+rem; sizes.push(Math.ceil(t/2), Math.floor(t/2)); } else sizes.push(rem); }
-  const at=[]; sizes.forEach((sz,c)=>{ for(let r=0;r<sz;r++) at.push([c,r]); });
   const cols=Math.max(1,sizes.length), name=lines.map(g=>lineName(g)).join(' + ');
-  const spots=ppl.map((p,k)=>{ const c=at[k][0], r=at[k][1], x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
-    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}${tag?(m=>m?` <small style="opacity:.75">L${m[1]}</small>`:'')(String(p.target||'').match(/Level\s*(\d)/i)):''}</div></div>`; }).join('');
+  const init=Array(cols*depth).fill(null); let k0=0; sizes.forEach((sz,c)=>{ for(let r=0;r<sz;r++) init[r*cols+c]=ppl[k0++].id; });
+  const key=BBP.g+'|'+(500+BBP.i), arr=bbStackArr(key, init); while(arr.length<cols*depth) arr.push(null);
+  BBSTACK_CUR={key, arr};
+  const lvTag=p=>tag?(m=>m?` <small style="opacity:.75">L${m[1]}</small>`:'')(String(p.target||'').match(/Level\s*(\d)/i)):'';
+  const spots=arr.slice(0,cols*depth).map((id,k)=>{ const r=Math.floor(k/cols), c=k%cols, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7), p=id!=null?byId(id):null, sel=BBSTACK_SEL===k?' sel':'';
+    if(!p) return `<div class="spot empty${sel}" data-k="${k}" style="left:${x}%;top:${y}%;cursor:pointer"><div class="dot"></div></div>`;
+    return `<div class="spot${sel}" data-k="${k}" data-s="${p.id}" style="left:${x}%;top:${y}%;cursor:pointer"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}${resBadge(p)}</div><div class="nm">${floorName(p)}${lvTag(p)}</div></div>`; }).join('');
   const labels=Array.from({length:cols},(_,c)=>`<div class="instr" style="top:4px;left:${(c+.5)/cols*100}%;font-size:12px">Line ${c+1}</div>`).join('');
-  return `<div class="pz-layout bbp-floors bbp-comb" style="flex:1.6"><div class="pz-lh" style="font-size:18px">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
+  const reset=(BBSTACK[key]||[]).length?' · <button class="bbp-stack-reset" style="font:inherit;background:none;border:1px solid #2f3b32;color:#9aa39a;border-radius:6px;padding:0 8px;cursor:pointer">Reset order</button>':'';
+  return `<div class="pz-layout bbp-floors bbp-comb bbp-stack" style="flex:1.6"><div class="pz-lh" style="font-size:18px">${esc(name)} · ${N} here · ${cols} lines of ${depth} · <span style="font-weight:600;font-size:14px">${BBSTACK_SEL!=null?'now tap where they go':'drag to move, or tap two to swap'}</span>${reset}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
 function bbStepLines(s,G){ if(s&&s.pick&&s.pick.lines){ const gix=bbGIdx(G); return state.groups.filter(g=>lineGrading(g).idx===gix && s.pick.lines.includes(g.title) && g.slots.some(v=>v!=null)); } return bbLinesFor(s.title,G); }
 function bbLinesFor(title, G){
   const m=String(title).match(/^Groups?\s+(.+)$/i); if(!m) return [];
@@ -2374,7 +2379,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
   // PBB self defence step: always one big group
-  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4, s.pick.age):'';
+  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4, s.pick.age, s.pick.tag):'';
   const sStack=!comb && bbLvlStack(lines);   // 3rd Dan Levels up together (no curriculum table on this step): the same one floor, rows of 8
   const floor=comb ? comb : sStack ? `<div class="bbp-floors" style="flex:1.15;display:flex;flex-direction:column;min-width:0">${bbStackFloor(lines, BBP.g+'|999')}</div>` : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
@@ -2446,7 +2451,8 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
   el.querySelectorAll('.bbp-tswap').forEach(b=>b.onclick=()=>{ BBP.cur=b.dataset.cur==='1'?tKey:null; renderBbPresent(); });
-  if(tStack||sStack){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>{
+  if(tStack||sStack||(s.pick&&s.pick.combine)){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>{
+      if(sp.dataset.s) sp.ondblclick=()=>openProfile(+sp.dataset.s);
       // drag a person onto another spot to swap them (or onto an empty spot to move them); a tap without moving uses tap-to-swap
       sp.addEventListener('pointerdown',ev=>{ if(ev.button&&ev.button!==0) return; const k=+sp.dataset.k, x0=ev.clientX, y0=ev.clientY; let moved=false;
         const mv=e=>{ const dx=e.clientX-x0, dy=e.clientY-y0; if(!moved && Math.hypot(dx,dy)<8) return; if(!moved){ if(!sp.dataset.s){ return; } moved=true; BBSTACK_DRAG=true; sp.style.zIndex='50'; sp.style.pointerEvents='none'; sp.style.transition='none'; }
