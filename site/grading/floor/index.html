@@ -2412,11 +2412,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     const belt=p=>String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1'), what=isAward?'Certificates':isBoard?'Board breaking':'Kick combo', lineOf=p=>{ const g=cLines[(where[p.id]||{}).li]; return g&&cLines.length>1?lineName(g):''; }, failNote=cFailed.length?`<div class="bbp-cq-next" style="color:#e0786f">No certificate (failed): <b>${cFailed.map(p=>esc(floorName(p))).join(', ')}</b></div>`:'';
     comboQ=`<div class="bbp-combo${isBoard?' big':''}"><div class="bbp-combo-h">${what} <span>${ord.length-left.length}/${ord.length} done</span></div>
       ${cur&&isBoard&&(!last||belt(last)!==belt(cur))?`<div class="bbp-cq-belt">${last?'Belt change → ':''}${esc(belt(cur))}</div>`:''}
-      ${(isBoard&&!isAward&&cOnly)?(()=>{   /* going for 2nd Dan: one breaks while the next sets up their boards */ const now=left[0], prep=left[1], nx=left[2];
-        if(!now) return `<div class="bbp-cq-all">✓ Everyone has done their board break</div>`;
-        const btn=(p,lab,prepping)=>`<button class="bbp-cq-now" data-ce="${esc(id2entry[p.id]||'')}"${prepping?' style="background:#8a6d1f"':''}><small>${lab}${lineOf(p)?' · '+esc(lineOf(p)):''} · ${esc(belt(p))}</small>${esc(floorName(p))}<em>${prepping?'Setting up':'Tap when done ✓'}</em></button>`;
-        return `<div class="bbp-cq-two">${btn(now,'Breaking now',false)}${prep?btn(prep,'Prep',true):''}</div>${nx?`<div class="bbp-cq-next">Then: <b>${esc(floorName(nx))}</b></div>`:''}`; })()
-      :(isBoard&&!isAward&&!cOnly)?(()=>{   /* two at a time; going for 2nd Dan (cOnly) is one at a time */ const now=left.slice(0,2), nx2=left.slice(2,4);   // board breaking: two at a time
+      ${(isBoard&&!isAward)?(()=>{   /* two at a time; going for 2nd Dan (cOnly) is one at a time */ const now=left.slice(0,2), nx2=left.slice(2,4);   // board breaking: two at a time
         if(!now.length) return `<div class="bbp-cq-all">✓ Everyone has done their board break</div>`;
         const btn=p=>`<button class="bbp-cq-now" data-ce="${esc(id2entry[p.id]||'')}"><small>Now${lineOf(p)?' · '+esc(lineOf(p)):''} · ${esc(belt(p))}</small>${esc(floorName(p))}<em>Tap when done ✓</em></button>`;
         const bcIn=now.length>1&&belt(now[0])!==belt(now[1])?`<div class="bbp-cq-belt">Belt change → ${esc(belt(now[1]))} (2nd board)</div>`:'';
