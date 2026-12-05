@@ -2354,7 +2354,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const floor=comb ? comb : sStack ? `<div class="bbp-floors" style="flex:1.15;display:flex;flex-direction:column;min-width:0">${bbStackFloor(lines, BBP.g+'|999')}</div>` : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
   const isAward=false;   // certificates live in their own view now (Certificates, in the view switcher), not on Present
-  const isBoard=/board breaking/i.test(s.title)||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
+  const isBoard=(/board breaking/i.test(s.title)&&!/^Georgia/i.test(s.title))||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
   const KC=/kick combination of|combination kick of|kick combo of choice/i, hasChoice=isBoard||s.items.some(x=>KC.test(x.t||'')||(x.sub||[]).some(y=>KC.test(y)));   // only kick combos (not one-step 'of your choice')
   let cLines=hasChoice?bbStepLines(s,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
   if(isBoard && (!cLines.length || /all groups/i.test(s.title))){ cLines=state.groups.filter(g=>lineGrading(g).idx===bbGIdx(G) && g.slots.some(v=>v!=null));
