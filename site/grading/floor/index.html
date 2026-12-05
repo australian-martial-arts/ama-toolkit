@@ -1317,7 +1317,7 @@ function render(){
   const lay=g.spots?layoutFor(g):[], filled=lay.filter(x=>x!=null).length;
   const booked=g.slots?g.slots.filter(x=>x!=null):[];                              // everyone assigned to this group
   const hereIds=booked.filter(id=>!absentIds.has(id));                             // of those, who's actually here
-  const cleanLive=role==='sarah' && g.status==='current';       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
+  const cleanLive=role==='sarah' && g.status==='current' && !BBMODE();   // black belt days: Sarah sees all the line's spots (12 markers), empty ones included       // Sarah's live floor = present-only, packed (Master sees the real spots, below)
   const masterWaiting = role==='master' && liveIdx<0;                              // Master with no group up yet
   // header
   if(sMode==='next'){ $('#flName').textContent='Who’s next?'; $('#flSub').textContent='Tap the next group to call it out'; }
@@ -1415,7 +1415,7 @@ function render(){
     const pos0=aLive ? slotPos({...g,slots:null},hereIds.length,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))) : slotPos(g,g.spots,g.rows);   // front row first, centre out; then the back row
     const pos=flip ? pos0.map(p=>({...p,x:100-p.x,y:100-p.y})) : pos0, cw=crowding(pos);
     floor.className='floor'+(g.status==='current'?' live':g.status==='past'?' past':'')+(cw.crowd?' crowd':'');
-    const mLive = role==='master' && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
+    const mLive = (role==='master' || (role==='sarah' && BBMODE())) && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
     floor.innerHTML=(flip?'<div class="instr front-bot">Front · instructors (you)</div>':'<div class="instr">Front · instructors</div>')+pos.map((p,i0)=>{
       const i=aLive ? lay.indexOf(hereIds[i0]) : i0, s=byId(aLive ? hereIds[i0] : lay[i]);
       if(!s || ((mLive || role==='admin' || role==='super') && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
@@ -1423,7 +1423,7 @@ function render(){
         <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
         <div class="nm">${floorName(s)}${s.age?` <small>${s.age}</small>`:''}${s.paid?'':' <span class="upaid">UNPAID</span>'}</div></div>`;
     }).join('');
-    if(role==='master') $$('#floor .spot[data-s]').forEach(el=>el.onclick=()=>openProfile(+el.dataset.s));   // Master taps to score, no dragging
+    if(role==='master' || (role==='sarah' && BBMODE() && g.status==='current')) $$('#floor .spot[data-s]').forEach(el=>el.onclick=()=>openProfile(+el.dataset.s));   // Master taps to score, no dragging
     else wireFloor(state.active,g,null,id=>{ if(!SELMODE) return false; SEL.has(id)?SEL.delete(id):SEL.add(id); render(); return true; });   // Select: taps pick people instead of opening them
     if(SELMODE){ const lay=layoutFor(g); $('#floor').querySelectorAll('.spot').forEach(el=>{ if(SEL.has(lay[+el.dataset.i])) el.classList.add('picked'); }); }
   }
