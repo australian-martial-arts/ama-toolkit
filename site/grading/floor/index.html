@@ -1502,6 +1502,22 @@ function prepHtml(s){ const e=id2entry[s.id]; if(!PREP.m||PREP._day!==DAYID){ pr
   const ss=PREP.m[e]; if(!ss) return '<div class="ovsec" id="prepBox"><div class="ovlabel">Prep sessions</div><div class="muted">Not on the prep list</div></div>';
   const went=ss.filter(x=>x.status==='present').length, fmt=d=>{ const t=new Date(d+'T12:00:00'); return t.toLocaleDateString('en-AU',{day:'numeric',month:'short'}); };
   return `<div class="ovsec" id="prepBox"><div class="ovlabel">Prep sessions <span class="muted">${went} of ${ss.length}</span></div><div class="chips">${ss.map(x=>`<div class="chip"><span>Session ${x.n} · ${fmt(x.date)}</span><b style="color:${x.status==='present'?'#1a7a4c':x.status==='excused'?'#9a6b00':x.status==='absent'?'#b42318':'#8a8a8a'}">${x.status==='present'?'✓ Went':x.status==='excused'?'Excused':x.status==='absent'?'✗ Missed':'Not marked'}</b></div>`).join('')}</div></div>`; }
+// Last two class sign-ins from EFC (efc-pull op=recent), fetched when a profile opens; kept for the session
+const RECENT={};
+const efcSchool=loc=>{ const L=String(loc||'').toLowerCase(); return ['Marrickville','Sydenham','West','Concord','Sylvania'].find(k=>L.includes(k.toLowerCase()))||null; };
+function recentHtml(s){
+  const mid=String(s.member_key||'').replace(/^efc:/,''), sch=efcSchool(s.loc), box=inner=>`<div class="ovsec" id="recentBox"><div class="ovlabel">Last sign-ins <span class="muted">${esc(s.loc||'')}</span></div>${inner}</div>`;
+  if(!/^[0-9a-f-]{36}$/i.test(mid)||!sch) return box('<div class="muted">Not linked to EFC</div>');
+  const r=RECENT[s.id];
+  if(r===undefined){ RECENT[s.id]=null; (async()=>{ try{ const {data:{session}}=await sb.auth.getSession();
+      const res=await fetch(CFG.SUPABASE_URL+'/functions/v1/efc-pull?op=recent&n=2&days=365&school='+encodeURIComponent(sch)+'&members='+mid,{method:'POST',headers:{apikey:CFG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token}});
+      const j=await res.json(); RECENT[s.id]=(j.ok&&j.out&&j.out[0])?j.out[0].recent||[]:{err:j.error||'Could not load'}; }catch(e){ RECENT[s.id]={err:'Could not load'}; }
+    if(state.sel===s.id){ const el=document.getElementById('recentBox'); if(el) el.outerHTML=recentHtml(s); } })(); }
+  if(!r) return box('<div class="muted">Loading…</div>');
+  if(r.err) return box(`<div class="muted">${esc(r.err)}</div>`);
+  if(!r.length) return box('<div class="muted">No sign-ins in the last year</div>');
+  const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+  return box(`<div class="chips">${r.map(x=>`<div class="chip"><span>${esc(fmt(x.date))}${x.time?' · '+esc(x.time):''}</span><b>${esc(x.name||'Class')}</b></div>`).join('')}</div>`); }
 function openProfile(id){
   const s=STUDENTS.find(x=>x.id===id); if(!s) return; state.sel=id;
   const role=state.role, full=role==='admin'||role==='super', hasScore=full||role==='master', hasOv=full||role==='sarah';
@@ -1526,7 +1542,7 @@ function openProfile(id){
         <div class="capline">${s.classes} classes since grading${currOf(s).min?` · min ${currOf(s).min} needed`:''} · last graded ${s.lastGap} wks ago</div>
         ${s.days.length?`<div class="ovsec"><div class="ovlabel">Training${packVal?` <span class="muted">${packVal}</span>`:''}</div>
           <div class="days">${DAYS.map(dn=>`<span class="day ${s.days.includes(dn)?'on':''}">${dn[0]}</span>`).join('')}</div></div>`:''}
-        ${BBMODE()?prepHtml(s):''}
+        ${BBMODE()?prepHtml(s):''}${recentHtml(s)}
         <div class="ovsec"><div class="ovlabel">Membership</div>
           <div class="chips">
             <div class="chip"><span>Black Belt Club</span><b class="${s.bbc?'gold':''}">${s.bbc?'Member':s.bbcInv?'Invited':'Not a member'}</b></div>
