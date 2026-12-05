@@ -903,7 +903,7 @@ function splitOversize(){ const max = state.spotsOut || BB_MAX; let changed = fa
   const rankOf = g => { const c = {}; g.slots.map(byId).filter(Boolean).forEach(x => c[x.target] = (c[x.target] || 0) + 1); return Object.keys(c).sort((a, b) => c[b] - c[a])[0] || ''; };
   const keyOf = g => g.status === 'future' ? lineGrading(g).idx + '|' + rankOf(g) : null;
   // a rank (in one grading) that has a line over the limit: deal all its lines out again into the fewest lines of at most 12, sizes as even as possible (26 -> 9, 9, 8)
-  const over = new Set(state.groups.filter(g => keyOf(g) && g.slots.filter(v => v != null).length > max).map(keyOf));
+  const over = new Set(state.groups.filter(g => keyOf(g) && g.slots.filter(v => v != null).length > Math.max(max, g.spots || 0)).map(keyOf));   // a line staff gave more spots (e.g. 14) is left as they set it
   const out = [], done = new Set();
   state.groups.forEach(g => { const k = keyOf(g);
     if (k && over.has(k)) { if (done.has(k)) return; done.add(k);
@@ -919,7 +919,7 @@ function splitOversize(){ const max = state.spotsOut || BB_MAX; let changed = fa
         const ng = j < fam.length ? fam[j] : JSON.parse(JSON.stringify({ ...g, slots: [] }));
         ng.slots = part.concat(Array(Math.max(0, Math.min(max, sz + 1) - sz)).fill(null)); ng.spots = ng.slots.length; ng.rows = ng.spots > 8 ? 2 : 1; out.push(ng); }
       changed = true; return; }
-    if (k && g.spots > max) { const ids = g.slots.filter(v => v != null); g.slots = ids.concat(Array(Math.max(0, max - ids.length)).fill(null)); g.spots = max; g.rows = max > 8 ? 2 : 1; changed = true; }   // fits: just drop the extra empty spots
+    if (k && g.spots > max && g.slots.filter(v => v != null).length < g.spots) { const ids = g.slots.filter(v => v != null), sp = Math.max(max, ids.length); g.slots = ids.concat(Array(Math.max(0, sp - ids.length)).fill(null)); if (g.spots !== sp) { g.spots = sp; g.rows = sp > 8 ? 2 : 1; changed = true; } }   // fits: just drop the extra empty spots
     out.push(g); });
   if (changed) { state.groups = out; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); }); recone(); }
   return changed; }
@@ -2356,7 +2356,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const isAward=false;   // certificates live in their own view now (Certificates, in the view switcher), not on Present
   const isBoard=/board breaking/i.test(s.title)||isAward;   // board breaking: a list of everyone breaking, by line, to mark off
   const KC=/kick combination of|combination kick of|kick combo of choice/i, hasChoice=isBoard||s.items.some(x=>KC.test(x.t||'')||(x.sub||[]).some(y=>KC.test(y)));   // only kick combos (not one-step 'of your choice')
-  let cLines=hasChoice?bbLinesFor(s.title,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
+  let cLines=hasChoice?bbStepLines(s,G):[]; const cKey=BBP.g+'|'+BBP.i, cDone=bbDone(cKey);
   if(isBoard && (!cLines.length || /all groups/i.test(s.title))){ cLines=state.groups.filter(g=>lineGrading(g).idx===bbGIdx(G) && g.slots.some(v=>v!=null));
     const am=s.title.match(/all\s+(\d+(?:st|nd|rd|th))\s+dans?/i);   // "All 2nd Dans": only lines going for that Dan (2nd Dan and its levels)
     if(am){ const want=am[1].toLowerCase()+' dan'; cLines=cLines.filter(g=>g.slots.map(byId).filter(Boolean).some(p=>bbRankNorm(p.target||'').startsWith(want))); } }
