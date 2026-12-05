@@ -2307,8 +2307,9 @@ function bbStackSwap(a,k){ const cur=BBSTACK_CUR; if(!cur) return; if(a!==k){ co
   renderBbPresent(); }
 async function bbStackPull(){ if(!DAYID||!BBMODE()||BBSTACK_PEND||Date.now()-BBSTACK_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_stack_get',{p_day:DAYID}); }catch(e){ return false; }
   if(!r||r.error||!r.data||BBSTACK_PEND) return false; const before=JSON.stringify(BBSTACK); BBSTACK={...r.data}; BBSTACK_DAY=DAYID; return JSON.stringify(BBSTACK)!==before; }
-function bbCombinedFloor(lines, depth){
+function bbCombinedFloor(lines, depth, byAge){
   const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
+  if(byAge) ppl.sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));   // youngest in Line 1, so each line of 4 is close in age
   const cols=Math.max(1,Math.ceil(ppl.length/depth)), name=lines.map(g=>lineName(g)).join(' + ');
   const spots=ppl.map((p,k)=>{ const c=Math.floor(k/depth), r=k%depth, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
     return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}</div></div>`; }).join('');
@@ -2349,7 +2350,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
   // PBB self defence step: always one big group
-  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4):'';
+  const comb=(s.pick&&s.pick.combine&&lines.length)?bbCombinedFloor(lines, s.pick.depth||4, s.pick.age):'';
   const sStack=!comb && bbLvlStack(lines);   // 3rd Dan Levels up together (no curriculum table on this step): the same one floor, rows of 8
   const floor=comb ? comb : sStack ? `<div class="bbp-floors" style="flex:1.15;display:flex;flex-direction:column;min-width:0">${bbStackFloor(lines, BBP.g+'|999')}</div>` : lines.length ? `<div class="pz-layout bbp-floors" style="flex:.62">${lines.slice(0,3).map(g=>`<div class="pz-lh">${lname(g)} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}`).join('')}</div>` : '';
   // "of your choice" (kick combo) pieces: Sarah marks off each person as they do it; shared by everyone (cb_bb_done)
