@@ -5042,8 +5042,16 @@ function poloGraded(year) {
 const poloYears = () => [...new Set([new Date().getFullYear(), ...state.polos.map(o => o.year),
   ...state.grading.filter(g => g.result === 'passed' && POLO_RANKS.includes(g.target_rank)).map(gradingYear)].filter(Boolean))].sort((a, b) => b - a);
 const PO_STATUS = { invited: ['Link made', ''], pending: ['Not paid yet', 'warn'], paid: ['Paid', 'ok'], ordered: ['Ordered', 'info'], delivered: ['Handed out', 'ok'], cancelled: ['Cancelled', 'bad'] };
-const PO_FILTERS = { topay: ['To pay', o => ['invited', 'pending'].includes(o.status)], paid: ['Paid, to order', o => o.status === 'paid'], ordered: ['Ordered', o => o.status === 'ordered'],
-  delivered: ['Handed out', o => o.status === 'delivered'], cancelled: ['Cancelled', o => o.status === 'cancelled'] };
+// A paid order with the Masters Club uniform: the uniform can be picked up straight away, before the polo comes in
+const poPaidish = o => ['paid', 'ordered', 'delivered'].includes(o.status);
+const poUniWaiting = o => !!o.uniform && poPaidish(o) && !o.uniform_given_at;
+const PO_FILTERS = { topay: ['To pay', o => ['invited', 'pending'].includes(o.status)], uniform: ['Uniform orders', o => !!o.uniform && o.status !== 'cancelled'],
+  paid: ['Paid, to order', o => o.status === 'paid'], ordered: ['Ordered', o => o.status === 'ordered'],
+  delivered: ['Handed out', o => o.status === 'delivered' && !poUniWaiting(o)], cancelled: ['Cancelled', o => o.status === 'cancelled'] };
+// What they ordered, as a coloured label: polo only, or uniform + polo
+const poKind = o => o.uniform ? `<span class="tag info" style="font-weight:700">Uniform + polo</span>` : `<span class="tag">Polo</span>`;
+// Where the uniform is up to (combo orders only)
+const poUniTag = o => !o.uniform ? '' : !poPaidish(o) ? '' : o.uniform_given_at ? '<span class="tag ok">Uniform picked up</span>' : '<span class="tag warn">Uniform to pick up</span>';
 const PAID_HOW = { stripe: 'Card (Stripe)', cash: 'Cash', eftpos: 'EFTPOS', transfer: 'Bank transfer', efc: 'Through EFC', other: 'Other' };
 const poloUrl = token => location.origin + '/polo#' + token;   // short family link: app.train-ama.com/polo#<code>
 const poloOpen = (sid, year = state.po.year) => state.polos.find(o => o.student_id === sid && o.year === year && o.status !== 'cancelled') || null;
@@ -5058,7 +5066,7 @@ function renderPolos() {
   if (!state.polosReady) { v.innerHTML = `${backToMore()}<div class="view-head"><h2>Polo shirts</h2></div><div class="card">${has('polos', 'payments') ? 'Run supabase/prep-update-15.sql in Supabase to take polo orders.' : 'Only admins, grading and payments staff can see polo orders.'}</div>`; wireBack(); return; }
   if (!P.year) P.year = new Date().getFullYear();
   const Y = P.year, S = state.poloSet || {}, all = state.polos.filter(o => o.year === Y), graded = poloGraded(Y), el = poloEligible(Y), n = k => all.filter(PO_FILTERS[k][1]).length;
-  const toOrder = all.filter(o => o.status === 'paid'), sizes = {}, usizes = {};
+  const toOrder = all.filter(o => o.status === 'paid'), sizes = {}, usizes = {}, uniAll = all.filter(o => o.uniform && poPaidish(o)), uniWait = all.filter(poUniWaiting);
   toOrder.forEach(o => { sizes[o.size || '?'] = (sizes[o.size || '?'] || 0) + (o.qty || 1); if (o.uniform) usizes[o.uniform_size || '?'] = (usizes[o.uniform_size || '?'] || 0) + 1; });
   const uOrder = z => { const i = (S.uniform_sizes || []).indexOf(z); return i < 0 ? 99 : i; };
   const sizeOrder = s => { const i = (S.sizes || []).indexOf(s); return i < 0 ? 99 : i; };
@@ -5069,7 +5077,11 @@ function renderPolos() {
       <div class="stat"><span class="n">${graded.length}</span><span class="l">names on the back</span></div>
       <div class="stat"><span class="n">${n('topay')}</span><span class="l">not paid yet</span></div>
       <div class="stat"><span class="n">${toOrder.reduce((t, o) => t + (o.qty || 1), 0)}</span><span class="l">paid, to order</span></div>
-      <div class="stat"><span class="n">${n('ordered')}</span><span class="l">ordered</span></div></div>
+      <div class="stat"><span class="n">${n('ordered')}</span><span class="l">ordered</span></div>
+      <div class="stat"><span class="n">${uniAll.length}</span><span class="l">uniforms ordered</span></div>
+      <div class="stat"><span class="n">${uniWait.length}</span><span class="l">uniforms to pick up</span></div></div>
+    ${uniWait.length && has('polos') ? `<div class="card"><h3>Uniforms ready to pick up (${uniWait.length})</h3><p class="hint">Paid Masters Club uniform orders. The uniform can go home now, before the polo arrives. Tap Picked up when it's handed over.</p>
+      <ul class="list">${uniWait.map(o => ({ o, s: student(o.student_id) || { full_name: o.student_id } })).sort((a, b) => a.s.full_name.localeCompare(b.s.full_name)).map(({ o, s }) => `<li><div class="item"><div class="main"><div class="name">${esc(s.full_name)}</div><div class="meta">${esc(['Uniform size ' + (o.uniform_size || '?'), 'polo ' + (o.size || '?') + (o.qty > 1 ? ' x' + o.qty : ''), PO_STATUS[o.status][0].toLowerCase() === 'paid' ? 'polo not ordered yet' : 'polo ' + PO_STATUS[o.status][0].toLowerCase()].join(' · '))}</div></div><button class="btn sm primary" data-ugive="${o.order_id}">Picked up</button></div></li>`).join('')}</ul></div>` : ''}
     ${toOrder.length ? `<div class="card"><h3>Sizes to order</h3><table class="grid"><thead><tr><th>Size</th><th>Shirts</th></tr></thead><tbody>${Object.entries(sizes).sort((a, b) => sizeOrder(a[0]) - sizeOrder(b[0])).map(([s, c]) => `<tr><td>${esc(s)}</td><td>${c}</td></tr>`).join('')}</tbody></table>
       ${Object.keys(usizes).length ? `<table class="grid"><thead><tr><th>Masters Club uniform size</th><th>Uniforms</th></tr></thead><tbody>${Object.entries(usizes).sort((a, b) => uOrder(a[0]) - uOrder(b[0])).map(([z, c]) => `<tr><td>${esc(z)}</td><td>${c}</td></tr>`).join('')}</tbody></table>` : ''}
       ${has('polos') ? `<div class="row"><button class="btn sm" id="poOrdered">Mark these ${toOrder.length} as ordered</button></div><p class="hint">Download the supplier list first, then mark them ordered once the order is placed.</p>` : ''}</div>` : ''}
@@ -5088,7 +5100,8 @@ function renderPolos() {
     const sel = all.filter(o => PO_FILTERS[P.filter][1](o)).map(o => ({ o, s: student(o.student_id) || { full_name: o.student_id, student_id: o.student_id } }))
       .filter(x => !q || x.s.full_name.toLowerCase().includes(q) || x.s.student_id.toLowerCase().includes(q)).sort((a, b) => a.s.full_name.localeCompare(b.s.full_name));
     $('#poList').innerHTML = sel.length ? sel.map(({ o, s }) => `<li><button class="item" data-po="${o.order_id}"><div class="main"><div class="name">${esc(s.full_name)}</div>
-      <div class="meta">${esc([o.rank, o.size ? `size ${o.size}${o.qty > 1 ? ' x' + o.qty : ''}` : 'size not chosen', o.uniform ? `+ uniform ${o.uniform_size || ''}`.trim() : '', has('payments') && o.amount != null ? money(o.amount) + (o.paid_how ? ' ' + (PAID_HOW[o.paid_how] || o.paid_how).toLowerCase() : '') : ''].filter(Boolean).join(' · '))}</div></div>${poTag(o)}</button></li>`).join('')
+      <div class="meta">${esc([o.rank, o.size ? `polo ${o.size}${o.qty > 1 ? ' x' + o.qty : ''}` : 'polo size not chosen', o.uniform ? `uniform ${o.uniform_size || 'size not chosen'}` : '', has('payments') && o.amount != null ? money(o.amount) + (o.paid_how ? ' ' + (PAID_HOW[o.paid_how] || o.paid_how).toLowerCase() : '') : ''].filter(Boolean).join(' · '))}</div>
+      <div class="row" style="gap:6px;margin-top:4px">${poKind(o)}${poUniTag(o)}</div></div>${poTag(o)}</button></li>`).join('')
       : '<li><div class="empty">No orders here.</div></li>';
     $$('#poList [data-po]').forEach(b => b.onclick = () => openPolo(b.dataset.po));
   };
@@ -5096,6 +5109,7 @@ function renderPolos() {
   $('#poSearch').oninput = e => { P.search = e.target.value; list(); };
   $$('#view-polos [data-pof]').forEach(b => b.onclick = () => { P.filter = b.dataset.pof; renderPolos(); });
   const on = (id, f) => { const b = $(id); if (b) b.onclick = f; };
+  $$('#view-polos [data-ugive]').forEach(b => b.onclick = () => poUniGive(b.dataset.ugive, true));
   on('#poSet', () => poloSettings());
   on('#poCsv', () => poloCsv(Y));
   on('#poNames', () => poloNamesCsv(Y));
@@ -5136,6 +5150,8 @@ function openPolo(id) {
       <div class="field"><label for="poQty">How many</label><select id="poQty" ${edit ? '' : 'disabled'}>${[1, 2, 3, 4, 5].map(q => `<option${q === (o.qty || 1) ? ' selected' : ''}>${q}</option>`).join('')}</select></div></div>
     ${poCombo(S) != null || o.uniform ? `<div class="grid2"><label class="check"><input type="checkbox" id="poUni" ${o.uniform ? 'checked' : ''} ${edit ? '' : 'disabled'}> Masters Club uniform combo</label>
       <div class="field"><label for="poUSize">Uniform size</label><select id="poUSize" ${edit ? '' : 'disabled'}><option value="">Not chosen</option>${[...new Set([...(S.uniform_sizes || []), ...(o.uniform_size ? [o.uniform_size] : [])])].map(z => `<option${z === o.uniform_size ? ' selected' : ''}>${esc(z)}</option>`).join('')}</select></div></div>` : ''}
+    ${o.uniform && poPaidish(o) ? `<div class="section"><h3>Masters Club uniform</h3><p class="hint">${o.uniform_given_at ? `Picked up ${esc(when(o.uniform_given_at))}${o.uniform_given_by ? ' · ' + esc(o.uniform_given_by) : ''}` : `Size ${esc(o.uniform_size || '?')}. Not picked up yet. It can go home now, before the polo.`}</p>
+      ${grade ? `<div class="row">${o.uniform_given_at ? '<button type="button" class="btn sm" id="poUBack">Not picked up</button>' : '<button type="button" class="btn sm primary" id="poUGive">Uniform picked up</button>'}</div>` : ''}</div>` : ''}
     <div class="field"><label for="poNotes">Notes</label><textarea id="poNotes" rows="2" ${grade ? '' : 'disabled'}>${esc(o.notes || '')}</textarea></div>
     ${o.status !== 'cancelled' ? `<div class="section"><h3>Family's link</h3><p class="hint" style="word-break:break-all">${esc(poloUrl(o.token))}</p><div class="row"><button type="button" class="btn sm" id="poCopy">Copy link</button>${state.textsReady && grade && open ? '<button type="button" class="btn sm" id="poTextOne">Text it</button>' : ''}</div></div>` : ''}
     ${pay && open ? `<div class="section"><h3>Paid another way</h3><div class="grid2"><div class="field"><label for="poHow">How</label><select id="poHow">${Object.entries(PAID_HOW).filter(([k]) => k !== 'stripe').map(([k, t]) => `<option value="${k}">${t}</option>`).join('')}</select></div>
@@ -5143,7 +5159,7 @@ function openPolo(id) {
       <div class="row"><button type="button" class="btn" id="poPaid">Mark paid</button></div></div>` : ''}
     <div class="dlg-actions">
       ${grade && o.status === 'paid' ? '<button type="button" class="btn" id="poOrd">Mark ordered</button>' : ''}
-      ${grade && ['paid', 'ordered'].includes(o.status) ? '<button type="button" class="btn" id="poDel">Mark handed out</button>' : ''}
+      ${grade && ['paid', 'ordered'].includes(o.status) ? `<button type="button" class="btn" id="poDel">${o.uniform ? (o.uniform_given_at ? 'Polo handed out' : 'Polo and uniform handed out') : 'Mark handed out'}</button>` : ''}
       ${grade && o.status === 'delivered' ? '<button type="button" class="btn" id="poUndel">Not handed out</button>' : ''}
       ${grade && o.status !== 'cancelled' ? '<button type="button" class="btn danger" id="poCancel">Cancel order</button>' : ''}
       ${grade ? '<button class="btn primary" type="submit">Save</button>' : '<button type="button" class="btn" data-close>Close</button>'}</div></form>`);
@@ -5160,9 +5176,16 @@ function openPolo(id) {
   on('#poPaid', () => { if (!$('#poSize').value) return toast('Choose the size first.'); const u = uni(); if (u.uniform && !u.uniform_size) return toast('Choose the uniform size first.'); save({ ...u, uniform_price: u.uniform ? poCombo(S) : null, status: 'paid', paid_at: new Date().toISOString(), paid_how: $('#poHow').value, paid_by: state.email, amount: Number($('#poAmt').value || 0),
     price: S.price, size: $('#poSize').value, qty: +$('#poQty').value }, 'Marked paid'); });
   on('#poOrd', () => save({ status: 'ordered', ordered_at: new Date().toISOString() }, 'Marked ordered'));
-  on('#poDel', () => save({ status: 'delivered', delivered_at: new Date().toISOString() }, 'Marked handed out'));
+  // the polo going home finishes the order; a combo whose uniform hasn't been picked up yet gets both marked
+  on('#poDel', () => save({ status: 'delivered', delivered_at: new Date().toISOString(), ...(o.uniform && !o.uniform_given_at ? { uniform_given_at: new Date().toISOString(), uniform_given_by: state.email } : {}) }, o.uniform && !o.uniform_given_at ? 'Polo and uniform handed out' : 'Marked handed out'));
+  on('#poUGive', () => poUniGive(id, true));
+  on('#poUBack', () => poUniGive(id, false));
   on('#poUndel', () => save({ status: o.ordered_at ? 'ordered' : 'paid', delivered_at: null }, 'Changed'));
   on('#poCancel', async () => { if (!await ask(o.paid_at ? 'This order is paid. Cancel it? Refund card payments in Stripe.' : 'Cancel this order? The family\'s link will stop working.', 'Cancel order', true)) return; save({ status: 'cancelled' }, 'Order cancelled'); });
+}
+async function poUniGive(id, on) {
+  try { await run(sb.from('prep_polo_orders').update(on ? { uniform_given_at: new Date().toISOString(), uniform_given_by: state.email } : { uniform_given_at: null, uniform_given_by: null }).eq('order_id', id), on ? 'Uniform picked up' : 'Changed');
+    if (sheet.open) sheet.close(); await loadAll(); render(); } catch (e) { toast(errMsg(e), 6000); }
 }
 function poloTexts(only) {
   const people = (only || state.polos.filter(o => o.year === state.po.year && o.status === 'invited')).map(o => ({ o, s: student(o.student_id) })).filter(x => x.s);
@@ -5235,8 +5258,8 @@ function poloCsv(year) {
   const sz = state.poloSet.sizes || [];
   const rows = state.polos.filter(o => o.year === year && ['paid', 'ordered'].includes(o.status)).map(o => ({ o, s: student(o.student_id) || {} }))
     .sort((a, b) => (sz.indexOf(a.o.size) - sz.indexOf(b.o.size)) || String(a.s.full_name).localeCompare(String(b.s.full_name)));
-  csvDownload(`polo-orders-${year}.csv`, [['Student', 'Polo size', 'Polos', 'Masters Club uniform size', 'Student ID', 'Rank', 'Status'],
-    ...rows.map(({ o, s }) => [s.full_name || '', o.size || '', o.qty || 1, o.uniform ? (o.uniform_size || '?') : '', o.student_id, o.rank || '', PO_STATUS[o.status][0]])]);
+  csvDownload(`polo-orders-${year}.csv`, [['Student', 'Order', 'Polo size', 'Polos', 'Masters Club uniform size', 'Uniform picked up', 'Student ID', 'Rank', 'Status'],
+    ...rows.map(({ o, s }) => [s.full_name || '', o.uniform ? 'Uniform + polo' : 'Polo', o.size || '', o.qty || 1, o.uniform ? (o.uniform_size || '?') : '', o.uniform ? (o.uniform_given_at ? 'Yes' : 'No') : '', o.student_id, o.rank || '', PO_STATUS[o.status][0]])]);
   toast(`Supplier list: ${rows.length} order${rows.length === 1 ? '' : 's'}`);
 }
 // The names for the back of the year's shirt: everyone who passed Probationary Black Belt or a Dan that year
