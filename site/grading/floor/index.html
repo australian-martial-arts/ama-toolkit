@@ -2200,7 +2200,7 @@ function bbInjectCSS(){ if(document.getElementById('bbpCSS')) return; const st=d
   .pz-screen .bbp-body .note{color:#9aa39a;font-style:italic;font-size:.75em;margin:0 0 .4em}.pz-screen .bbp-body .who{color:#e8c766;font-size:.8em;margin:.6em 0 .2em}
   .pz-screen .bbp-lv{display:grid;gap:12px;height:100%}.pz-screen .bbp-lv.n2{grid-template-columns:1fr 1fr}.pz-screen .bbp-lv.n3{grid-template-columns:repeat(3,1fr)}
   .pz-screen .bbp-lv > div{background:#0f1211;border:1px solid #242a26;border-radius:14px;padding:12px 14px;overflow-y:auto;min-height:0}
-  .pz-screen .bbp-lv h4{margin:0 0 6px;color:var(--gold,#e8c766);font-size:1em}.pz-screen .bbp-lv ul{list-style:none;margin:0;padding:0;color:#fff;font-size:.82em}
+  .pz-screen .bbp-lv h4{margin:0 0 6px;color:var(--gold,#e8c766);font-size:1em}.pz-screen .bbp-lv ul{list-style:none;margin:0;padding:0;color:#fff;font-size:.9em;columns:2;column-gap:1.2em}.pz-screen .bbp-lv li{break-inside:avoid}.pz-screen .bbp-lv li.lbl2{break-after:avoid}
   .pz-screen .bbp-lv li{padding:.22em 0;border-top:1px solid #1d221f}.pz-screen .bbp-lv li:first-child{border-top:0}.pz-screen .bbp-lv li.lbl2{border-top:0;color:#9aa39a;font-size:.72em;padding-top:.6em}
   .pz-screen .bbp-body li.tk{cursor:pointer;border-radius:6px;transition:opacity .15s}.pz-screen .bbp-body li.tk:hover{background:#1a1f1c}
   .pz-screen .bbp-body li.tk.on{opacity:.38;text-decoration:line-through;text-decoration-thickness:2px}.pz-screen .bbp-body li.tk.on::marker{color:var(--accent,#4fae6d)}
@@ -2301,7 +2301,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const named=bbStepLines(s,G).filter(g=>g.title).map(g=>g.title), nm=named.length?(named.length>2?named[0]+' – '+named[named.length-1]:named.join(' & ')):'';
   const head=tt&&/^Group/.test(tt[1]) ? `<b>${esc(nm||tt[1])}</b><span>${esc(bbCalm(tt[2].trim().replace(/^\(|\)$/g,'')))}</span>` : nm&&/^Group/i.test(s.title) ? `<b>${esc(nm)}</b><span>${esc(bbCalm(s.title.replace(/^Groups?\s+[\w,&\s]+?(?=\s+\(|$)/i,'').replace(/^\(|\)$/g,'').trim()))}</span>` : `<b>${esc(bbCalm(s.title))}</b>`;
   const n=s.items.filter(x=>!x.head).reduce((a,x)=>a+1+x.sub.length,0), tbl=(s.tables||[]).length;
-  const fs=tbl? 'clamp(16px,2vw,28px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
+  const fs=tbl? 'clamp(20px,2.6vw,38px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
   const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
   const lname=g=>esc(lineName(g));
