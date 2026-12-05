@@ -439,7 +439,6 @@ Deno.serve(async (req) => {
         return { school: sch, member: sch === homeSchool, total: uniq.length, last: uniq.sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time))[0] || null, rows: uniq.map(r => ({ ...r, school: sch })) };
       } catch (e) { return { school: sch, error: String(e).slice(0, 120), total: 0, rows: [] }; }
     }));
-    if (url.searchParams.get('debug') === '1') return json({ dob, rosters: Object.fromEntries(Object.entries(g.__efcRoster).map(([k, v]: any) => [k, { n: v.list.length, sample: v.list.slice(0, 3), hit: v.list.filter(m => m.name.includes(name.split(' ')[0])).slice(0, 5) }])) });
     const found = per.filter(Boolean);
     const recent = found.flatMap(x => x.rows).sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, n);
     return json({ ok: true, op: 'everywhere', from, to: today, schools: found.map(({ rows, ...x }) => x), recent });
