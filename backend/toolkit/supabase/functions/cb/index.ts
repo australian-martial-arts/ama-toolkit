@@ -2710,7 +2710,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3404,6 +3404,17 @@ export async function handle(req, db, env = {}, http = fetch) {
         const t: any = await dep('resource/Timesheet', { method: 'PUT', body: JSON.stringify({ Employee: +emp.Id, StartTime: st, EndTime: en, OperationalUnit: unit.id, Mealbreak: 0, TotalTime: Math.round((en - st) / 36) / 100, IsInProgress: false, EmployeeComment: String(body.comment || '') || undefined }) });
         return json({ ok: true, id: t && t.Id, employee: emp.DisplayName, area: unit.name, start: sydSec(st).hm, end: sydSec(en).hm, hours: Math.round((en - st) / 36) / 100 });
       } catch (er) { return fail(String(er.message || er)); }
+    }
+
+    // ---- delete one timesheet (its clock photos go with it). { timesheet_id } ----
+    if (body.action === 'deputy_timesheet_delete') {
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      const id = +body.timesheet_id; if (!id) return fail('Which timesheet?');
+      try { await dep('resource/Timesheet/' + id, { method: 'DELETE' }); return json({ ok: true, deleted: id, via: 'resource' }); }
+      catch (er) {
+        try { await dep('supervise/timesheet/discard', { method: 'POST', body: JSON.stringify({ intTimesheetId: id }) }); return json({ ok: true, deleted: id, via: 'discard' }); }
+        catch (er2) { return fail(String(er.message || er) + ' / ' + String(er2.message || er2)); }
+      }
     }
 
     if (body.action === 'deputy_timesheet') {
