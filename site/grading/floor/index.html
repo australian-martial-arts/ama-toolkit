@@ -1269,7 +1269,7 @@ function render(){
   let sMode=null;
   if(role==='sarah'){
     if(state.callout!=null && groups[state.callout]) { sMode='callout'; state.active=state.callout; }
-    else if(liveIdx>=0) { sMode='floor'; state.active=liveIdx; }
+    else if(liveIdx>=0 && (state.gradingPinned==null || !BBMODE() || lineGrading(groups[liveIdx]).idx===state.gradingPinned)) { sMode='floor'; state.active=liveIdx; }   // a grading picked at the top wins over a live line in another grading
     else sMode='next';
   }
   if(role==='signin'){ $('#kiosk').hidden=false; renderKiosk(); } else { $('#kiosk').hidden=true; }
@@ -1290,7 +1290,7 @@ function render(){
     $('#gradings').hidden=false;
     $('#gradings').innerHTML=grs.map(x=>`<button class="gtm" data-gr="${x.idx}" aria-selected="${x.idx===state.grading}">
       <div class="gtm-no">Grading ${x.num}</div><div class="gtm-sub">${x.label?esc(x.label)+' · ':''}${x.people} grading · ${x.lines} line${x.lines>1?'s':''}</div></button>`).join('');
-    $$('#gradings .gtm').forEach(b=>b.onclick=()=>{ const gi=+b.dataset.gr; const first=groups.findIndex(g=>lineGrading(g).idx===gi); if(first>=0){ state.active=first; state.callout=null; } render(); });
+    $$('#gradings .gtm').forEach(b=>b.onclick=()=>{ const gi=+b.dataset.gr; state.gradingPinned=gi; const first=groups.findIndex(g=>lineGrading(g).idx===gi); if(first>=0){ state.active=first; state.callout=null; } render(); });
   } else { $('#gradings').hidden=true; }
   const inView = i => !(bb && grs.length>1) || lineGrading(groups[i]).idx===state.grading;
   // group tabs (only the picked grading's lines when there are several gradings)
