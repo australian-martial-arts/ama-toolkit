@@ -2289,9 +2289,9 @@ function bbStackFloor(lines, key){   // several lines up together: one floor, th
     if(!p) return `<div class="spot empty${sel}" data-k="${k}" style="left:${x}%;top:${y}%;cursor:pointer"><div class="dot"></div></div>`;
     return `<div class="spot${sel}" data-k="${k}" data-s="${p.id}" style="left:${x}%;top:${y}%;cursor:pointer"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}${resBadge(p)}</div><div class="nm">${floorName(p)} <small style="opacity:.7">${tags[liOf[p.id]]||''}</small></div></div>`; }).join('');
   const labels=Array.from({length:R},(_,r)=>`<div class="instr" style="top:${100-((r+.5)/R*80+10)}%;left:6px;transform:translateY(-50%);font-size:13px">Row ${r+1}</div>`).join('');
-  return `<div class="bbp-tflo n1 bbp-comb bbp-stack"><div class="pz-layout"><div class="pz-lh">${lines.map(g=>esc(lineName(g))).join(' + ')} · ${all.length} here · rows of 8, ${tags.join(' then ')} · <span style="font-weight:600">${BBSTACK_SEL!=null?'now tap where they go':'tap two spots to swap'}</span>${(BBSTACK[key]||[]).length?' · <button class="bbp-stack-reset" style="font:inherit;background:none;border:1px solid #2f3b32;color:#9aa39a;border-radius:6px;padding:0 8px;cursor:pointer">Reset order</button>':''}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div></div>`; }
+  return `<div class="bbp-tflo n1 bbp-comb bbp-stack"><div class="pz-layout"><div class="pz-lh">${lines.map(g=>esc(lineName(g))).join(' + ')} · ${all.length} here · rows of 8, ${tags.join(' then ')} · <span style="font-weight:600">${BBSTACK_SEL!=null?'now tap where they go':'drag to move, or tap two to swap'}</span>${(BBSTACK[key]||[]).length?' · <button class="bbp-stack-reset" style="font:inherit;background:none;border:1px solid #2f3b32;color:#9aa39a;border-radius:6px;padding:0 8px;cursor:pointer">Reset order</button>':''}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div></div>`; }
 // shared order for a combined floor: saved entry ids (null = empty spot); people not here drop out, new people fill the first gaps
-let BBSTACK={}, BBSTACK_DAY=null, BBSTACK_SEL=null, BBSTACK_CUR=null, BBSTACK_PEND=0, BBSTACK_LAST=0;
+let BBSTACK_DRAG=false, BBSTACK={}, BBSTACK_DAY=null, BBSTACK_SEL=null, BBSTACK_CUR=null, BBSTACK_PEND=0, BBSTACK_LAST=0;
 function bbStackArr(key, ids){ if(BBSTACK_DAY!==DAYID){ BBSTACK={}; BBSTACK_DAY=DAYID; }
   const saved=BBSTACK[key]; if(!saved||!saved.length) return ids.slice();
   const here=new Set(ids), arr=saved.map(e=>{ const id=e!=null?entry2id[e]:null; return id!=null&&here.has(id)?id:null; }), placed=new Set(arr.filter(x=>x!=null));
@@ -2299,7 +2299,8 @@ function bbStackArr(key, ids){ if(BBSTACK_DAY!==DAYID){ BBSTACK={}; BBSTACK_DAY=
   while(arr.length && arr[arr.length-1]==null) arr.pop(); return arr; }
 function bbStackTap(k){ const cur=BBSTACK_CUR; if(!cur) return;
   if(BBSTACK_SEL==null){ if(cur.arr[k]==null) return; BBSTACK_SEL=k; renderBbPresent(); return; }
-  const a=BBSTACK_SEL; BBSTACK_SEL=null; if(a!==k){ const arr=cur.arr.slice(); [arr[a],arr[k]]=[arr[k],arr[a]];
+  const a=BBSTACK_SEL; BBSTACK_SEL=null; bbStackSwap(a,k); }
+function bbStackSwap(a,k){ const cur=BBSTACK_CUR; if(!cur) return; if(a!==k){ const arr=cur.arr.slice(); [arr[a],arr[k]]=[arr[k],arr[a]];
     const ord=arr.map(id=>id!=null?(id2entry[id]||null):null); while(ord.length&&ord[ord.length-1]==null) ord.pop();
     BBSTACK[cur.key]=ord; BBSTACK_PEND++; try{ sb.rpc('cb_bb_stack_set',{p_day:DAYID,p_key:cur.key,p_ord:ord}).then(r=>{ if(r&&r.error) toast('Move not saved: '+r.error.message,3500); },()=>{}).finally(()=>{ BBSTACK_PEND--; BBSTACK_LAST=Date.now(); }); }catch(e){ BBSTACK_PEND--; } }
   renderBbPresent(); }
@@ -2326,7 +2327,8 @@ function bbLinesFor(title, G){
       const pick = (rs.length===1 && docSame.length===floorSame.length) ? [floorSame[docSame.indexOf(n)]] : floorSame;
       pick.forEach(g=>{ if(g && !out.includes(g)) out.push(g); }); }); });
   return out; }
-function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; const G=(window.BB_GRADINGS||[])[BBP.g]; if(!G){ cbPresentClose(); return; }
+function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; if(BBSTACK_DRAG) return;   // mid-drag on the combined floor: don't redraw under the finger
+ const G=(window.BB_GRADINGS||[])[BBP.g]; if(!G){ cbPresentClose(); return; }
   bbLeadSend();
   const sl=bbSlots(G); BBP.i=Math.max(0,Math.min(BBP.i,sl.length-1)); const s=sl[BBP.i], nx=sl[BBP.i+1];
   const geo=!!(s.shade||(/georgia/i.test(s.title)&&!/group/i.test(s.title)));
@@ -2417,7 +2419,18 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
   el.querySelectorAll('.bbp-tswap').forEach(b=>b.onclick=()=>{ BBP.cur=b.dataset.cur==='1'?tKey:null; renderBbPresent(); });
-  if(tStack){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>sp.onclick=()=>bbStackTap(+sp.dataset.k));
+  if(tStack){ el.querySelectorAll('.bbp-stack .spot[data-k]').forEach(sp=>{
+      // drag a person onto another spot to swap them (or onto an empty spot to move them); a tap without moving uses tap-to-swap
+      sp.addEventListener('pointerdown',ev=>{ if(ev.button&&ev.button!==0) return; const k=+sp.dataset.k, x0=ev.clientX, y0=ev.clientY; let moved=false;
+        const mv=e=>{ const dx=e.clientX-x0, dy=e.clientY-y0; if(!moved && Math.hypot(dx,dy)<8) return; if(!moved){ if(!sp.dataset.s){ return; } moved=true; BBSTACK_DRAG=true; sp.style.zIndex='50'; sp.style.pointerEvents='none'; sp.style.transition='none'; }
+          sp.style.transform=`translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(1.1)`; e.preventDefault(); };
+        const up=e=>{ removeEventListener('pointermove',mv); removeEventListener('pointerup',up); removeEventListener('pointercancel',up); BBSTACK_DRAG=false;
+          if(!moved){ bbStackTap(k); return; }
+          const t=document.elementFromPoint(e.clientX,e.clientY), to=t&&t.closest('.bbp-stack .spot[data-k]');
+          sp.style.transform=''; sp.style.pointerEvents=''; sp.style.zIndex='';
+          BBSTACK_SEL=null; if(to) bbStackSwap(k,+to.dataset.k); else renderBbPresent(); };
+        addEventListener('pointermove',mv,{passive:false}); addEventListener('pointerup',up); addEventListener('pointercancel',up); });
+      sp.style.touchAction='none'; });
     el.querySelectorAll('.bbp-stack-reset').forEach(b=>b.onclick=()=>{ if(!BBSTACK_CUR) return; delete BBSTACK[BBSTACK_CUR.key]; BBSTACK_SEL=null; BBSTACK_PEND++; sb.rpc('cb_bb_stack_set',{p_day:DAYID,p_key:BBSTACK_CUR.key,p_ord:[]}).then(()=>{},()=>{}).finally(()=>{ BBSTACK_PEND--; BBSTACK_LAST=Date.now(); }); renderBbPresent(); }); }
   else el.querySelectorAll('.bbp-tflo .floor').forEach((fl,k)=>{ const g=tLines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
