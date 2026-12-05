@@ -2307,12 +2307,12 @@ function bbStackSwap(a,k){ const cur=BBSTACK_CUR; if(!cur) return; if(a!==k){ co
   renderBbPresent(); }
 async function bbStackPull(){ if(!DAYID||!BBMODE()||BBSTACK_PEND||Date.now()-BBSTACK_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_stack_get',{p_day:DAYID}); }catch(e){ return false; }
   if(!r||r.error||!r.data||BBSTACK_PEND) return false; const before=JSON.stringify(BBSTACK); BBSTACK={...r.data}; BBSTACK_DAY=DAYID; return JSON.stringify(BBSTACK)!==before; }
-function bbCombinedFloor(lines, depth, byAge){
+function bbCombinedFloor(lines, depth, byAge, tag){
   const ppl=lines.flatMap(g=>layoutFor(g).filter(v=>v!=null)).map(byId).filter(p=>p&&!absentIds.has(p.id));
   if(byAge) ppl.sort((a,b)=>(a.age||99)-(b.age||99)||a.name.localeCompare(b.name));   // youngest in Line 1, so each line of 4 is close in age
   const cols=Math.max(1,Math.ceil(ppl.length/depth)), name=lines.map(g=>lineName(g)).join(' + ');
   const spots=ppl.map((p,k)=>{ const c=Math.floor(k/depth), r=k%depth, x=(c+.5)/cols*100, y=100-((r+.5)/depth*86+7);
-    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}</div></div>`; }).join('');
+    return `<div class="spot" data-s="${p.id}" style="left:${x}%;top:${y}%"><div class="dot"${tipsAttr(p.belt)} style="--belt:${beltC(p.belt)};--att:${beltC(p.belt)};--ink-on:${inkOn(beltC(p.belt))}${phS(p)}">${initials(p.name)}</div><div class="nm">${floorName(p)}${tag?(m=>m?` <small style="opacity:.75">L${m[1]}</small>`:'')(String(p.target||'').match(/Level\s*(\d)/i)):''}</div></div>`; }).join('');
   const labels=Array.from({length:cols},(_,c)=>`<div class="instr" style="top:4px;left:${(c+.5)/cols*100}%;font-size:12px">Line ${c+1}</div>`).join('');
   return `<div class="pz-layout bbp-floors bbp-comb" style="flex:1.6"><div class="pz-lh" style="font-size:18px">${esc(name)} · ${ppl.length} here · ${cols} lines of ${depth}</div><div class="floor crowd" id="cbFloor">${labels}<div class="instr front-bot">Front · instructors (you)</div>${spots}</div></div>`; }
 function bbStepLines(s,G){ if(s&&s.pick&&s.pick.lines){ const gix=bbGIdx(G); return state.groups.filter(g=>lineGrading(g).idx===gix && s.pick.lines.includes(g.title) && g.slots.some(v=>v!=null)); } return bbLinesFor(s.title,G); }
@@ -2345,7 +2345,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   // level tables: the lines' floor plans first (side by side, whole width); "Curriculum" swaps to the tables and back
   const tLines=tbl?bbStepLines(s,G).slice(0,4):[], tKey=BBP.g+'|'+BBP.i, showCur=!tLines.length || BBP.cur===tKey;
   const tStack=bbLvlStack(tLines);   // 3rd Dan Levels 1, 2 and 3 are up together: one floor, a row per level
-  const tFloors=tLines.length&&!showCur ? tStack ? bbStackFloor(tLines, BBP.g+'|999') : `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
+  const tFloors=tLines.length&&!showCur ? (s.pick&&s.pick.combine) ? `<div class="bbp-tflo n1">${bbCombinedFloor(tLines, s.pick.depth||4, s.pick.age, s.pick.tag)}</div>` : tStack ? bbStackFloor(tLines, BBP.g+'|999') : `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
   const tBtn=tLines.length ? `<button class="bbp-tswap" data-cur="${showCur?'0':'1'}">${showCur?'▦ Floor plan':'☰ Curriculum'}</button>` : '';
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
@@ -2435,6 +2435,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
         addEventListener('pointermove',mv,{passive:false}); addEventListener('pointerup',up); addEventListener('pointercancel',up); });
       sp.style.touchAction='none'; });
     el.querySelectorAll('.bbp-stack-reset').forEach(b=>b.onclick=()=>{ if(!BBSTACK_CUR) return; delete BBSTACK[BBSTACK_CUR.key]; BBSTACK_SEL=null; BBSTACK_PEND++; sb.rpc('cb_bb_stack_set',{p_day:DAYID,p_key:BBSTACK_CUR.key,p_ord:[]}).then(()=>{},()=>{}).finally(()=>{ BBSTACK_PEND--; BBSTACK_LAST=Date.now(); }); renderBbPresent(); }); }
+  else if(s.pick&&s.pick.combine) el.querySelectorAll('.bbp-tflo .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));
   else el.querySelectorAll('.bbp-tflo .floor').forEach((fl,k)=>{ const g=tLines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
   else if(!sStack) el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
