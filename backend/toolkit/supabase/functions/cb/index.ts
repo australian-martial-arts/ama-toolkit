@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { NS_TEMPLATES, NS_MASTERS, NS_OATH } from './ns-templates.ts';
 // AMA Toolkit: coloured belt grading. Family booking links, and texts to families through GoHighLevel.
 //
 // Deploy: Edge Functions > name it "cb", paste this file, Deploy, and turn OFF JWT verification for it
@@ -2762,6 +2763,80 @@ export async function handle(req, db, env = {}, http = fetch) {
     const can = (...want) => perms.includes('admin') || want.some(w => perms.includes(w));
     const may = kind => can(...(KINDS[kind] || []));
     if (!perms.length && !cronSync) return fail('Your login cannot use Coloured Belts. Ask a Staff admin to give you access.', 403);
+
+    // ---- Next-step emails after a black belt grading: one per student who passed, from their belt's template.
+    // Masters Club part only for people in neither Black Belt Club nor Masters Club (efc_club_members); a new
+    // Probationary Black Belt also gets their Black Belt Oath link. Staff send them from /grading/next-step-emails/.
+    if (body.action === 'ns_list' || body.action === 'ns_preview' || body.action === 'ns_send') {
+      if (!can('results', 'days')) return fail('Your login cannot send results emails.', 403);
+      let dayId = String(body.day_id || '');
+      if (!dayId) { const { data: ld } = await db.from('cb_days').select('day_id').eq('bb', true).lte('grading_date', new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10)).order('grading_date', { ascending: false }).limit(1).maybeSingle(); dayId = (ld || {}).day_id || ''; }
+      if (!/^[0-9a-f-]{36}$/i.test(dayId)) return fail('Which grading day?');
+      const { data: day } = await db.from('cb_days').select('day_id, bb, grading_date, location, prep_cycle_id').eq('day_id', dayId).maybeSingle();
+      if (!day || !day.bb) return fail('That isn\'t a black belt grading.');
+      const nsEsc = x => String(x == null ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const OATH_RANK = 'Probationary Black Belt', OATH_PAGE = 'https://app.train-ama.com/o/';
+      const slugOf = b => { const x = String(b || '').trim(); if (/^probationary/i.test(x)) return 'probationary-black-belt'; return x.toLowerCase().replace(/\s+black belt$/, '').replace(/\s+/g, '-'); };
+      const { data: es } = await db.from('cb_entries').select('entry_id, member_key, full_name, belt_to, result').eq('day_id', dayId).eq('result', 'pass');
+      const keys = [...new Set((es || []).map(e => e.member_key).filter(Boolean))];
+      const [{ data: gcs }, { data: cl }, { data: sends }, { data: oaths }] = await Promise.all([
+        db.from('cb_grading_contacts').select('member_key, email, ghl_contact_id').eq('day_id', dayId),
+        keys.length ? db.from('efc_club_members').select('member_key, programme').in('member_key', keys) : Promise.resolve({ data: [] }),
+        db.from('cb_ns_sends').select('*').eq('day_id', dayId),
+        db.from('bb_oath').select('oath_id, entry_id, member_key, token, sent_at, signed_at').eq('day_id', dayId)]);
+      const gcBy = Object.fromEntries((gcs || []).map(x => [x.member_key, x])), clubBy = {}, sentBy = Object.fromEntries((sends || []).map(x => [x.entry_id, x])), oathBy = Object.fromEntries((oaths || []).map(x => [x.member_key, x]));
+      for (const c of (cl || [])) (clubBy[c.member_key] = clubBy[c.member_key] || []).push(c.programme);
+      const rowOf = e => { const g = gcBy[e.member_key] || {}, slug = slugOf(e.belt_to), o = oathBy[e.member_key];
+        return { entry_id: e.entry_id, name: e.full_name, belt_to: e.belt_to, template: NS_TEMPLATES[slug] ? slug : null, email: g.email || null, contact: g.ghl_contact_id || null,
+          clubs: clubBy[e.member_key] || [], masters: !(clubBy[e.member_key] || []).length, oath: e.belt_to === OATH_RANK, oath_signed: !!(o && o.signed_at),
+          sent_at: (sentBy[e.entry_id] || {}).sent_at || null, error: (sentBy[e.entry_id] || {}).error || null }; };
+      const build = (r, cid, oathLink) => { const t = NS_TEMPLATES[r.template]; const fn = nsEsc(firstWord(r.name));
+        let h = t.html.replace('<!--MASTERS-->\n', r.masters ? NS_MASTERS : '').replace('<!--OATH-->\n', r.oath ? NS_OATH : '');
+        h = h.split('{{oath.link}}').join(nsEsc(oathLink || OATH_PAGE)).split('{{student.first}}').join(fn).split('{{contact.first_name}}').join(fn)
+          .split('{{contact.name}}').join(encodeURIComponent(r.name || '')).split('{{contact.id}}').join(encodeURIComponent(cid || ''));
+        const text = h.replace(/<!--[\s\S]*?-->/g, '').replace(/<style[\s\S]*?<\/style>/gi, '').replace(/<a [^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi, '$2 ($1)').replace(/<(br|\/p|\/div|\/tr|\/li)[^>]*>/gi, '\n').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&#39;|&rsquo;/g, "'").replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*/g, '\n\n').trim();
+        return { subject: t.subject, html: h, text }; };
+      const all = (es || []).map(rowOf).sort((a, b) => String(a.belt_to).localeCompare(String(b.belt_to)) || String(a.name).localeCompare(String(b.name)));
+      if (body.action === 'ns_list') return json({ ok: true, day: { day_id: dayId, date: day.grading_date, location: day.location }, rows: all });
+      const ensureOath = async e => { const o = oathBy[e.member_key]; if (o) return o;
+        const { data: m } = await db.from('efc_members').select('efc_reference, full_name').eq('member_key', e.member_key).maybeSingle();
+        const row = { member_key: e.member_key, efc_reference: (m || {}).efc_reference || null, full_name: e.full_name || (m || {}).full_name || null, rank: OATH_RANK, entry_id: e.entry_id, day_id: dayId,
+          prep_cycle_id: day.prep_cycle_id, grading_date: day.grading_date, token: essayToken() };
+        await db.from('bb_oath').upsert([row], { onConflict: 'member_key,day_id', ignoreDuplicates: true });
+        const { data: o2 } = await db.from('bb_oath').select('oath_id, entry_id, member_key, token, sent_at, signed_at').eq('day_id', dayId).eq('member_key', e.member_key).maybeSingle();
+        if (o2) oathBy[e.member_key] = o2; return o2; };
+      if (body.action === 'ns_preview') {
+        const r = all.find(x => x.entry_id === body.entry_id); if (!r) return fail('They aren\'t marked as passed on this grading.', 404);
+        if (!r.template) return fail('There is no email for ' + r.belt_to + '.');
+        const o = oathBy[(es.find(e => e.entry_id === r.entry_id) || {}).member_key];
+        return json({ ok: true, row: r, ...build(r, r.contact || 'CONTACT', o ? OATH_PAGE + o.token : OATH_PAGE + '(made when sent)') });
+      }
+      // ns_send
+      if (!(env.GHL_TOKEN && env.GHL_LOCATION_ID)) return fail('Email is not set up (GHL_TOKEN, GHL_LOCATION_ID).', 409);
+      const ids = (Array.isArray(body.entry_ids) ? body.entry_ids : []).map(String).slice(0, 80);
+      if (!ids.length) return fail('Pick at least one person.');
+      const results = [];
+      for (const id of ids) {
+        const r = all.find(x => x.entry_id === id), e = (es || []).find(x => x.entry_id === id);
+        if (!r || !e) { results.push({ entry_id: id, status: 'not passed' }); continue; }
+        if (r.sent_at && !body.again) { results.push({ entry_id: id, name: r.name, status: 'already sent' }); continue; }
+        if (!r.template) { results.push({ entry_id: id, name: r.name, status: 'no email for ' + r.belt_to }); continue; }
+        if (!r.email) { results.push({ entry_id: id, name: r.name, status: 'no email address' }); continue; }
+        let status = 'sent', cid = r.contact, err = null;
+        try {
+          if (!cid) { cid = await contactFor({ full_name: r.name, email: r.email }, null); if (cid) await db.from('cb_grading_contacts').update({ ghl_contact_id: cid }).eq('day_id', dayId).eq('member_key', e.member_key); }
+          if (!cid) throw new Error('not found in GoHighLevel');
+          const o = r.oath ? await ensureOath(e) : null;
+          if (r.oath && !o) throw new Error('could not make the oath link');
+          const mail = build(r, cid, o ? OATH_PAGE + o.token : null);
+          await sendEmailTo(cid, mail);
+          if (o && !o.sent_at) await db.from('bb_oath').update({ sent_at: new Date().toISOString(), sent_to: r.email }).eq('oath_id', o.oath_id);
+        } catch (er) { status = 'failed'; err = String(er.message || er).slice(0, 200); }
+        await db.from('cb_ns_sends').upsert({ entry_id: id, day_id: dayId, sent_at: status === 'sent' ? new Date().toISOString() : (r.sent_at || null), sent_by: me, to_email: r.email, ghl_contact_id: cid, masters: r.masters, oath: r.oath, error: err });
+        results.push({ entry_id: id, name: r.name, status, error: err });
+      }
+      return json({ ok: true, results });
+    }
 
     // Grading Floor: a photo for each student on a grading day, as short-lived links (the floor shrinks them and keeps
     // a copy on the device). Their profile photo (cropped from a grading photo) first, else their black belt ID card
