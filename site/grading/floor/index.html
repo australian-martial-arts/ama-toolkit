@@ -2190,6 +2190,8 @@ function bbInjectCSS(){ if(document.getElementById('bbpCSS')) return; const st=d
   .pz-screen .bbp-chips button{flex:none;border:1px solid #2c322e;background:#141816;color:#9aa39a;border-radius:9px;padding:6px 10px;font:700 13px inherit;cursor:pointer;font-variant-numeric:tabular-nums}
   .pz-screen .bbp-chips button.on{background:var(--accent,#4fae6d);border-color:var(--accent,#4fae6d);color:#06240f}.pz-screen .bbp-chips button.geo{border-color:#5a4e26;color:#e8c766}.pz-screen .bbp-chips button.done{opacity:.5}
   .pz-screen .bbp-card{flex:1;min-height:0;display:flex;flex-direction:column;background:#121513;border:1px solid #242a26;border-radius:18px;padding:20px 26px;overflow:hidden}
+.pz-screen .bbp-tflo{flex:1;min-height:0;display:grid;gap:12px;margin-top:10px}.pz-screen .bbp-tflo.n2{grid-template-columns:1fr 1fr}.pz-screen .bbp-tflo.n3{grid-template-columns:repeat(3,1fr)}.pz-screen .bbp-tflo.n4{grid-template-columns:repeat(2,1fr)}
+  .pz-screen .bbp-tswap{margin-left:14px;align-self:center;background:#1f2a22;color:#fff;border:1px solid #2f3b32;border-radius:10px;padding:8px 16px;font:inherit;font-size:clamp(14px,1.4vw,18px);font-weight:800;cursor:pointer}
   .pz-screen .bbp-card.geo{border-color:#5a4e26;background:#16140c}
   .pz-screen .bbp-h{display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}.pz-screen .bbp-h b{font-weight:800;font-size:clamp(26px,3.6vw,44px);color:var(--gold,#e8c766);line-height:1.05}
   .pz-screen .bbp-h span{color:#cdd5cd;font-weight:700;font-size:clamp(17px,2vw,24px)}.pz-screen .bbp-h em{margin-left:auto;font-style:normal;color:#9aa39a;font-weight:800;font-size:clamp(15px,1.7vw,20px)}
@@ -2304,6 +2306,10 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const fs=tbl? 'clamp(20px,2.6vw,38px)' : 'clamp(24px,3.4vw,46px)';   // bbFit brings it down to what fits
   const body=(s.items.length||tbl) ? `<div class="bbp-body" style="--fs:${fs};--cols:${!tbl&&n>12?2:1}">${s.items.length?bbItemsHtml(s.items):''}${(s.tables||[]).map(bbTableHtml).join('')}</div>` : `<div class="bbp-empty">${esc(bbCalm(s.title))}</div>`;
   const lines=tbl?[]:bbStepLines(s,G);   // level tables need the whole width
+  // level tables: the lines' floor plans first (side by side, whole width); "Curriculum" swaps to the tables and back
+  const tLines=tbl?bbStepLines(s,G).slice(0,4):[], tKey=BBP.g+'|'+BBP.i, showCur=!tLines.length || BBP.cur===tKey;
+  const tFloors=tLines.length&&!showCur ? `<div class="bbp-tflo n${tLines.length}">${tLines.map(g=>`<div class="pz-layout"><div class="pz-lh">${esc(lineName(g))}${(t=>t?' · '+esc(t):'')([...new Set(g.slots.map(byId).filter(Boolean).map(p=>String(p.target||'').replace(/ Black Belt$/,'')))].join(' + '))} · ${g.slots.filter(v=>v!=null&&!absentIds.has(v)).length} here</div>${cbPresentFloorHtml(g)}</div>`).join('')}</div>` : '';
+  const tBtn=tLines.length ? `<button class="bbp-tswap" data-cur="${showCur?'0':'1'}">${showCur?'▦ Floor plan':'☰ Curriculum'}</button>` : '';
   const lname=g=>esc(lineName(g));
   // self defence as one big group: everyone from those floor lines together, in lines of 4 (front to back), left to right
   // PBB self defence step: always one big group
@@ -2358,7 +2364,7 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const sec=s.section?bbCalm(s.section.replace(/^Section (\w+):\s*/,(m,w)=>'Section '+w+' · ')):'';
   const html=`<div class="pz-top"><span>${esc(G.name)}</span><span>·</span><span>${esc(G.ranks)}</span>${sec?`<span>·</span><span>${esc(sec)}</span>`:''}${behind}${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${msgTeam()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>
     <div class="bbp-chips">${sl.map((x,i)=>`<button data-i="${i}" class="${i===BBP.i?'on':''}${x.shade?' geo':''}${i<BBP.i?' done':''}${bbTicks(BBP.g,i).size&&bbTicks(BBP.g,i).size>=bbTickTotal(x)?' tickall':''}" title="${esc(x.title)}">${esc(x.time)}</button>`).join('')}</div>
-    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':body}${combo}${pickHtml}</div>
+    <div class="pz-split">${floor}<div class="pz-right"><div class="bbp-card${geo?' geo':''}"><div class="bbp-h">${head}${tBtn}<em><span class="bbp-tc" hidden></span>${esc(s.time)}${s.mins?' · '+s.mins+' min':''}</em></div>${isBoard&&combo&&!s.items.length?'':(tFloors||body)}${combo}${pickHtml}</div>
     <div class="pz-next-lbl" style="margin:10px 0">${nx?`Up next <b>${esc(nx.time)} · ${esc(bbCalm(nx.title))}</b>`:'Last part of this grading'}</div>
     <div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${BBP.i+1} / ${sl.length}</span><button class="pz-next" id="cbNext">${nx?'Next ›':'Done ›'}</button></div>
     <div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back · <kbd>Esc</kbd> close</div></div></div>`;
@@ -2377,6 +2383,8 @@ function renderBbPresent(){ const el=document.getElementById('cbPresent'); if(!e
     const ch=el.querySelector('.bbp-chips button[data-i="'+BBP.i+'"]'); if(ch) ch.classList.toggle('tickall',!!t&&d===t); };
   tkLis.forEach((li,k)=>{ li.classList.add('tk'); li.onclick=e=>{ e.stopPropagation(); const on=!tkSet.has(k); const was=!!comb; on?tkSet.add(k):tkSet.delete(k); bbTicksSave(); tkPaint(); bbTickSend(BBP.g+'|'+BBP.i, k, on); }; });
   tkPaint();
+  el.querySelectorAll('.bbp-tswap').forEach(b=>b.onclick=()=>{ BBP.cur=b.dataset.cur==='1'?tKey:null; renderBbPresent(); });
+  el.querySelectorAll('.bbp-tflo .floor').forEach((fl,k)=>{ const g=tLines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   if(comb) el.querySelectorAll('.bbp-floors .spot[data-s]').forEach(sp=>sp.onclick=()=>openProfile(+sp.dataset.s));   // the combined floor: tap for a profile, no dragging
   else el.querySelectorAll('.bbp-floors .floor').forEach((fl,k)=>{ const g=lines[k], gi=state.groups.indexOf(g); if(g && gi>=0) wireFloor(gi, g, fl); });
   el.querySelectorAll('.bbp-combo [data-ce]').forEach(b=>b.onclick=()=>{ const e=b.dataset.ce; if(!e) return; const D=bbDone(cKey), on=!D.has(e); on?D.add(e):D.delete(e); bbDoneSend(cKey,e,on); renderBbPresent(); });
