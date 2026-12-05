@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0b1510">
+<title>Class check-in (mock-up) · AMA Toolkit</title>
+<link rel="icon" href="/icons/ama-id-cards.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<style>
+  /* Mock-up of a tablet check-in that replaces EFC's: fake students, nothing is saved anywhere but this browser */
+  :root{ --bg:#0b1510; --panel:#122019; --raise:#182a21; --line:#22382c; --line2:#2e4a3a; --text:#eef3ef; --sub:#9db1a4; --faint:#6f8577;
+    --gold:#f5c518; --on-gold:#17140a; --green:#2f9e5b; --green-t:#7fd6a2; --red:#ef8a73; --amber:#e8a948;
+    --display:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif; --body:Barlow,"Segoe UI",Arial,sans-serif; color-scheme:dark; }
+  *{box-sizing:border-box} html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--text);font:17px/1.45 var(--body);-webkit-font-smoothing:antialiased;display:flex;flex-direction:column}
+  button,input,select{font:inherit;color:inherit} button{cursor:pointer} [hidden]{display:none!important}
+  /* top bar: which screen */
+  .top{display:flex;align-items:center;gap:14px;padding:10px 16px;border-bottom:1px solid var(--line);background:#09110d}
+  .top a{color:var(--sub);text-decoration:none;font-size:14px;font-weight:600}
+  .top h1{margin:0;font:700 19px var(--display);letter-spacing:.04em;text-transform:uppercase}
+  .top .mock{font-size:11px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--on-gold);background:var(--gold);border-radius:999px;padding:2px 9px}
+  .tabs{margin-left:auto;display:flex;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:3px}
+  .tabs button{border:0;background:none;padding:7px 14px;border-radius:9px;font-weight:600;color:var(--sub)}
+  .tabs button.on{background:var(--raise);color:var(--text);box-shadow:inset 0 0 0 1px var(--line2)}
+  main{flex:1;min-height:0;overflow:auto}
+  .wrap{max-width:1180px;margin:0 auto;padding:18px 18px 110px}
+  /* demo clock */
+  .demo{position:fixed;left:0;right:0;bottom:0;background:#060c09;border-top:1px solid var(--line);padding:10px 16px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;z-index:20}
+  .demo b{font:700 13px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--gold)}
+  .demo input[type=range]{flex:1;min-width:180px;accent-color:var(--gold)}
+  .demo .t{font:700 22px var(--display);min-width:84px;text-align:center}
+  .demo button{background:var(--raise);border:1px solid var(--line2);border-radius:9px;padding:6px 12px;font-size:14px;font-weight:600}
+  .demo small{color:var(--faint);font-size:13px}
+
+  /* ---------- Kiosk ---------- */
+  .k-head{display:flex;align-items:flex-end;gap:16px;margin-bottom:16px}
+  .k-head h2{margin:0;font:700 40px/1 var(--display);letter-spacing:.01em}
+  .k-head .when{color:var(--sub);font-size:16px;margin-top:6px}
+  .k-head .search{margin-left:auto;position:relative;width:min(420px,46vw)}
+  .k-head input{width:100%;background:var(--panel);border:1.5px solid var(--line2);border-radius:14px;padding:14px 16px 14px 46px;font-size:19px}
+  .k-head input:focus{outline:none;border-color:var(--gold)}
+  .k-head .search svg{position:absolute;left:15px;top:50%;transform:translateY(-50%);color:var(--faint)}
+  .soon{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+  .soon span{background:var(--panel);border:1px solid var(--line);border-radius:999px;padding:5px 12px;font-size:14px;color:var(--sub)}
+  .soon span b{color:var(--text);font-weight:600}
+  .soon span.now{border-color:var(--green);color:var(--green-t)}
+  .az{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:14px}
+  .az button{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--panel);font-weight:700;color:var(--sub)}
+  .az button.on{background:var(--gold);color:var(--on-gold);border-color:var(--gold)}
+  .faces{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:12px}
+  .face{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center;transition:transform .08s}
+  .face:active{transform:scale(.97)}
+  .av{flex:none;width:76px;height:76px;border-radius:50%;display:grid;place-items:center;font:700 26px var(--display);color:#fff;background:#2a3d33;box-shadow:0 0 0 4px var(--belt,#555),0 0 0 6px var(--panel);position:relative}
+  .av.sm{width:46px;height:46px;font-size:17px;box-shadow:0 0 0 3px var(--belt,#555),0 0 0 4px var(--panel)}
+  .av .in{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--green);display:grid;place-items:center;box-shadow:0 0 0 3px var(--panel)}
+  .av.sm .in{width:18px;height:18px;right:-3px;bottom:-3px}
+  .face .nm{font-weight:600;font-size:16px;line-height:1.2}
+  .face .pg{font-size:12px;color:var(--faint)}
+  .empty{color:var(--sub);text-align:center;padding:40px}
+
+  /* student screen */
+  .me{display:grid;grid-template-columns:300px 1fr;gap:22px;align-items:start}
+  .me .card{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:22px;text-align:center}
+  .me .card .av{width:120px;height:120px;font-size:42px;margin:6px auto 14px;box-shadow:0 0 0 6px var(--belt,#555),0 0 0 9px var(--panel)}
+  .me .card h2{margin:0;font:700 34px/1.05 var(--display)}
+  .me .card .meta{color:var(--sub);margin:6px 0 14px}
+  .lim{border-radius:14px;padding:12px;background:var(--raise);border:1px solid var(--line2);text-align:left;font-size:15px}
+  .lim .bar{height:8px;border-radius:99px;background:#0b1510;overflow:hidden;margin:8px 0 4px}
+  .lim .bar i{display:block;height:100%;background:var(--green)}
+  .lim.full{border-color:#7a3a2c;background:#2a1712}
+  .lim.full .bar i{background:var(--red)}
+  .back{background:none;border:1px solid var(--line2);border-radius:12px;padding:10px 16px;font-weight:600;color:var(--sub);margin-top:14px;width:100%}
+  .me h3{margin:2px 0 12px;font:700 15px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--sub)}
+  .classes{display:grid;gap:12px}
+  .cls{display:flex;align-items:center;gap:16px;background:var(--panel);border:1.5px solid var(--line2);border-radius:18px;padding:16px 18px;text-align:left;width:100%}
+  .cls .tm{font:700 30px/1 var(--display);min-width:108px}
+  .cls .tm small{display:block;font:500 13px var(--body);color:var(--faint);margin-top:4px}
+  .cls .info{flex:1}
+  .cls .info b{font-size:21px;display:block;line-height:1.2}
+  .cls .info span{color:var(--sub);font-size:14px}
+  .cls .go{font:700 17px var(--display);letter-spacing:.06em;text-transform:uppercase;background:var(--gold);color:var(--on-gold);border-radius:12px;padding:12px 18px;white-space:nowrap}
+  .cls.done{border-color:var(--green);background:#11261a}
+  .cls.done .go{background:var(--green);color:#fff}
+  .cls.off{opacity:.55}
+  .cls.off .go{background:var(--raise);color:var(--sub)}
+  .cls.pick{border-color:var(--gold);box-shadow:0 0 0 2px rgba(245,197,24,.25)}
+  .note{margin-top:14px;border-radius:14px;padding:14px 16px;background:#2a1712;border:1px solid #7a3a2c;color:#ffd2c6}
+  .note b{color:#fff}
+  .note button{margin-top:10px;background:none;border:1px solid #a4503d;color:#ffd2c6;border-radius:10px;padding:8px 14px;font-weight:600}
+  .hint{color:var(--faint);font-size:13px;margin-top:12px}
+  .dbl{margin-top:12px;border-radius:14px;padding:12px 16px;background:#1d1a0b;border:1px solid #5d5115;color:#f3e3a0;font-size:15px}
+  .signbig{margin-top:14px;width:100%;font:700 22px var(--display);letter-spacing:.06em;text-transform:uppercase;background:var(--gold);color:var(--on-gold);border:0;border-radius:16px;padding:18px}
+  .signbig:disabled{opacity:.4}
+
+  /* done screen */
+  .ok{max-width:640px;margin:40px auto;text-align:center}
+  .ok .tick{width:120px;height:120px;border-radius:50%;background:var(--green);display:grid;place-items:center;margin:0 auto 18px}
+  .ok h2{font:700 46px/1.05 var(--display);margin:0 0 8px}
+  .ok p{color:var(--sub);font-size:19px;margin:4px 0}
+  .ok .efc{margin-top:22px;font-size:13px;color:var(--faint)}
+
+  /* ---------- Instructor ---------- */
+  .ins{display:grid;grid-template-columns:320px 1fr;gap:18px;align-items:start}
+  .list{display:grid;gap:8px}
+  .li{display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:11px 14px;text-align:left;width:100%}
+  .li.on{border-color:var(--gold);background:var(--raise)}
+  .li .tm{font:700 19px var(--display);min-width:62px}
+  .li .n{flex:1;font-weight:600;line-height:1.2}
+  .li .n small{display:block;font-weight:500;color:var(--faint);font-size:12px}
+  .li .c{font:700 18px var(--display);color:var(--sub)}
+  .li .live{width:8px;height:8px;border-radius:50%;background:var(--green-t);box-shadow:0 0 0 4px rgba(127,214,162,.18)}
+  .pane{background:var(--panel);border:1px solid var(--line);border-radius:20px;padding:18px 20px}
+  .pane h2{margin:0;font:700 32px/1.05 var(--display)}
+  .pane .sub{color:var(--sub);margin:4px 0 14px}
+  .roster{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+  .rp{display:flex;align-items:center;gap:12px;background:var(--raise);border:1px solid var(--line);border-radius:14px;padding:9px 12px}
+  .rp b{display:block;font-size:16px;line-height:1.2}
+  .rp span{font-size:12px;color:var(--faint)}
+  .rp .st{margin-left:auto;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;border-radius:999px;padding:3px 8px;white-space:nowrap}
+  .st.stay{background:#3a320c;color:var(--gold)} .st.home{background:#1c2a22;color:var(--sub)}
+  .sec{margin:18px 0 8px;font:700 14px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--sub);display:flex;gap:10px;align-items:center}
+  .sec i{flex:1;height:1px;background:var(--line)}
+  .alert{border-radius:18px;padding:16px 18px;margin-bottom:16px;background:#2a2408;border:2px solid var(--gold);display:flex;gap:16px;align-items:flex-start}
+  .alert .big{font:700 46px/1 var(--display);color:var(--gold);min-width:56px;text-align:center}
+  .alert h3{margin:0;font:700 24px/1.1 var(--display)}
+  .alert p{margin:4px 0 0;color:#f3e3a0}
+  .wait{border-radius:14px;padding:12px 16px;margin-bottom:14px;background:var(--raise);border:1px dashed var(--line2);color:var(--sub);font-size:15px}
+
+  /* ---------- Rules ---------- */
+  .grid2{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  table{width:100%;border-collapse:collapse;font-size:15px}
+  th{text-align:left;font:700 12px var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--faint);padding:8px;border-bottom:1px solid var(--line2)}
+  td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  .chip{display:inline-block;font-size:12px;font-weight:600;background:var(--raise);border:1px solid var(--line2);border-radius:999px;padding:2px 9px;margin:2px 4px 2px 0}
+  .pane h4{margin:0 0 10px;font:700 18px var(--display);letter-spacing:.04em;text-transform:uppercase}
+  .pane p.d{color:var(--sub);margin:0 0 12px;font-size:15px}
+  ol.how{margin:0;padding-left:20px;color:var(--sub)} ol.how li{margin:6px 0} ol.how b{color:var(--text)}
+
+  /* staff PIN */
+  dialog{border:0;border-radius:20px;background:var(--panel);color:var(--text);padding:22px;width:min(380px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  dialog::backdrop{background:rgba(0,0,0,.6)}
+  dialog h3{margin:0 0 6px;font:700 24px var(--display)}
+  dialog p{margin:0 0 14px;color:var(--sub);font-size:15px}
+  .pin{display:flex;gap:10px;justify-content:center;margin-bottom:14px}
+  .pin i{width:16px;height:16px;border-radius:50%;border:2px solid var(--line2)} .pin i.f{background:var(--gold);border-color:var(--gold)}
+  .keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .keys button{background:var(--raise);border:1px solid var(--line2);border-radius:12px;padding:14px;font:700 22px var(--display)}
+  .err{color:var(--red);text-align:center;min-height:22px;font-size:14px}
+  @media (max-width:860px){ .me,.ins,.grid2{grid-template-columns:1fr} .k-head{flex-wrap:wrap} .k-head .search{width:100%} .tabs button{padding:7px 9px} }
+</style>
+</head>
+<body>
+<div class="top"><a href="/">‹ Toolkit</a><h1>Class check-in</h1><span class="mock">Mock-up</span>
+  <div class="tabs" role="tablist"><button data-v="kiosk" class="on">Tablet</button><button data-v="ins">Instructor</button><button data-v="rules">How it works</button></div></div>
+<main id="main"></main>
+<div class="demo"><b>Demo clock</b><input type="range" id="clock" min="930" max="1230" step="5"><span class="t" id="clockT"></span>
+  <button id="reset">Reset sign-ins</button><small>Fake students. Nothing goes to EFC.</small></div>
+<dialog id="pinDlg"><h3>Staff override</h3><p id="pinWhy"></p><div class="pin" id="pinDots"></div><div class="err" id="pinErr"></div>
+  <div class="keys" id="keys"></div></dialog>
+<script>
+'use strict';
+// ---------- mock data ----------
+const BELT = { White:'#e8e8e8', Yellow:'#f2d23a', Orange:'#f08a24', Green:'#3aa655', Blue:'#2f6fd6', Purple:'#7c4bc9', Brown:'#7a4a24', Red:'#d23b32', Black:'#111', 'Little Dragon':'#e86f9a' };
+// Programmes: who can come to which classes
+const PROG = {
+  ld:  { name:'Little Dragons', ages:'3 to 5', classes:['ld'] },
+  dn:  { name:'Dragons & Ninjas', ages:'6 to 9', classes:['dn','fam'] },
+  nt:  { name:'Ninjas & Teens', ages:'10 to 14', classes:['nt','fam'] },
+  ta:  { name:'Teens & Adults', ages:'13 and up', classes:['ta','fam','kb'] },
+  bbc: { name:'Black Belt Club', ages:'Invited black belt track', classes:['bbc','nt','ta','fam'] }
+};
+// Plans: how many classes they can come to
+const PLAN = { w1:{ name:'1 class a week', week:1 }, w2:{ name:'2 classes a week', week:2 }, unl:{ name:'Unlimited', week:null, day:2 } };
+// Today's timetable (minutes after midnight). Little Dragons run back to back: a double class.
+const CLASSES = [
+  { id:'c1', kind:'ld',  name:'Little Dragons', start:16*60, mins:30, room:'Mat 2' },
+  { id:'c2', kind:'dn',  name:'Dragons & Ninjas', start:16*60, mins:40, room:'Mat 1' },
+  { id:'c3', kind:'ld',  name:'Little Dragons', start:16*60+30, mins:30, room:'Mat 2' },
+  { id:'c4', kind:'fam', name:'Family Class', start:16*60+40, mins:40, room:'Mat 1' },
+  { id:'c5', kind:'ld',  name:'Little Dragons', start:17*60+30, mins:30, room:'Mat 2' },
+  { id:'c6', kind:'bbc', name:'Black Belt Club', start:17*60+20, mins:40, room:'Mat 1' },
+  { id:'c7', kind:'ld',  name:'Little Dragons', start:18*60, mins:30, room:'Mat 2' },
+  { id:'c8', kind:'nt',  name:'Ninjas & Teens', start:18*60, mins:45, room:'Mat 1' },
+  { id:'c9', kind:'ta',  name:'Teens & Adults', start:18*60+45, mins:45, room:'Mat 1' },
+  { id:'c10',kind:'kb',  name:'Kickboxing', start:19*60+30, mins:45, room:'Mat 2' }
+];
+const P = (name, age, prog, plan, belt, used) => ({ id:name.toLowerCase().replace(/\W+/g,'-'), name, age, prog, plan, belt, used });
+const STUDENTS = [
+  P('Ava Thompson',4,'ld','w2','Little Dragon',0), P('Leo Nguyen',5,'ld','w2','Little Dragon',1), P('Mia Rossi',4,'ld','unl','Little Dragon',3),
+  P('Noah Patel',3,'ld','w1','Little Dragon',1), P('Isla Chen',5,'ld','w2','Little Dragon',2), P('Oliver Haddad',4,'ld','unl','Little Dragon',1),
+  P('Ruby Walsh',5,'ld','w2','Little Dragon',0), P('Hugo Martin',4,'ld','w2','Little Dragon',1),
+  P('Zara Ahmed',7,'dn','w2','Yellow',1), P('Jack O\'Brien',8,'dn','unl','Orange',4), P('Chloe Park',6,'dn','w1','White',0), P('Ethan Kowalski',9,'dn','w2','Green',2),
+  P('Sofia Silva',7,'dn','w2','Orange',0), P('Max Fischer',8,'dn','w2','Yellow',1),
+  P('Lily Tran',11,'nt','w2','Blue',1), P('Sam Okafor',12,'nt','unl','Purple',3), P('Grace Murphy',13,'nt','w1','Green',1), P('Lucas Romero',10,'nt','w2','Orange',0),
+  P('Ella Kim',14,'bbc','unl','Red',2), P('James Ward',12,'bbc','unl','Brown',5), P('Harper Lee',15,'bbc','unl','Red',1),
+  P('Daniel Costa',34,'ta','w2','Blue',1), P('Priya Singh',28,'ta','unl','Green',2), P('Tom Bennett',41,'ta','w1','White',0), P('Nina Petrova',19,'ta','w2','Purple',2),
+  P('Marcus Webb',45,'ta','unl','Black',6)
+];
+// ---------- state ----------
+const LS='ama-checkin-mock-v2';
+let S = { now: 16*60+20, ins: null, view:'kiosk', who:null, picked:new Set(), letter:'', q:'', signs:[] , over:{} };
+const seed = () => [ ['ava-thompson','c1'],['ava-thompson','c3'],['leo-nguyen','c1'],['mia-rossi','c1'],['mia-rossi','c3'],['oliver-haddad','c1'],['oliver-haddad','c3'],['hugo-martin','c1'],
+  ['zara-ahmed','c2'],['max-fischer','c2'],['ethan-kowalski','c2'],['sofia-silva','c2'],['ruby-walsh','c3']].map(([s,c])=>({s,c,at:16*60-10}));
+try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j&&Array.isArray(j.signs)) { S.signs=j.signs; S.now=j.now||S.now; } else S.signs=seed(); }catch(e){ S.signs=seed(); }
+const save=()=>{ try{ localStorage.setItem(LS, JSON.stringify({signs:S.signs, now:S.now})); }catch(e){} };
+
+// ---------- helpers ----------
+const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const hm=m=>{ const h=Math.floor(m/60), mm=m%60, ap=h>=12?'pm':'am'; return `${((h+11)%12)+1}:${String(mm).padStart(2,'0')}${ap}`; };
+const ini=n=>n.split(' ').map(x=>x[0]).slice(0,2).join('');
+const stu=id=>STUDENTS.find(s=>s.id===id), cls=id=>CLASSES.find(c=>c.id===id);
+const signed=(sid,cid)=>S.signs.some(x=>x.s===sid&&x.c===cid);
+const roster=cid=>S.signs.filter(x=>x.c===cid).map(x=>stu(x.s)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
+const todayCount=sid=>S.signs.filter(x=>x.s===sid).length;
+const weekUsed=s=>s.used+todayCount(s.id);
+const fits=(s,c)=>PROG[s.prog].classes.includes(c.kind);
+// sign-in window: opens 30 min before the start, closes 15 min after
+const openNow=c=>S.now>=c.start-30 && S.now<=c.start+15;
+const running=c=>S.now>=c.start && S.now<c.start+c.mins;
+const nextSame=c=>CLASSES.filter(x=>x.kind===c.kind&&x.start===c.start+c.mins)[0]||null;   // a back-to-back class (Little Dragons double)
+const CHECK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const av=(s,cls='',inNow=false)=>`<div class="av ${cls}" style="--belt:${BELT[s.belt]||'#555'}">${esc(ini(s.name))}${inNow?`<span class="in">${CHECK}</span>`:''}</div>`;
+// What's stopping this student taking more classes (limits)
+function limitFor(s, extra=0){
+  const pl=PLAN[s.plan], used=weekUsed(s)+extra, today=todayCount(s.id)+extra;
+  if(pl.week!=null && used>pl.week) return { full:true, why:`${pl.name}: ${s.name.split(' ')[0]} has used ${weekUsed(s)} of ${pl.week} this week` };
+  if(pl.day!=null && today>pl.day) return { full:true, why:`Up to ${pl.day} classes a day` };
+  return { full:false };
+}
+
+// ---------- views ----------
+function render(){
+  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
+  $('#clock').value=S.now; $('#clockT').textContent=hm(S.now);
+  const m=$('#main');
+  if(S.view==='kiosk') m.innerHTML=S.who? (S.done?doneHtml():meHtml()) : homeHtml();
+  else if(S.view==='ins') m.innerHTML=insHtml();
+  else m.innerHTML=rulesHtml();
+  wire();
+}
+function homeHtml(){
+  const q=S.q.trim().toLowerCase();
+  const list=STUDENTS.filter(s=>(!q||s.name.toLowerCase().includes(q))&&(!S.letter||s.name.split(' ')[0][0]===S.letter)).sort((a,b)=>a.name.localeCompare(b.name));
+  const soon=CLASSES.filter(c=>c.start+c.mins>S.now).sort((a,b)=>a.start-b.start).slice(0,5);
+  const letters=[...new Set(STUDENTS.map(s=>s.name[0]))].sort();
+  return `<div class="wrap"><div class="k-head"><div><h2>Tap your name to sign in</h2><div class="when">AMA Sydenham · Tuesday · ${hm(S.now)}</div></div>
+    <div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search your name" value="${esc(S.q)}" autocomplete="off"></div></div>
+    <div class="soon">${soon.map(c=>`<span class="${running(c)?'now':''}"><b>${hm(c.start)}</b> ${esc(c.name)}${running(c)?' · on now':openNow(c)?' · sign-in open':''}</span>`).join('')}</div>
+    <div class="az"><button data-l="" class="${S.letter?'':'on'}">All</button>${letters.map(l=>`<button data-l="${l}" class="${S.letter===l?'on':''}">${l}</button>`).join('')}</div>
+    <div class="faces">${list.map(s=>{ const inNow=S.signs.some(x=>x.s===s.id); return `<button class="face" data-s="${s.id}">${av(s,'',inNow)}<div class="nm">${esc(s.name)}</div><div class="pg">${esc(PROG[s.prog].name)}</div></button>`; }).join('')||'<div class="empty">No one by that name. Ask at the front desk.</div>'}</div></div>`;
+}
+function meHtml(){
+  const s=stu(S.who), pl=PLAN[s.plan];
+  // only the classes they're allowed in, still to come today
+  const mine=CLASSES.filter(c=>fits(s,c)&&c.start+15>=S.now).sort((a,b)=>a.start-b.start);
+  const picked=[...S.picked], extra=picked.length, lim=limitFor(s, Math.max(1,extra)), over=S.over[s.id];
+  const blocked=lim.full&&!over;
+  const used=weekUsed(s), pct=pl.week?Math.min(100,used/pl.week*100):Math.min(100,todayCount(s.id)/(pl.day||2)*100);
+  const dbl=s.prog==='ld' ? mine.find(c=>nextSame(c)&&openNow(c)) : null;
+  return `<div class="wrap"><div class="me"><div class="card">${av(s)}<h2>${esc(s.name)}</h2><div class="meta">${esc(PROG[s.prog].name)} · ${esc(s.belt)} belt · age ${s.age}</div>
+      <div class="lim${(pl.week&&used>=pl.week)?' full':''}"><b>${esc(pl.name)}</b><div class="bar"><i style="width:${pct}%"></i></div>${pl.week?`${used} of ${pl.week} used this week`:`${todayCount(s.id)} today · unlimited each week`}</div>
+      <button class="back" id="back">Not you? Go back</button></div>
+    <div><h3>Your classes today</h3>
+      <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id), open=openNow(c), on=S.picked.has(c.id);
+        const lbl=done?'Signed in':!open?(S.now<c.start-30?`Opens ${hm(c.start-30)}`:'Closed'):on?'Selected':'Sign in';
+        return `<button class="cls${done?' done':''}${(!open&&!done)?' off':''}${on?' pick':''}" data-c="${c.id}" ${(!open||done)?'disabled':''}><div class="tm">${hm(c.start)}<small>${c.mins} min · ${esc(c.room)}</small></div>
+          <div class="info"><b>${esc(c.name)}</b><span>${roster(c.id).length} signed in</span></div><span class="go">${done?CHECK+' ':''}${lbl}</span></button>`; }).join('')
+        :'<div class="empty">No more classes for you today.</div>'}</div>
+      ${dbl?`<div class="dbl"><b>Staying for the double class?</b> Tap both Little Dragons classes (${hm(dbl.start)} and ${hm(nextSame(dbl).start)}) and the instructor will know ${esc(s.name.split(' ')[0])} is staying.</div>`:''}
+      ${blocked?`<div class="note"><b>That's the limit for this week.</b><br>${esc(lim.why)}. Please see the front desk.<br><button id="ovr">Staff: let them in</button></div>`:''}
+      ${over?`<div class="hint">Staff let ${esc(s.name.split(' ')[0])} in over the limit.</div>`:''}
+      <button class="signbig" id="sign" ${(!extra||blocked)?'disabled':''}>${extra?`Sign in to ${extra} class${extra>1?'es':''}`:'Pick a class'}</button>
+      <div class="hint">Only classes for ${esc(PROG[s.prog].name)} (${esc(PROG[s.prog].ages)}) show here. Sign-in opens 30 minutes before a class and closes 15 minutes after it starts.</div></div></div></div>`;
+}
+function doneHtml(){
+  const s=stu(S.who), cs=S.done.map(cls);
+  return `<div class="ok"><div class="tick"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
+    <h2>You're in, ${esc(s.name.split(' ')[0])}!</h2>${cs.map(c=>`<p><b>${hm(c.start)}</b> ${esc(c.name)} · ${esc(c.room)}</p>`).join('')}
+    <div class="efc">In the real one, this books them into the class in EFC so attendance and promotion counts stay right.</div></div>`;
+}
+function insHtml(){
+  const list=[...CLASSES].sort((a,b)=>a.start-b.start);
+  if(!S.ins){ const r=list.find(running)||list.find(c=>c.start>=S.now)||list[0]; S.ins=r.id; }
+  const c=cls(S.ins), ppl=roster(c.id), nx=nextSame(c), left=c.start+c.mins-S.now;
+  let top='';
+  if(nx){
+    const stay=ppl.filter(p=>signed(p.id,nx.id)), home=ppl.filter(p=>!signed(p.id,nx.id)), newbies=roster(nx.id).filter(p=>!signed(p.id,c.id));
+    if(running(c)&&left<=5) top=`<div class="alert"><div class="big">${stay.length}</div><div><h3>Staying for ${hm(nx.start)} ${esc(nx.name)}</h3><p>${stay.length?stay.map(p=>esc(p.name)).join(', '):'No one'}. ${home.length} going home${newbies.length?`, ${newbies.length} more arriving`:''}. Class ends in ${left} min.</p></div></div>`;
+    else top=`<div class="wait">This is a double class. ${running(c)?`At ${hm(c.start+c.mins-5)}`:'5 minutes before the end'}, this screen shows who is staying for ${hm(nx.start)} ${esc(nx.name)} (from their sign-ins).</div>`;
+  }
+  const tag=p=>!nx?'':signed(p.id,nx.id)?'<span class="st stay">Staying</span>':'<span class="st home">Going home</span>';
+  return `<div class="wrap"><div class="ins"><div class="list">${list.map(x=>`<button class="li${x.id===S.ins?' on':''}" data-i="${x.id}"><span class="tm">${hm(x.start)}</span><span class="n">${esc(x.name)}<small>${esc(x.room)}${nextSame(x)?' · double class':''}</small></span>${running(x)?'<span class="live" title="On now"></span>':''}<span class="c">${roster(x.id).length}</span></button>`).join('')}</div>
+    <div class="pane">${top}<h2>${esc(c.name)}</h2><div class="sub">${hm(c.start)} to ${hm(c.start+c.mins)} · ${esc(c.room)} · ${ppl.length} signed in${running(c)?` · ends in ${left} min`:''}</div>
+      ${ppl.length?`<div class="roster">${ppl.map(p=>`<div class="rp">${av(p,'sm')}<div><b>${esc(p.name)}</b><span>${esc(p.belt)} · age ${p.age}</span></div>${tag(p)}</div>`).join('')}</div>`:'<div class="empty">No one signed in yet.</div>'}
+      ${nx?`<div class="sec">Next: ${hm(nx.start)} ${esc(nx.name)} <i></i></div><div class="roster">${roster(nx.id).map(p=>`<div class="rp">${av(p,'sm')}<div><b>${esc(p.name)}</b><span>${signed(p.id,c.id)?'Staying from this class':'Arriving'}</span></div></div>`).join('')||'<div class="empty">No one yet.</div>'}</div>`:''}</div></div></div>`;
+}
+function rulesHtml(){
+  const kinds={ld:'Little Dragons',dn:'Dragons & Ninjas',nt:'Ninjas & Teens',ta:'Teens & Adults',fam:'Family Class',bbc:'Black Belt Club',kb:'Kickboxing'};
+  return `<div class="wrap"><div class="pane" style="margin-bottom:16px"><h4>How it works</h4><ol class="how">
+      <li><b>Tap your name.</b> The tablet at the front desk shows every student at the school with their belt colour, filled in from EFC. Search or tap a letter to find them.</li>
+      <li><b>Only your classes show.</b> Their programme (from EFC) decides which classes they see. A 4-year-old sees Little Dragons, a Black Belt Club student sees Black Belt Club plus their usual classes.</li>
+      <li><b>Limits stop it.</b> If their plan is 2 classes a week and they've done 2, the tablet won't sign them in and sends them to the front desk. Staff can let them in with a PIN.</li>
+      <li><b>Double classes.</b> A Little Dragon can tap both back-to-back classes. 5 minutes before the first one ends, the instructor's screen shows who's staying and who's going home.</li>
+      <li><b>EFC stays right.</b> Each sign-in books them into that class in EFC, so attendance, last sign-ins and promotion counts work like they do now.</li></ol></div>
+    <div class="grid2"><div class="pane"><h4>Programmes</h4><p class="d">Which classes each programme can sign in to. In the real one this comes from EFC and can be changed here.</p>
+      <table><thead><tr><th>Programme</th><th>Ages</th><th>Classes they see</th></tr></thead><tbody>${Object.values(PROG).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.ages)}</td><td>${p.classes.map(k=>`<span class="chip">${esc(kinds[k])}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>
+      <div class="pane"><h4>Limits</h4><p class="d">From their EFC membership. Over the limit, the tablet stops them.</p>
+      <table><thead><tr><th>Plan</th><th>Each week</th><th>Each day</th></tr></thead><tbody>${Object.values(PLAN).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.week??'No limit'}</td><td>${p.day??'-'}</td></tr>`).join('')}</tbody></table>
+      <p class="d" style="margin-top:14px">Try it: on the Tablet, tap <b>Chloe Park</b> (1 a week, 0 used) and <b>Isla Chen</b> (2 a week, 2 used). Move the demo clock to about 4:55pm and open the 4:30pm Little Dragons on the Instructor screen to see the double-class list. Staff PIN in the mock-up: 1234.</p></div></div></div>`;
+}
+// ---------- events ----------
+function wire(){
+  const on=(sel,f)=>{ const e=$(sel); if(e) e.onclick=f; };
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.who=b.dataset.s; S.picked=new Set(); S.done=null; render(); });
+  document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ S.letter=b.dataset.l; render(); });
+  const q=$('#q'); if(q){ q.oninput=()=>{ S.q=q.value; const p=q.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); }; }
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ const id=b.dataset.c; S.picked.has(id)?S.picked.delete(id):S.picked.add(id); render(); });
+  on('#back',()=>{ S.who=null; S.q=''; render(); });
+  on('#sign',()=>{ const s=stu(S.who), ids=[...S.picked]; ids.forEach(c=>{ if(!signed(s.id,c)) S.signs.push({s:s.id,c,at:S.now}); }); save(); S.done=ids; render();
+    clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done){ S.who=null; S.done=null; S.q=''; S.letter=''; render(); } },3500); });
+  on('#ovr',()=>askPin(stu(S.who)));
+  document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ S.ins=b.dataset.i; render(); });
+}
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{ S.view=b.dataset.v; S.who=null; S.done=null; render(); });
+$('#clock').oninput=e=>{ S.now=+e.target.value; save(); render(); };
+$('#reset').onclick=()=>{ S.signs=seed(); S.over={}; S.who=null; S.done=null; save(); render(); };
+// staff PIN pad (mock: 1234)
+function askPin(s){
+  const d=$('#pinDlg'); let v='';
+  $('#pinWhy').textContent=`Let ${s.name} into class over their limit.`;
+  const draw=()=>{ $('#pinDots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<v.length?'f':''}"></i>`).join(''); };
+  $('#keys').innerHTML=[1,2,3,4,5,6,7,8,9,'Cancel',0,'Del'].map(k=>`<button data-k="${k}"${typeof k==='string'?' style="font-size:15px"':''}>${k}</button>`).join('');
+  $('#pinErr').textContent=''; draw();
+  $('#keys').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const k=b.dataset.k;
+    if(k==='Cancel'){ d.close(); return; } if(k==='Del'){ v=v.slice(0,-1); draw(); return; }
+    v+=k; draw(); if(v.length===4){ if(v==='1234'){ S.over[s.id]=true; d.close(); render(); } else { $('#pinErr').textContent='Wrong PIN'; v=''; setTimeout(draw,250); } } });
+  d.showModal();
+}
+// the clock ticks on its own a minute every 5 seconds, so the instructor alert can appear while you watch
+setInterval(()=>{ if(S.view==='ins'&&!document.hidden&&S.now<1230){ S.now+=1; save(); render(); } },5000);
+render();
+</script>
+</body>
+</html>
