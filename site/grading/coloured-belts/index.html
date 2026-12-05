@@ -1420,8 +1420,13 @@ function pickStudent(d) {
     <label class="check"><input type="checkbox" id="psAny"> Include other schools</label>
     <ul class="list" id="psList" style="max-height:50vh;overflow:auto"></ul></div>`);
   const draw = () => { const q = $('#psQ').value.trim().toLowerCase(), any = $('#psAny').checked;
-    const l = state.students.filter(s => (any ? (!dayBelts(d) || dayBelts(d).includes(s.belt)) : forDay(d, s)) && (!q || s.full_name.toLowerCase().includes(q))).slice(0, 60);
-    $('#psList').innerHTML = l.map(s => `<li><button class="item" style="${beltVar(s.belt)}" data-key="${esc(s.member_key)}"><div class="main"><div class="name">${esc(s.full_name)}</div><div class="meta">${esc(short(s.belt))} to ${esc(short(d.move_up && s.up_belt ? withProg(s.up_belt, s.up_programme) : sNext(s)))}, ${esc(schoolLabel(s.location))}, ${esc(ageText(s))}</div></div><div class="side"><span class="tags">${readyTags(s)}</span></div></button></li>`).join('') || '<li class="empty">No one matches.</li>';
+    const beltOk = s => !dayBelts(d) || dayBelts(d).includes(s.belt), nameOk = s => !q || s.full_name.toLowerCase().includes(q);
+    // a name search also finds students from other schools on these belts (no need to tick the box), after this grading's own students
+    const own = state.students.filter(s => forDay(d, s) && nameOk(s)), ownK = new Set(own.map(s => s.member_key));
+    const l = [...own, ...state.students.filter(s => !ownK.has(s.member_key) && (any || q.length >= 2) && beltOk(s) && nameOk(s))].slice(0, 60);
+    // typed a name but they're on a belt this grading doesn't take: say so instead of showing nothing
+    const offBelt = q.length >= 2 ? state.students.filter(s => nameOk(s) && !beltOk(s)).slice(0, 5) : [];
+    $('#psList').innerHTML = l.map(s => `<li><button class="item" style="${beltVar(s.belt)}" data-key="${esc(s.member_key)}"><div class="main"><div class="name">${esc(s.full_name)}</div><div class="meta">${esc(short(s.belt))} to ${esc(short(d.move_up && s.up_belt ? withProg(s.up_belt, s.up_programme) : sNext(s)))}, ${esc(schoolLabel(s.location))}${daySchools(d).includes(s.location) ? '' : ' (another school)'}, ${esc(ageText(s))}</div></div><div class="side"><span class="tags">${readyTags(s)}</span></div></button></li>`).join('') || '<li class="empty">No one matches.</li>' + (offBelt.length ? `<li class="empty" style="text-align:left">${offBelt.map(s => `<b>${esc(s.full_name)}</b> is on ${esc(short(s.belt))}, which this grading doesn't take`).join('<br>')}. Add the belt in the grading's settings, or add them to a grading for that belt.</li>` : '');
     $$('#psList [data-key]').forEach(b => b.onclick = () => addStudents(d, [student(b.dataset.key)])); };
   $('#psQ').oninput = draw; $('#psAny').onchange = draw; draw(); $('#psQ').focus();
 }
