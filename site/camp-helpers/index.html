@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0E0E0E">
+<title>Holiday Camp Helpers · AMA</title>
+<link rel="icon" href="../icons/ama-id-cards.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap">
+<script src="../config.js"></script>
+<style>
+  /* School holiday camp helpers: same look as the camp booking page (sky, sun, yellow and AMA green, Poppins) */
+  :root{ --sky:#8ed8f2; --sky2:#d9f4fb; --g:#00563A; --g2:#007C52; --g3:#003d29; --y:#FAEC1E; --y2:#ffd400; --mint:#E4F1E8; --sand:#FFF6DC;
+    --ink:#10241b; --mut:#5a6b62; --line:#dfe8e2; --coral:#ff6b4a; --r:22px; color-scheme:light; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--mint);color:var(--ink);font:16px/1.55 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit} button{cursor:pointer} [hidden]{display:none!important}
+  .strip{background:var(--g);color:#fff;font-size:12.5px;text-align:center;padding:6px 12px}
+  .nav{background:#fff;border-bottom:1px solid var(--line)}
+  .nav .in{max-width:980px;margin:0 auto;padding:10px 18px;display:flex;align-items:center;gap:12px}
+  .nav img{width:42px;height:auto}
+  .nav b{display:block;font-weight:800;color:var(--g);font-size:13px;letter-spacing:.04em;text-transform:uppercase;line-height:1.2}
+  .nav small{color:var(--g2);font-size:11px;letter-spacing:.06em;text-transform:uppercase}
+  .hero{position:relative;overflow:hidden;background:linear-gradient(#5fc6ec 0%,var(--sky) 38%,var(--sky2) 78%,#fff3c9 100%)}
+  .hero::before{content:"";position:absolute;width:300px;height:300px;right:8%;top:-60px;border-radius:50%;background:radial-gradient(circle,#fff7a8 0 32%,rgba(255,236,30,.55) 33% 45%,rgba(255,236,30,0) 70%)}
+  .hero::after{content:"";position:absolute;left:-30px;top:40px;width:150px;height:56px;background:#fff;border-radius:40px;box-shadow:50px -18px 0 4px #fff,95px 0 0 -2px #fff;opacity:.95}
+  .hero .in{position:relative;z-index:1;max-width:980px;margin:0 auto;padding:40px 18px 46px}
+  .badge{display:inline-block;background:var(--g);color:var(--y);font-weight:700;font-size:13px;border-radius:999px;padding:6px 14px}
+  h1{margin:16px 0 14px;font-weight:900;font-size:clamp(44px,8vw,78px);line-height:.98;text-transform:uppercase;color:var(--y);-webkit-text-stroke:3px var(--g);paint-order:stroke fill;text-shadow:0 6px 0 var(--g),0 10px 24px rgba(0,61,41,.35)}
+  h1 em{font-style:normal;color:#fff;display:block}
+  .tag{display:inline-block;background:var(--y);color:var(--g);border:2.5px solid var(--g);box-shadow:0 6px 0 var(--g);border-radius:10px;font-weight:900;font-size:clamp(18px,3vw,26px);padding:6px 16px;margin-bottom:14px}
+  .lede{color:var(--g3);font-size:17px;max-width:32em;margin:6px 0 0}
+  .wrap{max-width:980px;margin:0 auto;padding:26px 16px 70px}
+  .card{background:#fff;border-radius:var(--r);padding:24px;box-shadow:0 10px 30px rgba(0,61,41,.08);margin-bottom:20px}
+  .card h2{font-weight:800;font-size:24px;margin:0 0 4px;color:var(--g)}
+  .card p.s{color:var(--mut);margin:0 0 14px}
+  .find input{width:100%;font-size:18px;padding:14px 18px;border:2px solid var(--line);border-radius:999px;background:#fff}
+  .find input:focus{outline:none;border-color:var(--g2);box-shadow:0 0 0 4px rgba(0,124,82,.12)}
+  .people{display:grid;gap:8px;margin-top:14px}
+  .people button{display:flex;justify-content:space-between;align-items:center;width:100%;text-align:left;background:var(--mint);border:2px solid #cfe6d7;border-radius:16px;padding:12px 18px;font-weight:700;font-size:16px;color:var(--ink)}
+  .people button span{background:var(--y);color:var(--g);border-radius:999px;padding:4px 12px;font-size:13px;font-weight:800}
+  .hint{color:var(--mut);font-size:14px;margin-top:12px}
+  .me{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+  .me b{font-weight:800;font-size:20px;color:var(--g)}
+  .linkbtn{background:none;border:0;color:var(--mut);text-decoration:underline;font-size:14px;padding:0}
+  .mine{margin-top:8px;color:var(--mut)} .mine b{color:var(--g)}
+  .month h3{font-weight:800;font-size:26px;color:var(--g);margin:0 0 16px}
+  .grid{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+  .dow{font-weight:700;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);text-align:center;padding-bottom:4px}
+  .day{min-height:106px;border:2px solid #e2e7e3;border-radius:16px;padding:10px 10px 12px;display:flex;flex-direction:column;background:#fff}
+  .day .d{font-weight:800;font-size:20px}
+  .day .t{font-size:12.5px;font-weight:600;color:#4a5550;line-height:1.25;margin:2px 0 8px;flex:1}
+  .day.off{background:#f2f4f2;border-color:#f2f4f2;color:#b5bab6} .day.off .t{color:#c3c7c4;font-weight:500}
+  .day.pad{visibility:hidden}
+  .day .b{align-self:flex-start;border:0;border-radius:999px;padding:5px 12px;font-weight:800;font-size:12px;background:var(--mint);color:#127a45}
+  .day:not(.off):not(.mine):hover{border-color:var(--g2)}
+  .day.mine{border-color:var(--g);background:var(--g);color:#fff} .day.mine .t{color:#d5ecdf}
+  .day.mine .b{background:var(--y);color:var(--g)}
+  .day .undo{background:none;border:0;padding:5px 0 0;font-size:12px;font-weight:600;color:#ffe98a;text-decoration:underline;align-self:flex-start}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;color:var(--mut);font-size:14px;margin-top:4px}
+  .legend i{display:inline-block;width:13px;height:13px;border-radius:4px;margin-right:6px;vertical-align:-1px;border:2px solid #cfe6d7;background:#fff}
+  .legend i.m{background:var(--g);border-color:var(--g)} .legend i.x{background:#f2f4f2;border-color:#f2f4f2}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--g);color:#fff;padding:12px 20px;border-radius:999px;font-weight:700;box-shadow:0 8px 24px rgba(0,0,0,.25);z-index:9}
+  .err{color:var(--coral);font-weight:700}
+  @media (max-width:640px){ .grid{gap:6px} .day{min-height:98px;padding:8px 7px 10px;border-radius:12px} .day .d{font-size:17px} .day .t{font-size:11px} .day .b{padding:4px 8px;font-size:11px} .dow{font-size:11px} .card{padding:18px} .hero::before{width:200px;height:200px;right:-40px} }
+</style>
+</head>
+<body>
+<div class="strip">Studio 35/142 Addison Road, Marrickville · Summer holidays: 21 Dec to 27 Jan</div>
+<div class="nav"><div class="in"><img src="https://www.australianmartialarts.com.au/wp-content/uploads/2019/12/logo1-273x300.png" alt="AMA"><div><b>Australian Martial Arts</b><small>Academy</small></div></div></div>
+<header class="hero"><div class="in">
+  <span class="badge">Holiday camp helpers</span>
+  <h1>Summer <em>Camp Helpers</em></h1>
+  <div class="tag">21 DEC – 27 JAN</div>
+  <p class="lede">Find your name, then tap the days you can help. Up to 5 helpers a day. Can't make it any more? Tap Take me off.</p>
+</div></header>
+<main class="wrap">
+  <section class="card find" id="find" hidden>
+    <h2>Find your name</h2>
+    <p class="s">Start typing your first or last name.</p>
+    <input id="q" type="search" placeholder="Your name" autocomplete="off" autocapitalize="words">
+    <div class="people" id="people"></div>
+    <div class="hint" id="findHint">Names show after 2 letters.</div>
+  </section>
+  <section id="app" hidden>
+    <div class="card"><div class="me"><div>Helping as <b id="who"></b></div><button class="linkbtn" id="notMe">Not you?</button></div><div class="mine" id="mine"></div></div>
+    <div id="months"></div>
+    <div class="legend"><span><i></i>Tap to help</span><span><i class="m"></i>You're helping</span><span><i class="x"></i>Closed or full</span></div>
+  </section>
+  <div class="card" id="bad" hidden><p class="err" id="badMsg"></p></div>
+</main>
+<script>
+'use strict';
+const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS='ama-camp-helper';
+let token=(location.hash||'').replace(/^#/,'').trim(), data=null, busy=false;
+if(!/^[A-Za-z0-9_-]{8,40}$/.test(token)){ try{ token=localStorage.getItem(LS)||''; }catch(e){ token=''; } }
+async function call(action, extra={}){
+  try{ const r=await fetch(CFG.SUPABASE_URL+'/functions/v1/cb',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.SUPABASE_KEY},body:JSON.stringify({action,token,...extra})}); return await r.json(); }
+  catch(e){ return { ok:false, error:'No connection. Please try again.' }; }
+}
+function toast(t){ const d=document.createElement('div'); d.className='toast'; d.textContent=t; document.body.appendChild(d); setTimeout(()=>d.remove(),2600); }
+// ---- step 1: find your name (nothing shows until 2 letters) ----
+let qt=null;
+function showFind(){ $('#app').hidden=true; $('#find').hidden=false; $('#q').value=''; $('#people').innerHTML=''; $('#q').focus(); }
+$('#q').oninput=()=>{ clearTimeout(qt); const q=$('#q').value.trim();
+  if(q.length<2){ $('#people').innerHTML=''; $('#findHint').textContent='Names show after 2 letters.'; return; }
+  qt=setTimeout(async()=>{ const r=await call('helper_public_find',{q}); if($('#q').value.trim()!==q) return;
+    const ps=(r&&r.people)||[];
+    $('#people').innerHTML=ps.map(p=>`<button data-id="${esc(p.id)}">${esc(p.name)}<span>That's me</span></button>`).join('');
+    $('#findHint').textContent=ps.length?'Tap your name.':"We can't find that name. Check the spelling, or ask the office to add you.";
+    document.querySelectorAll('#people [data-id]').forEach(b=>b.onclick=async()=>{ const j=await call('helper_public_join',{id:b.dataset.id});
+      if(!j.ok){ toast(j.error||'Something went wrong.'); return; } token=j.token; try{ localStorage.setItem(LS,token); }catch(e){} history.replaceState(null,'','#'+token); load(); }); },250); };
+$('#notMe').onclick=()=>{ token=''; try{ localStorage.removeItem(LS); }catch(e){} history.replaceState(null,'',location.pathname); showFind(); };
+// ---- step 2: the camp calendar ----
+async function load(){ const r=await call('camp_helper_info');
+  if(!r.ok){ if(r.error&&/valid/.test(r.error)){ try{ localStorage.removeItem(LS); }catch(e){} token=''; return showFind(); } $('#bad').hidden=false; $('#badMsg').textContent=r.error||'Something went wrong.'; return; }
+  data=r; $('#find').hidden=true; $('#app').hidden=false; render(); }
+const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+function render(){
+  $('#who').textContent=data.name;
+  const mine=data.days.filter(d=>d.mine);
+  $('#mine').innerHTML=mine.length?`You're helping on <b>${mine.length} day${mine.length>1?'s':''}</b>: ${mine.map(d=>esc(fmt(d.day))).join(', ')}.`:'You haven\'t picked any days yet.';
+  if(!data.days.length){ $('#months').innerHTML='<div class="card"><p class="s">No camp days are open for helpers right now.</p></div>'; return; }
+  const byDay=Object.fromEntries(data.days.map(d=>[d.day,d]));
+  const first=new Date(data.days[0].day+'T12:00:00'), last=new Date(data.days[data.days.length-1].day+'T12:00:00');
+  const todayIso=new Date(Date.now()+11*3600e3).toISOString().slice(0,10);
+  let html='';
+  for(let y=first.getFullYear(), m=first.getMonth(); y<last.getFullYear()||(y===last.getFullYear()&&m<=last.getMonth()); m===11?(y++,m=0):m++){
+    const cells=[]; const dim=new Date(y,m+1,0).getDate();
+    let lead=true;
+    for(let dd=1; dd<=dim; dd++){ const dt=new Date(y,m,dd,12), wd=dt.getDay(); if(wd===0||wd===6) continue;
+      const iso=`${y}-${String(m+1).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
+      if(lead){ for(let k=1;k<wd;k++) cells.push('<div class="day pad"></div>'); lead=false; }
+      const c=byDay[iso];
+      if(!c||c.closed||iso<todayIso) cells.push(`<div class="day off"><div class="d">${dd}</div><div class="t">${iso<todayIso&&c?'':'Closed'}</div></div>`);
+      else if(c.full) cells.push(`<div class="day off"><div class="d">${dd}</div><div class="t"></div></div>`);   // full: not shown
+      else if(c.mine) cells.push(`<div class="day mine"><div class="d">${dd}</div><div class="t">${esc(c.title)}</div><button class="b" data-day="${iso}" data-on="0">Helping</button><button class="undo" data-day="${iso}" data-on="0">Take me off</button></div>`);
+      else cells.push(`<div class="day"><div class="d">${dd}</div><div class="t">${esc(c.title)}</div><button class="b" data-day="${iso}" data-on="1">Help this day</button></div>`);
+    }
+    if(!cells.some(x=>/data-day/.test(x))) continue;   // a month with nothing left to pick
+    html+=`<div class="card month"><h3>${new Date(y,m,1).toLocaleDateString('en-AU',{month:'long',year:'numeric'})}</h3><div class="grid">${['Mon','Tue','Wed','Thu','Fri'].map(x=>`<div class="dow">${x}</div>`).join('')}${cells.join('')}</div></div>`;
+  }
+  $('#months').innerHTML=html||'<div class="card"><p class="s">All camp days are full right now. Check back later.</p></div>';
+  document.querySelectorAll('[data-day]').forEach(b=>b.onclick=async()=>{ if(busy) return; busy=true; const on=b.dataset.on==='1';
+    const r=await call('camp_helper_toggle',{day:b.dataset.day,on}); busy=false;
+    if(r.ok){ data=r; render(); toast(on?`You're helping on ${fmt(b.dataset.day)}. Thanks!`:`Taken off ${fmt(b.dataset.day)}.`); }
+    else { toast(r.error||'Something went wrong.'); load(); } });
+}
+if(token) load(); else showFind();
+</script>
+</body>
+</html>
