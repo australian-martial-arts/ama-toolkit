@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#00563A">
+<title>Camp Helpers · Dashboard</title>
+<link rel="icon" href="../../icons/ama-id-cards.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../../config.js"></script>
+<script src="../../hub-signin.js"></script>
+<script src="../../idle-logout.js"></script>
+<style>
+  /* Staff dashboard for holiday camp helpers: who's helping each day, how many days each person is doing */
+  :root{ --g:#00563A; --g2:#007C52; --g3:#003d29; --y:#FAEC1E; --mint:#E4F1E8; --ink:#10241b; --mut:#5a6b62; --line:#dfe8e2; --coral:#d9573a; --amber:#b7791f; color-scheme:light; }
+  *{box-sizing:border-box} html,body{margin:0}
+  body{background:var(--mint);color:var(--ink);font:15px/1.5 Poppins,system-ui,-apple-system,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+  button,input{font:inherit;color:inherit} button{cursor:pointer} [hidden]{display:none!important}
+  header{background:var(--g);color:#fff}
+  header .in{max-width:1100px;margin:0 auto;padding:14px 18px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+  header a{color:#cfe8da;text-decoration:none;font-size:13px;font-weight:600}
+  header h1{margin:0;font-weight:900;font-size:22px;text-transform:uppercase;color:var(--y);letter-spacing:.01em}
+  header .sp{flex:1} header small{color:#cfe8da;font-size:13px}
+  header button{background:none;border:1px solid rgba(255,255,255,.4);color:#fff;border-radius:999px;padding:4px 12px;font-size:13px}
+  main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+  .card{background:#fff;border-radius:20px;padding:20px;box-shadow:0 10px 30px rgba(0,61,41,.07);margin-bottom:18px}
+  .card h2{margin:0 0 12px;font-weight:800;font-size:19px;color:var(--g)}
+  .stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;margin-bottom:18px}
+  .stat{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 6px 20px rgba(0,61,41,.06)}
+  .stat b{display:block;font-size:30px;font-weight:900;color:var(--g);line-height:1.1} .stat span{color:var(--mut);font-size:13px}
+  .stat.warn b{color:var(--coral)}
+  .share{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .share input{flex:1;min-width:220px;border:2px solid var(--line);border-radius:999px;padding:9px 14px;background:#f8fbf9}
+  .btn{border:0;border-radius:999px;padding:9px 16px;font-weight:700;background:var(--y);color:var(--g)}
+  .btn.g{background:var(--g);color:#fff} .btn.sm{padding:5px 12px;font-size:13px}
+  .tabs{display:inline-flex;background:#fff;border-radius:999px;padding:4px;gap:4px;margin-bottom:14px;box-shadow:0 4px 14px rgba(0,61,41,.06)}
+  .tabs button{border:0;background:none;border-radius:999px;padding:7px 16px;font-weight:700;color:var(--mut)}
+  .tabs button.on{background:var(--g);color:#fff}
+  .filter{display:flex;gap:8px;align-items:center;margin-bottom:12px;flex-wrap:wrap}
+  .filter input{border:2px solid var(--line);border-radius:999px;padding:8px 14px;min-width:220px}
+  .filter label{font-size:13px;color:var(--mut);display:flex;gap:6px;align-items:center}
+  table{width:100%;border-collapse:collapse}
+  th{text-align:left;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut);padding:8px;border-bottom:2px solid var(--line);font-weight:700}
+  td{padding:10px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+  tr:last-child td{border-bottom:0}
+  .dt{font-weight:800;white-space:nowrap} .dt small{display:block;font-weight:500;color:var(--mut);font-size:12px}
+  .bar{height:8px;border-radius:99px;background:#eef3f0;overflow:hidden;width:110px;margin-top:6px} .bar i{display:block;height:100%;background:var(--g2)}
+  .cnt{font-weight:800} .cnt.full{color:var(--g)} .cnt.none{color:var(--coral)}
+  .chip{display:inline-flex;align-items:center;gap:6px;background:var(--mint);border:1px solid #cfe6d7;border-radius:999px;padding:3px 6px 3px 12px;margin:2px 4px 2px 0;font-size:13px;font-weight:600}
+  .chip button{border:0;background:#fff;border-radius:50%;width:20px;height:20px;line-height:18px;padding:0;color:var(--coral);font-weight:800}
+  .muted{color:var(--mut)} .tag{display:inline-block;font-size:11px;font-weight:700;border-radius:999px;padding:2px 8px;background:#fff6dc;color:var(--amber);margin-left:6px}
+  .tag.ok{background:var(--mint);color:var(--g)} .tag.x{background:#f2f4f2;color:#8a948e}
+  td input.cap{width:58px;border:2px solid var(--line);border-radius:10px;padding:4px 6px;text-align:center}
+  tr.closed td{opacity:.55}
+  .num{font-weight:900;font-size:20px;color:var(--g);text-align:center;width:70px}
+  .days{display:flex;flex-wrap:wrap;gap:4px}
+  .days span{background:#f4f8f5;border:1px solid var(--line);border-radius:8px;padding:2px 8px;font-size:12.5px}
+  .field{display:flex;flex-direction:column;gap:4px} .field label{font-size:13px;font-weight:600;color:var(--mut)}
+  .field input{border:2px solid var(--line);border-radius:12px;padding:10px 12px}
+  .msg{color:var(--coral);font-weight:600}
+  #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%) translateY(80px);background:var(--g);color:#fff;padding:10px 18px;border-radius:999px;font-weight:700;transition:transform .2s;z-index:9}
+  #toast.show{transform:translateX(-50%) translateY(0)}
+  @media (max-width:700px){ th.hide,td.hide{display:none} }
+</style>
+</head>
+<body>
+<header><div class="in"><a href="/">‹ Toolkit</a><h1>Camp helpers</h1><small>School holiday camp, summer 2027</small><span class="sp"></span><small id="who" hidden></small><button id="signOut" hidden>Sign out</button></div></header>
+<main>
+  <section id="signIn" class="card" hidden style="max-width:420px">
+    <h2>Sign in</h2>
+    <form id="siForm" style="display:flex;flex-direction:column;gap:12px">
+      <div class="field"><label for="siEmail">Email</label><input type="email" id="siEmail" autocomplete="username" required></div>
+      <div class="field"><label for="siPass">Password</label><input type="password" id="siPass" autocomplete="current-password" required></div>
+      <p class="msg" id="siMsg" hidden></p>
+      <button class="btn g" id="siGo" type="submit">Sign in</button>
+    </form>
+  </section>
+  <p class="muted" id="loading">Loading…</p>
+  <p class="msg" id="noaccess" hidden>Your login can't see camp helpers. Ask an admin for the Helpers permission.</p>
+  <div id="app" hidden>
+    <div class="stats" id="stats"></div>
+    <div class="card"><h2>Sign-up link for helpers</h2><div class="share"><input id="link" readonly><button class="btn" id="copy">Copy link</button></div>
+      <p class="muted" style="margin:10px 0 0;font-size:13px">Helpers type their name, pick days, and can take themselves off. Up to the day's limit (normally 5). Hakan gets a text at 7am on each camp day with who's helping.</p></div>
+    <div class="tabs"><button data-t="days" class="on">By day</button><button data-t="people">By person</button></div>
+    <div class="card" id="byDays"><div class="filter"><label><input type="checkbox" id="past"> Show past days</label><label><input type="checkbox" id="gaps"> Only days needing helpers</label></div><table><thead><tr><th>Day</th><th>Helpers</th><th>Who</th><th class="hide">Limit</th><th class="hide">Open</th></tr></thead><tbody id="dayRows"></tbody></table></div>
+    <div class="card" id="byPeople" hidden><div class="filter"><input type="search" id="pq" placeholder="Search a name"></div><table><thead><tr><th>Helper</th><th style="text-align:center">Days</th><th>Which days</th></tr></thead><tbody id="peopleRows"></tbody></table></div>
+  </div>
+</main>
+<div id="toast"></div>
+<script>
+'use strict';
+const CFG = window.TOOLKIT_CONFIG || {};
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { lock:(()=>{let q=Promise.resolve();return(n,t,f)=>{const r=q.then(f,f);q=r.catch(()=>{});return r;};})() } });
+const FN = CFG.SUPABASE_URL + '/functions/v1/cb';
+const HUB = { sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY, form: '#siForm' };
+if (window.AmaHub) { AmaHub.mount(HUB); AmaHub.recheck(HUB); }
+if (window.AmaIdle) AmaIdle.watch({ sb });
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=v=>String(v==null?'':v).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let tT; const toast=m=>{ const t=$('#toast'); t.textContent=m; t.classList.add('show'); clearTimeout(tT); tT=setTimeout(()=>t.classList.remove('show'),2200); };
+const fmt=d=>new Date(d+'T12:00:00').toLocaleDateString('en-AU',{weekday:'short',day:'numeric',month:'short'});
+const today=()=>new Date(Date.now()+11*3600e3).toISOString().slice(0,10);
+let DAYS=[];
+async function api(action, body={}){ const { data:{session} } = await sb.auth.getSession();
+  try{ const r=await fetch(FN,{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.SUPABASE_KEY,...(session?{Authorization:'Bearer '+session.access_token}:{})},body:JSON.stringify({action,...body})}); return await r.json(); }
+  catch(e){ return { error:'Network error. Try again.' }; } }
+function render(){
+  const t=today(), up=DAYS.filter(d=>d.day>=t&&!d.closed), people={};
+  for(const d of DAYS) for(const h of d.helpers){ (people[h.helper_id]=people[h.helper_id]||{name:h.name,days:[]}).days.push(d.day); }
+  const ppl=Object.values(people), su=up.reduce((n,d)=>n+d.helpers.length,0), full=up.filter(d=>d.helpers.length>=d.cap).length, none=up.filter(d=>!d.helpers.length).length;
+  const spots=up.reduce((n,d)=>n+Math.max(0,d.cap-d.helpers.length),0);
+  $('#stats').innerHTML=[[ppl.length,'helpers signed up'],[su,'helper days booked'],[`${full} of ${up.length}`,'days full'],[spots,'spots left'],[none,'days with no helpers',none?'warn':'']].map(([b,s,c])=>`<div class="stat ${c||''}"><b>${b}</b><span>${s}</span></div>`).join('');
+  // by day
+  const showPast=$('#past').checked, gaps=$('#gaps').checked;
+  const rows=DAYS.filter(d=>(showPast||d.day>=t)&&(!gaps||(!d.closed&&d.helpers.length<d.cap)));
+  $('#dayRows').innerHTML=rows.map(d=>{ const n=d.helpers.length, pct=Math.min(100,n/Math.max(1,d.cap)*100);
+    return `<tr class="${d.closed?'closed':''}"><td class="dt">${esc(fmt(d.day))}<small>${esc(d.title)}</small>${d.notified_at?'<span class="tag ok">Hakan texted</span>':''}</td>
+      <td><span class="cnt ${n>=d.cap?'full':n?'':'none'}">${n} / ${d.cap}</span><div class="bar"><i style="width:${pct}%"></i></div></td>
+      <td>${n?d.helpers.map(h=>`<span class="chip">${esc(h.name)}<button title="Take off this day" data-rm="${d.day}|${h.helper_id}" data-nm="${esc(h.name)}">×</button></span>`).join(''):'<span class="muted">No one yet</span>'}</td>
+      <td class="hide"><input class="cap" type="number" min="0" max="50" value="${d.cap}" data-cap="${d.day}"></td>
+      <td class="hide"><label><input type="checkbox" data-open="${d.day}" ${d.closed?'':'checked'}> ${d.closed?'Closed':'Open'}</label></td></tr>`; }).join('')||'<tr><td colspan="5" class="muted">Nothing to show.</td></tr>';
+  // by person
+  const q=$('#pq').value.trim().toLowerCase();
+  $('#peopleRows').innerHTML=ppl.filter(p=>!q||p.name.toLowerCase().includes(q)).sort((a,b)=>b.days.length-a.days.length||a.name.localeCompare(b.name))
+    .map(p=>`<tr><td><b>${esc(p.name)}</b></td><td class="num">${p.days.length}</td><td><div class="days">${p.days.sort().map(x=>`<span>${esc(fmt(x))}</span>`).join('')}</div></td></tr>`).join('')||'<tr><td colspan="3" class="muted">No helpers yet.</td></tr>';
+  $$('[data-rm]').forEach(b=>b.onclick=async()=>{ const [day,helper_id]=b.dataset.rm.split('|'); if(!confirmRm(b.dataset.nm,day)) return; const r=await api('camp_helper_admin',{remove:{day,helper_id}}); if(r.ok){ DAYS=r.days; render(); toast('Taken off'); } else toast(r.error||'Could not change it'); });
+  $$('[data-cap]').forEach(i=>i.onchange=async()=>{ const r=await api('camp_helper_admin',{day_set:{day:i.dataset.cap,cap:+i.value}}); if(r.ok){ DAYS=r.days; render(); toast('Limit changed'); } });
+  $$('[data-open]').forEach(i=>i.onchange=async()=>{ const r=await api('camp_helper_admin',{day_set:{day:i.dataset.open,closed:!i.checked}}); if(r.ok){ DAYS=r.days; render(); toast(i.checked?'Day open':'Day closed'); } });
+}
+// a small on-page check instead of a browser dialog
+function confirmRm(name, day){ const k='rm'+day+name; if(confirmRm.k===k){ confirmRm.k=null; return true; } confirmRm.k=k; toast(`Tap × again to take ${name} off ${fmt(day)}`); setTimeout(()=>{ if(confirmRm.k===k) confirmRm.k=null; },4000); return false; }
+$$('.tabs button').forEach(b=>b.onclick=()=>{ $$('.tabs button').forEach(x=>x.classList.toggle('on',x===b)); $('#byDays').hidden=b.dataset.t!=='days'; $('#byPeople').hidden=b.dataset.t!=='people'; });
+['#past','#gaps'].forEach(s=>$(s).onchange=render); $('#pq').oninput=render;
+$('#copy').onclick=async()=>{ try{ await navigator.clipboard.writeText($('#link').value); toast('Link copied'); }catch(e){ $('#link').select(); } };
+async function load(){ const r=await api('camp_helper_admin'); $('#loading').hidden=true;
+  if(!r||!r.ok){ $('#noaccess').hidden=false; $('#app').hidden=true; return; }
+  DAYS=r.days||[]; $('#link').value=r.link||location.origin+'/camp-helpers/'; $('#app').hidden=false; render(); }
+async function boot(){ const { data:{session} } = await sb.auth.getSession();
+  if(!session){ $('#signIn').hidden=false; $('#app').hidden=true; $('#loading').hidden=true; $('#who').hidden=$('#signOut').hidden=true; return; }
+  $('#signIn').hidden=true; $('#who').textContent=(session.user.user_metadata||{}).full_name||session.user.email; $('#who').hidden=$('#signOut').hidden=false; load(); }
+$('#siForm').onsubmit=async e=>{ e.preventDefault(); $('#siGo').disabled=true; $('#siMsg').hidden=true;
+  const { error } = await sb.auth.signInWithPassword({ email:$('#siEmail').value.trim(), password:$('#siPass').value }); $('#siGo').disabled=false;
+  if(error){ $('#siMsg').textContent=/invalid/i.test(error.message)?'Wrong email or password.':error.message; $('#siMsg').hidden=false; return; } boot(); };
+$('#signOut').onclick=async()=>{ await (window.AmaHub&&AmaHub.signOut?AmaHub.signOut(sb):sb.auth.signOut({scope:'local'})); boot(); };
+sb.auth.onAuthStateChange(ev=>{ if(ev==='SIGNED_IN'||ev==='SIGNED_OUT') boot(); });
+boot();
+</script>
+</body>
+</html>
