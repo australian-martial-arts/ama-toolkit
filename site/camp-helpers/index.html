@@ -129,12 +129,14 @@ function render(){
   const byDay=Object.fromEntries(data.days.map(d=>[d.day,d]));
   const first=new Date(data.days[0].day+'T12:00:00'), last=new Date(data.days[data.days.length-1].day+'T12:00:00');
   const todayIso=new Date(Date.now()+11*3600e3).toISOString().slice(0,10);
+  const f0=new Date(data.days[0].day+'T12:00:00'); f0.setDate(f0.getDate()-((f0.getDay()+6)%7)); const startIso=f0.toISOString().slice(0,10);   // start at the week of the first open day
   let html='';
   for(let y=first.getFullYear(), m=first.getMonth(); y<last.getFullYear()||(y===last.getFullYear()&&m<=last.getMonth()); m===11?(y++,m=0):m++){
     const cells=[]; const dim=new Date(y,m+1,0).getDate();
     let lead=true;
     for(let dd=1; dd<=dim; dd++){ const dt=new Date(y,m,dd,12), wd=dt.getDay(); if(wd===0||wd===6) continue;
       const iso=`${y}-${String(m+1).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
+      if(iso<startIso) continue;
       if(lead){ for(let k=1;k<wd;k++) cells.push('<div class="day pad"></div>'); lead=false; }
       const c=byDay[iso];
       if(!c||c.closed||iso<todayIso) cells.push(`<div class="day off"><div class="d">${dd}</div><div class="t">${iso<todayIso&&c?'':'Closed'}</div></div>`);
