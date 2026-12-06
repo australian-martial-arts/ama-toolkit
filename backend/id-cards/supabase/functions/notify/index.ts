@@ -258,6 +258,13 @@ Deno.serve(async req => {
       const nm = job.name || 'A student';
       message = { title: 'Black Belt Club card to write', body: `${nm} was invited to Black Belt Club — write their invitation card.`, tag: 'bbc-' + String(job.member || nm), url: 'https://app.train-ama.com/grading/coloured-belts/black-belt-club' };
       column = null;   // card writing is a team task — send to everyone with notifications on
+    } else if (kind === 'checkin_fail') {
+      // class check-in: only the admins on shift at that school (and anyone the toolkit names), by login email
+      message = { title: String(job.title || 'Sign-in problem').slice(0, 80), body: String(job.body || '').slice(0, 240), tag: 'checkin-' + Date.now(), url: job.url || './' };
+      const emails = (Array.isArray(job.emails) ? job.emails : []).map(e => String(e).toLowerCase());
+      if (!emails.length) return json({ sent: 0 });
+      const { data: s2 } = await db.from('push_subscriptions').select('*').in('user_email', emails);
+      return json({ sent: await sendTo(s2 || [], message, cfg), to: emails.length });
     } else return json({ ignored: true });
 
     let subs;

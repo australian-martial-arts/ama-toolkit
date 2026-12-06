@@ -10,6 +10,8 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&family=Barlow+Semi+Condensed:wght@600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="../config.js"></script>
 <style>
   /* Mock-up of a tablet check-in that replaces EFC's: fake students, nothing is saved anywhere but this browser */
   :root{ --bg:#0b1510; --panel:#122019; --raise:#182a21; --line:#22382c; --line2:#2e4a3a; --text:#eef3ef; --sub:#9db1a4; --faint:#6f8577;
@@ -355,7 +357,7 @@ function failsHtml(){
   return `<div class="pane"><h2>Failed sign-ins today</h2><div class="sub">${fs.filter(f=>!f.ok).length} still to sort out · ${fs.length} in total. Tap Let them in if the front desk says it's fine.</div>
     <div class="fails">${fs.map(f=>{ const st=stu(f.s); if(!st) return ''; const cs=f.c.map(cls).filter(Boolean);
       return `<div class="fr${f.ok?' done':''}"><div class="ft">${hm(f.at)}</div>${av(st,'sm')}<div class="fi"><b>${esc(st.name)}</b><span>${esc(PROG[st.prog].name)} · ${esc(PLAN[st.plan].name)}</span></div>
-        <div class="fc">${cs.map(c=>`${hm(c.start)} ${esc(c.name)}`).join('<br>')}</div><div class="fw">${esc(f.why)}</div>
+        <div class="fc">${cs.map(c=>`${hm(c.start)} ${esc(c.name)}`).join('<br>')}</div><div class="fw">${esc(f.why)}${f.alert?`<br><span style="color:var(--sub)">${esc(f.alert)}</span>`:''}</div>
         ${f.ok?'<span class="st okk">Let in by staff</span>':`<button class="letin" data-letin="${f.id}">Let them in</button>`}</div>`; }).join('')}</div></div>`;
 }
 function rulesHtml(){
@@ -413,7 +415,16 @@ function typeKey(k){ if(k==='del') S.q=S.q.slice(0,-1); else if(k==='clr') S.q='
 // a real keyboard works too
 document.addEventListener('keydown',e=>{ if(S.view!=='kiosk'||S.who||document.querySelector('dialog[open]')) return;
   if(e.key==='Backspace'){ typeKey('del'); e.preventDefault(); } else if(e.key==='Escape') typeKey('clr'); else if(/^[a-zA-Z' -]$/.test(e.key)){ typeKey(e.key===' '?' ':e.key.toUpperCase()); e.preventDefault(); } });
-function failSignIn(st, ids, why){ const f={ id:'f'+Date.now(), s:st.id, c:ids, at:S.now, why, ok:false }; S.fails.push(f); save(); S.err=f; render();
+// Real push notification to the admin on shift at the school (from Deputy, or whoever usually does admin then).
+// Uses your toolkit sign-in on this browser; a copy comes to you while it's a mock-up.
+const CFG=window.TOOLKIT_CONFIG||{}; let SB=null; try{ SB=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY); }catch(e){}
+async function pushAlert(f){ const st=stu(f.s); if(!SB||!st) return;
+  try{ const { data:{session} }=await SB.auth.getSession(); if(!session){ f.alert='Not sent: sign in to the toolkit on this browser to send real alerts'; save(); return; }
+    const r=await fetch(CFG.SUPABASE_URL+'/functions/v1/cb',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
+      body:JSON.stringify({action:'checkin_alert',location:'Sydenham',student:st.name,classes:f.c.map(cls).filter(Boolean).map(c=>`${hm(c.start)} ${c.name}`),why:f.why,copy_me:true})}).then(r=>r.json());
+    f.alert=r.ok?(r.who.length?`Alert sent to ${r.who.map(w=>`${w.name} (${w.source==='Deputy'?'on shift in Deputy':'usually on'})`).join(', ')}`:'No admin on shift found; alert sent to you only'):('Alert failed: '+(r.error||'unknown'));
+  }catch(e){ f.alert='Alert failed: no connection'; } save(); if(S.view==='ins') render(); }
+function failSignIn(st, ids, why){ const f={ id:'f'+Date.now(), s:st.id, c:ids, at:S.now, why, ok:false }; S.fails.push(f); save(); S.err=f; render(); pushAlert(f);
   clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.err) goHome(); },9000); }
 // staff override: sign them in to those classes and mark the failed attempt as let in
 function letIn(sid, ids, fid){ ids.forEach(c=>{ if(!signed(sid,c)) S.signs.push({s:sid,c,at:S.now}); }); S.over[sid]=true; const f=S.fails.find(x=>x.id===fid); if(f) f.ok=true; save(); }
