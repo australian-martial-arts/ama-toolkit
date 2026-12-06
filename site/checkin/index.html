@@ -141,6 +141,31 @@
   .pane p.d{color:var(--sub);margin:0 0 12px;font-size:15px}
   ol.how{margin:0;padding-left:20px;color:var(--sub)} ol.how li{margin:6px 0} ol.how b{color:var(--text)}
 
+  .ok.bad .tick{background:#c0392b} .ok.bad h2{color:#ffb4a3}
+  .ok .tried{display:inline-block;margin:6px 4px 0;background:var(--panel);border:1px solid var(--line2);border-radius:999px;padding:4px 12px;font-size:16px;color:var(--text)}
+  .row3{display:flex;gap:12px;justify-content:center;margin-top:20px} .row3 .back{width:auto;margin:0;padding:12px 22px;font-size:17px}
+  .row3 .ovr{border-color:#a4503d;color:#ffd2c6}
+  .ins-sw{margin:0 0 14px;display:inline-flex} .cnt{display:inline-block;min-width:20px;padding:0 6px;border-radius:99px;background:#c0392b;color:#fff;font-size:12px;line-height:20px;margin-left:4px}
+  .fails{display:grid;gap:8px;margin-top:6px}
+  .fr{display:grid;grid-template-columns:70px 46px 1.3fr 1fr 1.4fr auto;gap:12px;align-items:center;background:var(--raise);border:1px solid #5a2c22;border-radius:14px;padding:10px 14px}
+  .fr.done{border-color:var(--line);opacity:.7}
+  .ft{font:700 18px var(--display)} .fi b{display:block;font-size:16px} .fi span,.fc,.fw{font-size:13px;color:var(--sub)} .fw{color:#ffb4a3}
+  .fr.done .fw{color:var(--faint)}
+  .letin{background:var(--gold);color:var(--on-gold);border:0;border-radius:10px;padding:9px 14px;font-weight:700;white-space:nowrap}
+  .st.okk{background:#163a25;color:var(--green-t)}
+  @media (max-width:860px){ .fr{grid-template-columns:56px 46px 1fr;} .fc,.fw{grid-column:3} }
+  .typed{background:var(--panel);border:2px solid var(--gold);border-radius:16px;padding:16px 20px;font:700 34px var(--display);letter-spacing:.02em;min-height:72px;display:flex;align-items:center}
+  .typed.ph{color:var(--faint);font:500 20px var(--body);border-color:var(--line2)}
+  .caret{display:inline-block;width:3px;height:34px;background:var(--gold);margin-left:4px;animation:blink 1s steps(1) infinite} .typed.ph .caret{display:none}
+  @keyframes blink{50%{opacity:0}}
+  .results{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin:14px 0;min-height:76px;align-content:start}
+  .res{display:flex;align-items:center;gap:14px;background:var(--panel);border:1.5px solid var(--line2);border-radius:16px;padding:12px 16px;text-align:left}
+  .res:active{transform:scale(.98)} .res b{display:block;font-size:19px} .res span{font-size:13px;color:var(--faint)}
+  .empty.sm{padding:18px;grid-column:1/-1}
+  .kb{background:#09110d;border:1px solid var(--line);border-radius:18px;padding:12px;display:grid;gap:8px;user-select:none}
+  .kr{display:flex;gap:8px;justify-content:center}
+  .k{flex:0 1 84px;height:62px;border-radius:12px;border:1px solid var(--line2);background:var(--raise);font:700 24px var(--display)}
+  .k:active{background:var(--gold);color:var(--on-gold)} .k.wide{flex-basis:120px;font-size:18px} .k.sp{flex:0 1 560px;font-size:17px}
   /* staff PIN */
   dialog{border:0;border-radius:20px;background:var(--panel);color:var(--text);padding:22px;width:min(380px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.6)}
   dialog::backdrop{background:rgba(0,0,0,.6)}
@@ -202,12 +227,13 @@ const STUDENTS = [
   P('Marcus Webb',45,'ta','unl','Black',6)
 ];
 // ---------- state ----------
-const LS='ama-checkin-mock-v2';
-let S = { now: 16*60+20, ins: null, view:'kiosk', who:null, picked:new Set(), letter:'', q:'', signs:[] , over:{} };
+const LS='ama-checkin-mock-v3';
+let S = { now: 16*60+20, ins: null, view:'kiosk', who:null, picked:new Set(), letter:'', q:'', signs:[] , over:{}, fails:[], insMode:'classes', err:null };
+const seedFails = () => [ {id:'f1', s:'isla-chen', c:['c3'], at:16*60+2, why:'2 classes a week: used 2 of 2 this week', ok:false}, {id:'f2', s:'grace-murphy', c:['c4'], at:16*60+12, why:'1 class a week: used 1 of 1 this week', ok:false} ];
 const seed = () => [ ['ava-thompson','c1'],['ava-thompson','c3'],['leo-nguyen','c1'],['mia-rossi','c1'],['mia-rossi','c3'],['oliver-haddad','c1'],['oliver-haddad','c3'],['hugo-martin','c1'],
   ['zara-ahmed','c2'],['max-fischer','c2'],['ethan-kowalski','c2'],['sofia-silva','c2'],['ruby-walsh','c3']].map(([s,c])=>({s,c,at:16*60-10}));
-try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j&&Array.isArray(j.signs)) { S.signs=j.signs; S.now=j.now||S.now; } else S.signs=seed(); }catch(e){ S.signs=seed(); }
-const save=()=>{ try{ localStorage.setItem(LS, JSON.stringify({signs:S.signs, now:S.now})); }catch(e){} };
+try{ const j=JSON.parse(localStorage.getItem(LS)||'null'); if(j&&Array.isArray(j.signs)) { S.signs=j.signs; S.now=j.now||S.now; S.fails=Array.isArray(j.fails)?j.fails:seedFails(); } else { S.signs=seed(); S.fails=seedFails(); } }catch(e){ S.signs=seed(); S.fails=seedFails(); }
+const save=()=>{ try{ localStorage.setItem(LS, JSON.stringify({signs:S.signs, now:S.now, fails:S.fails})); }catch(e){} };
 
 // ---------- helpers ----------
 const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -238,49 +264,60 @@ function render(){
   document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===S.view));
   $('#clock').value=S.now; $('#clockT').textContent=hm(S.now);
   const m=$('#main');
-  if(S.view==='kiosk') m.innerHTML=S.who? (S.done?doneHtml():meHtml()) : homeHtml();
+  if(S.view==='kiosk') m.innerHTML=S.who? (S.err?errHtml():S.done?doneHtml():meHtml()) : homeHtml();
   else if(S.view==='ins') m.innerHTML=insHtml();
   else m.innerHTML=rulesHtml();
   wire();
 }
+const KEYS=['QWERTYUIOP','ASDFGHJKL','ZXCVBNM'];
 function homeHtml(){
   const q=S.q.trim().toLowerCase();
-  const list=STUDENTS.filter(s=>(!q||s.name.toLowerCase().includes(q))&&(!S.letter||s.name.split(' ')[0][0]===S.letter)).sort((a,b)=>a.name.localeCompare(b.name));
+  const list=q.length>=2 ? STUDENTS.filter(s=>s.name.toLowerCase().split(/[\s'-]+/).some(w=>w.startsWith(q))||s.name.toLowerCase().startsWith(q)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12) : [];
   const soon=CLASSES.filter(c=>c.start+c.mins>S.now).sort((a,b)=>a.start-b.start).slice(0,5);
-  const letters=[...new Set(STUDENTS.map(s=>s.name[0]))].sort();
-  return `<div class="wrap"><div class="k-head"><div><h2>Tap your name to sign in</h2><div class="when">AMA Sydenham · Tuesday · ${hm(S.now)}</div></div>
-    <div class="search"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="q" type="search" placeholder="Search your name" value="${esc(S.q)}" autocomplete="off"></div></div>
+  return `<div class="wrap"><div class="k-head"><div><h2>Type your name to sign in</h2><div class="when">AMA Sydenham · Tuesday · ${hm(S.now)}</div></div></div>
     <div class="soon">${soon.map(c=>`<span class="${running(c)?'now':''}"><b>${hm(c.start)}</b> ${esc(c.name)}${running(c)?' · on now':openNow(c)?' · sign-in open':''}</span>`).join('')}</div>
-    <div class="az"><button data-l="" class="${S.letter?'':'on'}">All</button>${letters.map(l=>`<button data-l="${l}" class="${S.letter===l?'on':''}">${l}</button>`).join('')}</div>
-    <div class="faces">${list.map(s=>{ const inNow=S.signs.some(x=>x.s===s.id); return `<button class="face" data-s="${s.id}">${av(s,'',inNow)}<div class="nm">${esc(s.name)}</div><div class="pg">${esc(PROG[s.prog].name)}</div></button>`; }).join('')||'<div class="empty">No one by that name. Ask at the front desk.</div>'}</div></div>`;
+    <div class="typed${S.q?'':' ph'}">${S.q?esc(S.q):'Start typing your first or last name'}<i class="caret"></i></div>
+    <div class="results">${q.length<2?`<div class="empty sm">${q.length?'Keep typing…':'Names show after 2 letters'}</div>`
+      : list.length? list.map(s=>{ const inNow=S.signs.some(x=>x.s===s.id); return `<button class="res" data-s="${s.id}">${av(s,'sm',inNow)}<div><b>${esc(s.name)}</b><span>${esc(PROG[s.prog].name)}</span></div></button>`; }).join('')
+      : '<div class="empty sm">No one by that name. Check the spelling or ask at the front desk.</div>'}</div>
+    <div class="kb">${KEYS.map((r,ri)=>`<div class="kr">${ri===2?'<button class="k wide" data-k="clr">Clear</button>':''}${[...r].map(k=>`<button class="k" data-k="${k}">${k}</button>`).join('')}${ri===2?'<button class="k wide" data-k="del" aria-label="Delete">&#9003;</button>':''}</div>`).join('')}
+      <div class="kr"><button class="k sp" data-k=" ">Space</button></div></div></div>`;
 }
 function meHtml(){
   const s=stu(S.who), pl=PLAN[s.plan];
   // only the classes they're allowed in, still to come today
   const mine=CLASSES.filter(c=>fits(s,c)&&c.start+15>=S.now).sort((a,b)=>a.start-b.start);
-  const picked=[...S.picked], extra=picked.length, lim=limitFor(s, Math.max(1,extra)), over=S.over[s.id];
-  const blocked=lim.full&&!over;
+  const over=S.over[s.id];
   const used=weekUsed(s), pct=pl.week?Math.min(100,used/pl.week*100):Math.min(100,todayCount(s.id)/(pl.day||2)*100);
   const dbl=s.prog==='ld' ? mine.find(c=>nextSame(c)&&openNow(c)) : null;
   return `<div class="wrap"><div class="me"><div class="card">${av(s)}<h2>${esc(s.name)}</h2><div class="meta">${esc(PROG[s.prog].name)} · ${esc(s.belt)} belt · age ${s.age}</div>
       <div class="lim${(pl.week&&used>=pl.week)?' full':''}"><b>${esc(pl.name)}</b><div class="bar"><i style="width:${pct}%"></i></div>${pl.week?`${used} of ${pl.week} used this week`:`${todayCount(s.id)} today · unlimited each week`}</div>
       <button class="back" id="back">Not you? Go back</button></div>
     <div><h3>Your classes today</h3>
-      <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id), open=openNow(c), on=S.picked.has(c.id);
-        const lbl=done?'Signed in':!open?(S.now<c.start-30?`Opens ${hm(c.start-30)}`:'Closed'):on?'Selected':'Sign in';
-        return `<button class="cls${done?' done':''}${(!open&&!done)?' off':''}${on?' pick':''}" data-c="${c.id}" ${(!open||done)?'disabled':''}><div class="tm">${hm(c.start)}<small>${c.mins} min · ${esc(c.room)}</small></div>
+      <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id), open=openNow(c);
+        const lbl=done?'Signed in':!open?(S.now<c.start-30?`Opens ${hm(c.start-30)}`:'Closed'):'Sign in';
+        return `<button class="cls${done?' done':''}${(!open&&!done)?' off':''}" data-c="${c.id}" ${(!open||done)?'disabled':''}><div class="tm">${hm(c.start)}<small>${c.mins} min · ${esc(c.room)}</small></div>
           <div class="info"><b>${esc(c.name)}</b><span>${roster(c.id).length} signed in</span></div><span class="go">${done?CHECK+' ':''}${lbl}</span></button>`; }).join('')
         :'<div class="empty">No more classes for you today.</div>'}</div>
       ${dbl?`<div class="dbl"><b>Staying for the double class?</b> Tap both Little Dragons classes (${hm(dbl.start)} and ${hm(nextSame(dbl).start)}) and the instructor will know ${esc(s.name.split(' ')[0])} is staying.</div>`:''}
-      ${blocked?`<div class="note"><b>That's the limit for this week.</b><br>${esc(lim.why)}. Please see the front desk.<br><button id="ovr">Staff: let them in</button></div>`:''}
+      <div class="hint" style="font-size:15px;color:var(--sub)">Tap a class to sign in to it.</div>
       ${over?`<div class="hint">Staff let ${esc(s.name.split(' ')[0])} in over the limit.</div>`:''}
-      <button class="signbig" id="sign" ${(!extra||blocked)?'disabled':''}>${extra?`Sign in to ${extra} class${extra>1?'es':''}`:'Pick a class'}</button>
       <div class="hint">Only classes for ${esc(PROG[s.prog].name)} (${esc(PROG[s.prog].ages)}) show here. Sign-in opens 30 minutes before a class and closes 15 minutes after it starts.</div></div></div></div>`;
 }
+function errHtml(){
+  const s=stu(S.who), e=S.err, cs=e.c.map(cls).filter(Boolean);
+  return `<div class="ok bad"><div class="tick"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
+    <h2>Sorry ${esc(s.name.split(' ')[0])}, you can't sign in</h2><p>${esc(e.why)}.</p>${cs.map(c=>`<p class="tried">${hm(c.start)} ${esc(c.name)}</p>`).join('')}
+    <p><b>Please see the front desk.</b></p>
+    <div class="row3"><button class="back" id="errBack">Back</button><button class="back ovr" id="errOvr">Staff: let them in</button></div>
+    <div class="efc">This shows on the instructor's Failed sign-ins list.</div></div>`;
+}
 function doneHtml(){
-  const s=stu(S.who), cs=S.done.map(cls);
+  const s=stu(S.who), cs=S.done.map(cls), last=cs[cs.length-1], nx=last&&nextSame(last), offer=nx&&fits(s,nx)&&!signed(s.id,nx.id)&&openNow(last)?nx:null;
   return `<div class="ok"><div class="tick"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
     <h2>You're in, ${esc(s.name.split(' ')[0])}!</h2>${cs.map(c=>`<p><b>${hm(c.start)}</b> ${esc(c.name)} · ${esc(c.room)}</p>`).join('')}
+    ${offer?`<button class="signbig" style="max-width:460px" data-c2="${offer.id}">Staying for ${hm(offer.start)} too? Sign in</button>`:''}
+    <div class="row3"><button class="back" id="doneOk">Done</button></div>
     <div class="efc">In the real one, this books them into the class in EFC so attendance and promotion counts stay right.</div></div>`;
 }
 function insHtml(){
@@ -294,17 +331,31 @@ function insHtml(){
     else top=`<div class="wait">This is a double class. ${running(c)?`At ${hm(c.start+c.mins-5)}`:'5 minutes before the end'}, this screen shows who is staying for ${hm(nx.start)} ${esc(nx.name)} (from their sign-ins).</div>`;
   }
   const tag=p=>!nx?'':signed(p.id,nx.id)?'<span class="st stay">Staying</span>':'<span class="st home">Going home</span>';
-  return `<div class="wrap"><div class="ins"><div class="list">${list.map(x=>`<button class="li${x.id===S.ins?' on':''}" data-i="${x.id}"><span class="tm">${hm(x.start)}</span><span class="n">${esc(x.name)}<small>${esc(x.room)}${nextSame(x)?' · double class':''}</small></span>${running(x)?'<span class="live" title="On now"></span>':''}<span class="c">${roster(x.id).length}</span></button>`).join('')}</div>
+  const nf=S.fails.filter(f=>!f.ok).length;
+  const sw=`<div class="tabs ins-sw"><button data-im="classes" class="${S.insMode==='classes'?'on':''}">Classes</button><button data-im="fails" class="${S.insMode==='fails'?'on':''}">Failed sign-ins${nf?` <span class="cnt">${nf}</span>`:''}</button></div>`;
+  if(S.insMode==='fails') return `<div class="wrap">${sw}${failsHtml()}</div>`;
+  return `<div class="wrap">${sw}<div class="ins"><div class="list">${list.map(x=>`<button class="li${x.id===S.ins?' on':''}" data-i="${x.id}"><span class="tm">${hm(x.start)}</span><span class="n">${esc(x.name)}<small>${esc(x.room)}${nextSame(x)?' · double class':''}</small></span>${running(x)?'<span class="live" title="On now"></span>':''}<span class="c">${roster(x.id).length}</span></button>`).join('')}</div>
     <div class="pane">${top}<h2>${esc(c.name)}</h2><div class="sub">${hm(c.start)} to ${hm(c.start+c.mins)} · ${esc(c.room)} · ${ppl.length} signed in${running(c)?` · ends in ${left} min`:''}</div>
       ${ppl.length?`<div class="roster">${ppl.map(p=>`<div class="rp">${av(p,'sm')}<div><b>${esc(p.name)}</b><span>${esc(p.belt)} · age ${p.age}</span></div>${tag(p)}</div>`).join('')}</div>`:'<div class="empty">No one signed in yet.</div>'}
       ${nx?`<div class="sec">Next: ${hm(nx.start)} ${esc(nx.name)} <i></i></div><div class="roster">${roster(nx.id).map(p=>`<div class="rp">${av(p,'sm')}<div><b>${esc(p.name)}</b><span>${signed(p.id,c.id)?'Staying from this class':'Arriving'}</span></div></div>`).join('')||'<div class="empty">No one yet.</div>'}</div>`:''}</div></div></div>`;
 }
+// the back of the instructor screen: everyone the tablet turned away today, and why
+function failsHtml(){
+  const fs=[...S.fails].sort((a,b)=>b.at-a.at);
+  if(!fs.length) return `<div class="pane"><h2>Failed sign-ins</h2><div class="empty">No one has been turned away today.</div></div>`;
+  return `<div class="pane"><h2>Failed sign-ins today</h2><div class="sub">${fs.filter(f=>!f.ok).length} still to sort out · ${fs.length} in total. Tap Let them in if the front desk says it's fine.</div>
+    <div class="fails">${fs.map(f=>{ const st=stu(f.s); if(!st) return ''; const cs=f.c.map(cls).filter(Boolean);
+      return `<div class="fr${f.ok?' done':''}"><div class="ft">${hm(f.at)}</div>${av(st,'sm')}<div class="fi"><b>${esc(st.name)}</b><span>${esc(PROG[st.prog].name)} · ${esc(PLAN[st.plan].name)}</span></div>
+        <div class="fc">${cs.map(c=>`${hm(c.start)} ${esc(c.name)}`).join('<br>')}</div><div class="fw">${esc(f.why)}</div>
+        ${f.ok?'<span class="st okk">Let in by staff</span>':`<button class="letin" data-letin="${f.id}">Let them in</button>`}</div>`; }).join('')}</div></div>`;
+}
 function rulesHtml(){
   const kinds={ld:'Little Dragons',dn:'Dragons & Ninjas',nt:'Ninjas & Teens',ta:'Teens & Adults',fam:'Family Class',bbc:'Black Belt Club',kb:'Kickboxing'};
   return `<div class="wrap"><div class="pane" style="margin-bottom:16px"><h4>How it works</h4><ol class="how">
-      <li><b>Tap your name.</b> The tablet at the front desk shows every student at the school with their belt colour, filled in from EFC. Search or tap a letter to find them.</li>
+      <li><b>Type your name.</b> The tablet has an on-screen keyboard. Names only show once 2 letters are typed, so no one can scroll through the member list. Tap your name.</li>
+      <li><b>Tap your class.</b> One tap signs you in. No extra confirm step.</li>
       <li><b>Only your classes show.</b> Their programme (from EFC) decides which classes they see. A 4-year-old sees Little Dragons, a Black Belt Club student sees Black Belt Club plus their usual classes.</li>
-      <li><b>Limits stop it.</b> If their plan is 2 classes a week and they've done 2, the tablet won't sign them in and sends them to the front desk. Staff can let them in with a PIN.</li>
+      <li><b>Limits stop it.</b> If their plan is 2 classes a week and they've done 2, the tablet shows an error and sends them to the front desk. Staff can let them in with a PIN. Every turned-away sign-in goes on the instructor's Failed sign-ins list.</li>
       <li><b>Double classes.</b> A Little Dragon can tap both back-to-back classes. 5 minutes before the first one ends, the instructor's screen shows who's staying and who's going home.</li>
       <li><b>EFC stays right.</b> Each sign-in books them into that class in EFC, so attendance, last sign-ins and promotion counts work like they do now.</li></ol></div>
     <div class="grid2"><div class="pane"><h4>Programmes</h4><p class="d">Which classes each programme can sign in to. In the real one this comes from EFC and can be changed here.</p>
@@ -316,21 +367,38 @@ function rulesHtml(){
 // ---------- events ----------
 function wire(){
   const on=(sel,f)=>{ const e=$(sel); if(e) e.onclick=f; };
-  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.who=b.dataset.s; S.picked=new Set(); S.done=null; render(); });
-  document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{ S.letter=b.dataset.l; render(); });
-  const q=$('#q'); if(q){ q.oninput=()=>{ S.q=q.value; const p=q.selectionStart; render(); const n=$('#q'); n.focus(); n.setSelectionRange(p,p); }; }
-  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{ const id=b.dataset.c; S.picked.has(id)?S.picked.delete(id):S.picked.add(id); render(); });
-  on('#back',()=>{ S.who=null; S.q=''; render(); });
-  on('#sign',()=>{ const s=stu(S.who), ids=[...S.picked]; ids.forEach(c=>{ if(!signed(s.id,c)) S.signs.push({s:s.id,c,at:S.now}); }); save(); S.done=ids; render();
-    clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done){ S.who=null; S.done=null; S.q=''; S.letter=''; render(); } },3500); });
-  on('#ovr',()=>askPin(stu(S.who)));
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.who=b.dataset.s; S.done=null; S.err=null; render(); });
+  document.querySelectorAll('.kb [data-k]').forEach(b=>b.onclick=()=>typeKey(b.dataset.k));
+  document.querySelectorAll('[data-c2]').forEach(b=>b.onclick=()=>signInto(stu(S.who), b.dataset.c2));
+  on('#doneOk',()=>goHome());
+  document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>signInto(stu(S.who), b.dataset.c));
+  on('#back',()=>goHome());
+  on('#errBack',()=>goHome());
+  on('#errOvr',()=>{ const st=stu(S.who), e=S.err; askPin(st, ()=>{ letIn(st.id, e.c, e.id); S.err=null; S.done=e.c; render();
+    clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); }); });
+  document.querySelectorAll('[data-im]').forEach(b=>b.onclick=()=>{ S.insMode=b.dataset.im; render(); });
+  document.querySelectorAll('[data-letin]').forEach(b=>b.onclick=()=>{ const f=S.fails.find(x=>x.id===b.dataset.letin); if(!f) return; askPin(stu(f.s), ()=>{ letIn(f.s, f.c, f.id); render(); }); });
   document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ S.ins=b.dataset.i; render(); });
 }
-document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{ S.view=b.dataset.v; S.who=null; S.done=null; render(); });
+document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{ S.view=b.dataset.v; S.who=null; S.done=null; S.err=null; render(); });
 $('#clock').oninput=e=>{ S.now=+e.target.value; save(); render(); };
-$('#reset').onclick=()=>{ S.signs=seed(); S.over={}; S.who=null; S.done=null; save(); render(); };
+$('#reset').onclick=()=>{ S.signs=seed(); S.fails=seedFails(); S.err=null; S.over={}; S.who=null; S.done=null; save(); render(); };
 // staff PIN pad (mock: 1234)
-function askPin(s){
+// one tap on a class signs them in, unless that takes them over their limit
+function signInto(st, cid){ const lim=limitFor(st,1);
+  if(lim.full && !S.over[st.id]) return failSignIn(st, [cid], lim.why);
+  if(!signed(st.id,cid)) S.signs.push({s:st.id,c:cid,at:S.now}); save();
+  S.done=[...(S.done||[]), cid]; render(); clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); }
+function goHome(){ clearTimeout(S.t); S.who=null; S.done=null; S.err=null; S.q=''; render(); }
+function typeKey(k){ if(k==='del') S.q=S.q.slice(0,-1); else if(k==='clr') S.q=''; else if(S.q.length<30) S.q+=(S.q===''||S.q.endsWith(' '))?k:k.toLowerCase(); render(); }
+// a real keyboard works too
+document.addEventListener('keydown',e=>{ if(S.view!=='kiosk'||S.who||document.querySelector('dialog[open]')) return;
+  if(e.key==='Backspace'){ typeKey('del'); e.preventDefault(); } else if(e.key==='Escape') typeKey('clr'); else if(/^[a-zA-Z' -]$/.test(e.key)){ typeKey(e.key===' '?' ':e.key.toUpperCase()); e.preventDefault(); } });
+function failSignIn(st, ids, why){ const f={ id:'f'+Date.now(), s:st.id, c:ids, at:S.now, why, ok:false }; S.fails.push(f); save(); S.err=f; render();
+  clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.err) goHome(); },9000); }
+// staff override: sign them in to those classes and mark the failed attempt as let in
+function letIn(sid, ids, fid){ ids.forEach(c=>{ if(!signed(sid,c)) S.signs.push({s:sid,c,at:S.now}); }); S.over[sid]=true; const f=S.fails.find(x=>x.id===fid); if(f) f.ok=true; save(); }
+function askPin(s, onOk){
   const d=$('#pinDlg'); let v='';
   $('#pinWhy').textContent=`Let ${s.name} into class over their limit.`;
   const draw=()=>{ $('#pinDots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<v.length?'f':''}"></i>`).join(''); };
@@ -338,7 +406,7 @@ function askPin(s){
   $('#pinErr').textContent=''; draw();
   $('#keys').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const k=b.dataset.k;
     if(k==='Cancel'){ d.close(); return; } if(k==='Del'){ v=v.slice(0,-1); draw(); return; }
-    v+=k; draw(); if(v.length===4){ if(v==='1234'){ S.over[s.id]=true; d.close(); render(); } else { $('#pinErr').textContent='Wrong PIN'; v=''; setTimeout(draw,250); } } });
+    v+=k; draw(); if(v.length===4){ if(v==='1234'){ d.close(); if(onOk) onOk(); else { S.over[s.id]=true; render(); } } else { $('#pinErr').textContent='Wrong PIN'; v=''; setTimeout(draw,250); } } });
   d.showModal();
 }
 // the clock ticks on its own a minute every 5 seconds, so the instructor alert can appear while you watch
