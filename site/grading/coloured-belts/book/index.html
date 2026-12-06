@@ -35,6 +35,8 @@
   h1 { font: 700 32px/1.05 var(--display); margin: 0; }
   h1 .belt { color: var(--gold); }
   h2 { font: 700 21px/1.2 var(--display); margin: 0; }
+  .prog { display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--on-gold, #17140a); background: var(--gold); border-radius: 999px; padding: 4px 12px; margin-bottom: 10px; }
+  #title .prog { display: table; }
   .facts { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); }
   .facts li { display: flex; gap: 14px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .facts svg { width: 22px; height: 22px; flex: none; color: var(--gold); }
@@ -204,9 +206,9 @@ function show(r) {
   const day = fmtDate(r.date);
   $('#school').textContent = r.school ? `AMA ${r.school}` : 'Grading booking';
   $('#info').hidden = false;
-  $('#title').innerHTML = `${esc(r.first)}'s grading for <span class="belt">${esc(r.belt_to)}</span>`;
-  const facts = [['date', 'Date', day], ...(r.time ? [['time', 'Time', fmtTime(r.time) + ' (arrive 15 mins early)']] : []), ['where', 'Where', `AMA ${r.school}`]];
-  if (done) facts.unshift(['belt', 'Grading for', `${r.first}: ${r.belt_to}`]);
+  $('#title').innerHTML = `${r.programme ? `<span class="prog">${esc(r.programme)} grading</span>` : ''}${esc(r.first)}'s ${r.programme ? esc(r.programme) + ' ' : ''}grading for <span class="belt">${esc(r.belt_to)}</span>`;
+  const facts = [...(r.programme ? [['belt', 'Program', r.programme]] : []), ['date', 'Date', day], ...(r.time ? [['time', 'Time', fmtTime(r.time) + ' (arrive 15 mins early)']] : []), ['where', 'Where', `AMA ${r.school}`]];
+  if (done) facts.splice(r.programme ? 1 : 0, 0, ['belt', 'Grading for', `${r.first}: ${r.belt_to}`]);
   if (fee && r.paid) facts.push(['fee', 'Fee', `${fee} paid${HOW[r.paid_how] ? ' ' + HOW[r.paid_how] : ''}`]);
   $('#details').innerHTML = facts.map(([i, k, v]) => `<li>${ICON[i]}<div><small>${esc(k)}</small><strong>${esc(v)}</strong></div></li>`).join('');
   // Bookings close notice
@@ -289,7 +291,7 @@ $('#cal').onclick = () => {
   }
   const bring = (r.bring || []).join(', ');
   const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//AMA//Grading//EN', 'BEGIN:VEVENT', `UID:${token.slice(0, 16)}-${d}@ama-grading`,
-    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, when, `SUMMARY:${r.first}'s grading (${r.belt_to})`, `LOCATION:AMA ${r.school}`,
+    `DTSTAMP:${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`, when, `SUMMARY:${r.first}'s ${r.programme ? r.programme + ' ' : ''}grading (${r.belt_to})`, `LOCATION:AMA ${r.school}`,
     `DESCRIPTION:Please arrive 15 minutes early.${bring ? ' Bring: ' + bring + '.' : ''}`, 'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([ics], { type: 'text/calendar' }));
