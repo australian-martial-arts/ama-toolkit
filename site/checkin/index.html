@@ -185,7 +185,7 @@
 <main id="main"></main>
 <div class="demo"><b>Demo clock</b><input type="range" id="clock" min="930" max="1230" step="5"><span class="t" id="clockT"></span>
   <button id="reset">Reset sign-ins</button><small>Fake students. Nothing goes to EFC.</small></div>
-<dialog id="pinDlg"><h3>Staff override</h3><p id="pinWhy"></p><div class="pin" id="pinDots"></div><div class="err" id="pinErr"></div>
+<dialog id="pinDlg"><h3>Staff login</h3><p id="pinWhy"></p><div class="pin" id="pinDots"></div><div class="err" id="pinErr"></div>
   <div class="keys" id="keys"></div></dialog>
 <script>
 'use strict';
@@ -307,9 +307,8 @@ function meHtml(){
 function errHtml(){
   const s=stu(S.who), e=S.err, cs=e.c.map(cls).filter(Boolean);
   return `<div class="ok bad"><div class="tick"><svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></div>
-    <h2>Sorry ${esc(s.name.split(' ')[0])}, you can't sign in</h2><p>${esc(e.why)}.</p>${cs.map(c=>`<p class="tried">${hm(c.start)} ${esc(c.name)}</p>`).join('')}
-    <p><b>Please see the front desk.</b></p>
-    <div class="row3"><button class="back" id="errBack">Back</button><button class="back ovr" id="errOvr">Staff: let them in</button></div>
+    <h2>Sorry, there is a problem</h2><p style="font-size:24px;color:var(--text)">Please see a member of staff.</p>
+    <div class="row3"><button class="back" id="errBack">Back</button><button class="back ovr" id="errOvr">Staff login</button></div>
     <div class="efc">This shows on the instructor's Failed sign-ins list.</div></div>`;
 }
 function doneHtml(){
@@ -375,9 +374,9 @@ function wire(){
   on('#back',()=>goHome());
   on('#errBack',()=>goHome());
   on('#errOvr',()=>{ const st=stu(S.who), e=S.err; askPin(st, ()=>{ letIn(st.id, e.c, e.id); S.err=null; S.done=e.c; render();
-    clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); }); });
+    clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); }, e.why); });
   document.querySelectorAll('[data-im]').forEach(b=>b.onclick=()=>{ S.insMode=b.dataset.im; render(); });
-  document.querySelectorAll('[data-letin]').forEach(b=>b.onclick=()=>{ const f=S.fails.find(x=>x.id===b.dataset.letin); if(!f) return; askPin(stu(f.s), ()=>{ letIn(f.s, f.c, f.id); render(); }); });
+  document.querySelectorAll('[data-letin]').forEach(b=>b.onclick=()=>{ const f=S.fails.find(x=>x.id===b.dataset.letin); if(!f) return; askPin(stu(f.s), ()=>{ letIn(f.s, f.c, f.id); render(); }, f.why); });
   document.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{ S.ins=b.dataset.i; render(); });
 }
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{ S.view=b.dataset.v; S.who=null; S.done=null; S.err=null; render(); });
@@ -398,9 +397,9 @@ function failSignIn(st, ids, why){ const f={ id:'f'+Date.now(), s:st.id, c:ids, 
   clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.err) goHome(); },9000); }
 // staff override: sign them in to those classes and mark the failed attempt as let in
 function letIn(sid, ids, fid){ ids.forEach(c=>{ if(!signed(sid,c)) S.signs.push({s:sid,c,at:S.now}); }); S.over[sid]=true; const f=S.fails.find(x=>x.id===fid); if(f) f.ok=true; save(); }
-function askPin(s, onOk){
+function askPin(s, onOk, why){
   const d=$('#pinDlg'); let v='';
-  $('#pinWhy').textContent=`Let ${s.name} into class over their limit.`;
+  $('#pinWhy').textContent=why?`${s.name}: ${why}. Enter the staff PIN to let them in.`:`Let ${s.name} into class over their limit.`;
   const draw=()=>{ $('#pinDots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<v.length?'f':''}"></i>`).join(''); };
   $('#keys').innerHTML=[1,2,3,4,5,6,7,8,9,'Cancel',0,'Del'].map(k=>`<button data-k="${k}"${typeof k==='string'?' style="font-size:15px"':''}>${k}</button>`).join('');
   $('#pinErr').textContent=''; draw();
