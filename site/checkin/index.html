@@ -243,6 +243,7 @@ const stu=id=>STUDENTS.find(s=>s.id===id), cls=id=>CLASSES.find(c=>c.id===id);
 const signed=(sid,cid)=>S.signs.some(x=>x.s===sid&&x.c===cid);
 const roster=cid=>S.signs.filter(x=>x.c===cid).map(x=>stu(x.s)).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name));
 const todayCount=sid=>S.signs.filter(x=>x.s===sid).length;
+// classes used this week; a week runs Monday to Sunday (s.used = earlier days since Monday)
 const weekUsed=s=>s.used+todayCount(s.id);
 const fits=(s,c)=>PROG[s.prog].classes.includes(c.kind);
 // sign-in window: opens 30 min before the start, closes 15 min after
@@ -291,7 +292,6 @@ function meHtml(){
   const used=weekUsed(s), pct=pl.week?Math.min(100,used/pl.week*100):Math.min(100,todayCount(s.id)/(pl.day||2)*100);
   const dbl=s.prog==='ld' ? mine.find(c=>nextSame(c)&&openNow(c)) : null;
   return `<div class="wrap"><div class="me"><div class="card">${av(s)}<h2>${esc(s.name)}</h2><div class="meta">${esc(PROG[s.prog].name)} · ${esc(s.belt)} belt · age ${s.age}</div>
-      <div class="lim${(pl.week&&used>=pl.week)?' full':''}"><b>${esc(pl.name)}</b><div class="bar"><i style="width:${pct}%"></i></div>${pl.week?`${used} of ${pl.week} used this week`:`${todayCount(s.id)} today · unlimited each week`}</div>
       <button class="back" id="back">Not you? Go back</button></div>
     <div><h3>Your classes today</h3>
       <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id), open=openNow(c);
@@ -354,12 +354,12 @@ function rulesHtml(){
       <li><b>Type your name.</b> The tablet has an on-screen keyboard. Names only show once 2 letters are typed, so no one can scroll through the member list. Tap your name.</li>
       <li><b>Tap your class.</b> One tap signs you in. No extra confirm step.</li>
       <li><b>Only your classes show.</b> Their programme (from EFC) decides which classes they see. A 4-year-old sees Little Dragons, a Black Belt Club student sees Black Belt Club plus their usual classes.</li>
-      <li><b>Limits stop it.</b> If their plan is 2 classes a week and they've done 2, the tablet shows an error and sends them to the front desk. Staff can let them in with a PIN. Every turned-away sign-in goes on the instructor's Failed sign-ins list.</li>
+      <li><b>Limits stop it.</b> Weeks run Monday to Sunday. The tablet never shows a student how many classes they have used. If their plan is 2 classes a week and they've done 2, the tablet shows an error and sends them to the front desk. Staff can let them in with a PIN. Every turned-away sign-in goes on the instructor's Failed sign-ins list.</li>
       <li><b>Double classes.</b> A Little Dragon can tap both back-to-back classes. 5 minutes before the first one ends, the instructor's screen shows who's staying and who's going home.</li>
       <li><b>EFC stays right.</b> Each sign-in books them into that class in EFC, so attendance, last sign-ins and promotion counts work like they do now.</li></ol></div>
     <div class="grid2"><div class="pane"><h4>Programmes</h4><p class="d">Which classes each programme can sign in to. In the real one this comes from EFC and can be changed here.</p>
       <table><thead><tr><th>Programme</th><th>Ages</th><th>Classes they see</th></tr></thead><tbody>${Object.values(PROG).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.ages)}</td><td>${p.classes.map(k=>`<span class="chip">${esc(kinds[k])}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>
-      <div class="pane"><h4>Limits</h4><p class="d">From their EFC membership. Over the limit, the tablet stops them.</p>
+      <div class="pane"><h4>Limits</h4><p class="d">From their EFC membership. A week runs Monday to Sunday. Students never see how many classes they have left; over the limit, the tablet stops them.</p>
       <table><thead><tr><th>Plan</th><th>Each week</th><th>Each day</th></tr></thead><tbody>${Object.values(PLAN).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.week??'No limit'}</td><td>${p.day??'-'}</td></tr>`).join('')}</tbody></table>
       <p class="d" style="margin-top:14px">Try it: on the Tablet, tap <b>Chloe Park</b> (1 a week, 0 used) and <b>Isla Chen</b> (2 a week, 2 used). Move the demo clock to about 4:55pm and open the 4:30pm Little Dragons on the Instructor screen to see the double-class list. Staff PIN in the mock-up: 1234.</p></div></div></div>`;
 }
