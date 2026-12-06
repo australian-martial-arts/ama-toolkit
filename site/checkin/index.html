@@ -166,6 +166,12 @@
   .kr{display:flex;gap:8px;justify-content:center}
   .k{flex:0 1 84px;height:62px;border-radius:12px;border:1px solid var(--line2);background:var(--raise);font:700 24px var(--display)}
   .k:active{background:var(--gold);color:var(--on-gold)} .k.wide{flex-basis:120px;font-size:18px} .k.sp{flex:0 1 560px;font-size:17px}
+  .k-head{position:relative} .staffbtn{position:absolute;right:0;top:0;background:none;border:1px solid var(--line2);color:var(--faint);border-radius:10px;padding:6px 12px;font-size:13px;font-weight:600}
+  dialog.menu{width:min(560px,94vw)} #menuList{display:grid;gap:8px;max-height:60vh;overflow:auto}
+  .mi{display:grid;grid-template-columns:1fr auto;gap:2px 10px;text-align:left;background:var(--raise);border:1px solid var(--line2);border-radius:12px;padding:10px 14px}
+  .mi b{font-size:16px} .mi span{grid-column:1;color:var(--sub);font-size:13px} .mi em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--gold)}
+  .mi.lock{opacity:.4;cursor:not-allowed} .mi.lock em{color:var(--faint)}
+  .mtoast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--raise);border:1px solid var(--line2);color:var(--text);padding:10px 16px;border-radius:12px;font-weight:600;z-index:40}
   /* staff PIN */
   dialog{border:0;border-radius:20px;background:var(--panel);color:var(--text);padding:22px;width:min(380px,92vw);box-shadow:0 20px 60px rgba(0,0,0,.6)}
   dialog::backdrop{background:rgba(0,0,0,.6)}
@@ -185,6 +191,7 @@
 <main id="main"></main>
 <div class="demo"><b>Demo clock</b><input type="range" id="clock" min="930" max="1230" step="5"><span class="t" id="clockT"></span>
   <button id="reset">Reset sign-ins</button><small>Fake students. Nothing goes to EFC.</small></div>
+<dialog id="menuDlg" class="menu"><h3>Staff menu</h3><p id="menuWho"></p><div id="menuList"></div><button class="back" style="margin-top:12px" onclick="this.closest('dialog').close()">Close</button></dialog>
 <dialog id="pinDlg"><h3>Staff login</h3><p id="pinWhy"></p><div class="pin" id="pinDots"></div><div class="err" id="pinErr"></div>
   <div class="keys" id="keys"></div></dialog>
 <script>
@@ -228,7 +235,7 @@ const STUDENTS = [
 ];
 // ---------- state ----------
 const LS='ama-checkin-mock-v3';
-let S = { now: 16*60+20, ins: null, view:'kiosk', who:null, picked:new Set(), letter:'', q:'', signs:[] , over:{}, fails:[], insMode:'classes', err:null };
+let S = { now: 16*60+20, ins: null, view:'kiosk', who:null, picked:new Set(), letter:'', q:'', signs:[] , over:{}, fails:[], insMode:'classes', err:null, visit:[], pend:new Set(), pendWhy:'' };
 const seedFails = () => [ {id:'f1', s:'isla-chen', c:['c3'], at:16*60+2, why:'2 classes a week: used 2 of 2 this week', ok:false}, {id:'f2', s:'grace-murphy', c:['c4'], at:16*60+12, why:'1 class a week: used 1 of 1 this week', ok:false} ];
 const seed = () => [ ['ava-thompson','c1'],['ava-thompson','c3'],['leo-nguyen','c1'],['mia-rossi','c1'],['mia-rossi','c3'],['oliver-haddad','c1'],['oliver-haddad','c3'],['hugo-martin','c1'],
   ['zara-ahmed','c2'],['max-fischer','c2'],['ethan-kowalski','c2'],['sofia-silva','c2'],['ruby-walsh','c3']].map(([s,c])=>({s,c,at:16*60-10}));
@@ -247,7 +254,9 @@ const todayCount=sid=>S.signs.filter(x=>x.s===sid).length;
 const weekUsed=s=>s.used+todayCount(s.id);
 const fits=(s,c)=>PROG[s.prog].classes.includes(c.kind);
 // sign-in window: opens 30 min before the start, closes 15 min after
-const openNow=c=>S.now>=c.start-30 && S.now<=c.start+15;
+const inWin=c=>S.now>=c.start-30 && S.now<=c.start+15;
+// the second half of a double class opens with the first, so a Little Dragon can sign in to both on arrival
+const openNow=c=>inWin(c) || CLASSES.some(x=>x.kind===c.kind && x.start+x.mins===c.start && inWin(x));
 const running=c=>S.now>=c.start && S.now<c.start+c.mins;
 const nextSame=c=>CLASSES.filter(x=>x.kind===c.kind&&x.start===c.start+c.mins)[0]||null;   // a back-to-back class (Little Dragons double)
 const CHECK='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
@@ -275,7 +284,7 @@ function homeHtml(){
   const q=S.q.trim().toLowerCase();
   const list=q.length>=2 ? STUDENTS.filter(s=>s.name.toLowerCase().split(/[\s'-]+/).some(w=>w.startsWith(q))||s.name.toLowerCase().startsWith(q)).sort((a,b)=>a.name.localeCompare(b.name)).slice(0,12) : [];
   const soon=CLASSES.filter(c=>c.start+c.mins>S.now).sort((a,b)=>a.start-b.start).slice(0,5);
-  return `<div class="wrap"><div class="k-head"><div><h2>Type your name to sign in</h2><div class="when">AMA Sydenham · Tuesday · ${hm(S.now)}</div></div></div>
+  return `<div class="wrap"><div class="k-head"><button class="staffbtn" id="staffBtn">Staff</button><div><h2>Type your name to sign in</h2><div class="when">AMA Sydenham · Tuesday · ${hm(S.now)}</div></div></div>
     <div class="soon">${soon.map(c=>`<span class="${running(c)?'now':''}"><b>${hm(c.start)}</b> ${esc(c.name)}${running(c)?' · on now':openNow(c)?' · sign-in open':''}</span>`).join('')}</div>
     <div class="typed${S.q?'':' ph'}">${S.q?esc(S.q):'Start typing your first or last name'}<i class="caret"></i></div>
     <div class="results">${q.length<2?`<div class="empty sm">${q.length?'Keep typing…':'Names show after 2 letters'}</div>`
@@ -294,13 +303,14 @@ function meHtml(){
   return `<div class="wrap"><div class="me"><div class="card">${av(s)}<h2>${esc(s.name)}</h2><div class="meta">${esc(PROG[s.prog].name)} · ${esc(s.belt)} belt · age ${s.age}</div>
       <button class="back" id="back">Not you? Go back</button></div>
     <div><h3>Your classes today</h3>
-      <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id), open=openNow(c);
+      <div class="classes">${mine.length?mine.map(c=>{ const done=signed(s.id,c.id)||S.pend.has(c.id), open=openNow(c);   // a class held back by the limit looks the same as signed in
         const lbl=done?'Signed in':!open?(S.now<c.start-30?`Opens ${hm(c.start-30)}`:'Closed'):'Sign in';
         return `<button class="cls${done?' done':''}${(!open&&!done)?' off':''}" data-c="${c.id}" ${(!open||done)?'disabled':''}><div class="tm">${hm(c.start)}<small>${c.mins} min · ${esc(c.room)}</small></div>
           <div class="info"><b>${esc(c.name)}</b><span>${roster(c.id).length} signed in</span></div><span class="go">${done?CHECK+' ':''}${lbl}</span></button>`; }).join('')
         :'<div class="empty">No more classes for you today.</div>'}</div>
       ${dbl?`<div class="dbl"><b>Staying for the double class?</b> Tap both Little Dragons classes (${hm(dbl.start)} and ${hm(nextSame(dbl).start)}) and the instructor will know ${esc(s.name.split(' ')[0])} is staying.</div>`:''}
-      <div class="hint" style="font-size:15px;color:var(--sub)">Tap a class to sign in to it.</div>
+      ${(S.visit.length||S.pend.size)?`<button class="signbig" id="finish">Done</button>`:''}
+      <div class="hint" style="font-size:15px;color:var(--sub)">Tap every class you're doing today, then Done.</div>
       ${over?`<div class="hint">Staff let ${esc(s.name.split(' ')[0])} in over the limit.</div>`:''}
       <div class="hint">Only classes for ${esc(PROG[s.prog].name)} (${esc(PROG[s.prog].ages)}) show here. Sign-in opens 30 minutes before a class and closes 15 minutes after it starts.</div></div></div></div>`;
 }
@@ -352,23 +362,27 @@ function rulesHtml(){
   const kinds={ld:'Little Dragons',dn:'Dragons & Ninjas',nt:'Ninjas & Teens',ta:'Teens & Adults',fam:'Family Class',bbc:'Black Belt Club',kb:'Kickboxing'};
   return `<div class="wrap"><div class="pane" style="margin-bottom:16px"><h4>How it works</h4><ol class="how">
       <li><b>Type your name.</b> The tablet has an on-screen keyboard. Names only show once 2 letters are typed, so no one can scroll through the member list. Tap your name.</li>
-      <li><b>Tap your class.</b> One tap signs you in. No extra confirm step.</li>
+      <li><b>Tap your classes.</b> One tap signs you in to each class, then Done. Over the limit, the classes look signed in until Done, then the error shows, so the failed sign-in lists every class they wanted that day.</li>
       <li><b>Only your classes show.</b> Their programme (from EFC) decides which classes they see. A 4-year-old sees Little Dragons, a Black Belt Club student sees Black Belt Club plus their usual classes.</li>
       <li><b>Limits stop it.</b> Weeks run Monday to Sunday. The tablet never shows a student how many classes they have used. If their plan is 2 classes a week and they've done 2, the tablet shows an error and sends them to the front desk. Staff can let them in with a PIN. Every turned-away sign-in goes on the instructor's Failed sign-ins list.</li>
       <li><b>Double classes.</b> A Little Dragon can tap both back-to-back classes. 5 minutes before the first one ends, the instructor's screen shows who's staying and who's going home.</li>
       <li><b>EFC stays right.</b> Each sign-in books them into that class in EFC, so attendance, last sign-ins and promotion counts work like they do now.</li></ol></div>
+    <div class="pane" style="margin-bottom:16px"><h4>PINs</h4><p class="d">Three levels. Each can do everything the one below it can. The PIN pad shows when a student is turned away, and from the Staff button on the tablet.</p>
+      <table><thead><tr><th>Can do</th><th>Staff</th><th>Manager</th><th>Owner</th></tr></thead><tbody>${ACTIONS.map(([lv,t])=>`<tr><td>${esc(t)}</td>${['staff','manager','owner'].map(r=>`<td>${RANK[r]>=RANK[lv]?'Yes':'-'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>
     <div class="grid2"><div class="pane"><h4>Programmes</h4><p class="d">Which classes each programme can sign in to. In the real one this comes from EFC and can be changed here.</p>
       <table><thead><tr><th>Programme</th><th>Ages</th><th>Classes they see</th></tr></thead><tbody>${Object.values(PROG).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${esc(p.ages)}</td><td>${p.classes.map(k=>`<span class="chip">${esc(kinds[k])}</span>`).join('')}</td></tr>`).join('')}</tbody></table></div>
       <div class="pane"><h4>Limits</h4><p class="d">From their EFC membership. A week runs Monday to Sunday. Students never see how many classes they have left; over the limit, the tablet stops them.</p>
       <table><thead><tr><th>Plan</th><th>Each week</th><th>Each day</th></tr></thead><tbody>${Object.values(PLAN).map(p=>`<tr><td><b>${esc(p.name)}</b></td><td>${p.week??'No limit'}</td><td>${p.day??'-'}</td></tr>`).join('')}</tbody></table>
-      <p class="d" style="margin-top:14px">Try it: on the Tablet, tap <b>Chloe Park</b> (1 a week, 0 used) and <b>Isla Chen</b> (2 a week, 2 used). Move the demo clock to about 4:55pm and open the 4:30pm Little Dragons on the Instructor screen to see the double-class list. Staff PIN in the mock-up: 1234.</p></div></div></div>`;
+      <p class="d" style="margin-top:14px">Try it: on the Tablet, tap <b>Chloe Park</b> (1 a week, 0 used) and <b>Isla Chen</b> (2 a week, 2 used). Move the demo clock to about 4:55pm and open the 4:30pm Little Dragons on the Instructor screen to see the double-class list. PINs in the mock-up: staff 1234, manager 5678, owner 2580. Tap <b>Staff</b> on the Tablet to open the staff menu.</p></div></div></div>`;
 }
 // ---------- events ----------
 function wire(){
   const on=(sel,f)=>{ const e=$(sel); if(e) e.onclick=f; };
-  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.who=b.dataset.s; S.done=null; S.err=null; render(); });
+  document.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ S.who=b.dataset.s; S.done=null; S.err=null; S.visit=[]; S.pend=new Set(); S.pendWhy=''; render(); });
+  on('#finish',()=>finish());
+  on('#staffBtn',()=>staffMenu());
   document.querySelectorAll('.kb [data-k]').forEach(b=>b.onclick=()=>typeKey(b.dataset.k));
-  document.querySelectorAll('[data-c2]').forEach(b=>b.onclick=()=>signInto(stu(S.who), b.dataset.c2));
+  document.querySelectorAll('[data-c2]').forEach(b=>b.onclick=()=>{ const st=stu(S.who), prev=S.done||[]; S.done=null; S.visit=[...prev]; signInto(st, b.dataset.c2); finish(); });
   on('#doneOk',()=>goHome());
   document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>signInto(stu(S.who), b.dataset.c));
   on('#back',()=>goHome());
@@ -384,11 +398,17 @@ $('#clock').oninput=e=>{ S.now=+e.target.value; save(); render(); };
 $('#reset').onclick=()=>{ S.signs=seed(); S.fails=seedFails(); S.err=null; S.over={}; S.who=null; S.done=null; save(); render(); };
 // staff PIN pad (mock: 1234)
 // one tap on a class signs them in, unless that takes them over their limit
-function signInto(st, cid){ const lim=limitFor(st,1);
-  if(lim.full && !S.over[st.id]) return failSignIn(st, [cid], lim.why);
-  if(!signed(st.id,cid)) S.signs.push({s:st.id,c:cid,at:S.now}); save();
-  S.done=[...(S.done||[]), cid]; render(); clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); }
-function goHome(){ clearTimeout(S.t); S.who=null; S.done=null; S.err=null; S.q=''; render(); }
+// Tapping a class signs them in. Over the limit, the class is held back quietly (it looks signed in) so they can still tap
+// every class they're doing today; when they finish, the error screen shows and the failed sign-in lists all of them.
+function signInto(st, cid){ const lim=limitFor(st, S.pend.size+1);
+  if(lim.full && !S.over[st.id]){ S.pend.add(cid); S.pendWhy=lim.why; }
+  else { if(!signed(st.id,cid)) S.signs.push({s:st.id,c:cid,at:S.now}); S.visit.push(cid); save(); }
+  render(); clearTimeout(S.t); S.t=setTimeout(()=>finish(),10000); }
+function finish(){ clearTimeout(S.t); const st=stu(S.who); if(!st) return goHome();
+  if(S.pend.size){ const ids=[...S.pend]; S.pend=new Set(); return failSignIn(st, ids, S.pendWhy); }
+  if(S.visit.length){ S.done=S.visit; S.visit=[]; render(); S.t=setTimeout(()=>{ if(S.done) goHome(); },6000); return; }
+  goHome(); }
+function goHome(){ clearTimeout(S.t); S.who=null; S.done=null; S.err=null; S.q=''; S.visit=[]; S.pend=new Set(); render(); }
 function typeKey(k){ if(k==='del') S.q=S.q.slice(0,-1); else if(k==='clr') S.q=''; else if(S.q.length<30) S.q+=(S.q===''||S.q.endsWith(' '))?k:k.toLowerCase(); render(); }
 // a real keyboard works too
 document.addEventListener('keydown',e=>{ if(S.view!=='kiosk'||S.who||document.querySelector('dialog[open]')) return;
@@ -397,15 +417,41 @@ function failSignIn(st, ids, why){ const f={ id:'f'+Date.now(), s:st.id, c:ids, 
   clearTimeout(S.t); S.t=setTimeout(()=>{ if(S.err) goHome(); },9000); }
 // staff override: sign them in to those classes and mark the failed attempt as let in
 function letIn(sid, ids, fid){ ids.forEach(c=>{ if(!signed(sid,c)) S.signs.push({s:sid,c,at:S.now}); }); S.over[sid]=true; const f=S.fails.find(x=>x.id===fid); if(f) f.ok=true; save(); }
-function askPin(s, onOk, why){
-  const d=$('#pinDlg'); let v='';
-  $('#pinWhy').textContent=why?`${s.name}: ${why}. Enter the staff PIN to let them in.`:`Let ${s.name} into class over their limit.`;
+// Three PIN levels. Each one can do everything the level below it can. (Mock-up PINs: staff 1234, manager 5678, owner 2580)
+const PINS={ '1234':'staff', '5678':'manager', '2580':'owner' }, RANK={ staff:1, manager:2, owner:3 }, LEVEL={ staff:'Staff', manager:'Manager', owner:'Owner' };
+const ACTIONS=[
+  ['staff','Let a student in over their limit','Signs them in to the classes they picked today'],
+  ['staff','See failed sign-ins','Everyone the tablet turned away today, and why'],
+  ['staff','Sign a student in by hand','For a child who forgot to sign in, or a trial'],
+  ['manager','Take a student out of a class','Fixes a sign-in to the wrong class'],
+  ['manager','Give extra classes this week','Lifts one student\'s limit until Sunday'],
+  ['manager','Open or close a class for sign-in','E.g. a class is cancelled or moved'],
+  ['manager','Reset today\'s sign-ins','Clears this tablet for today (demo)','reset'],
+  ['manager','Today\'s sign-in report','Who came to each class today'],
+  ['owner','Change limits and programme rules','Which classes each programme sees, and how many a week'],
+  ['owner','Change the PINs','Set the staff, manager and owner PINs'],
+  ['owner','Turn sign-in on or off for a school','E.g. holidays or a closed school'],
+  ['owner','Export attendance','Download sign-ins for any dates and schools']
+];
+function staffMenu(){ askPin(null, role=>{ const d=$('#menuDlg');
+  $('#menuWho').textContent=`${LEVEL[role]} PIN`;
+  $('#menuList').innerHTML=ACTIONS.map(([lv,t,sub,act],i)=>{ const ok=RANK[role]>=RANK[lv];
+    return `<button class="mi${ok?'':' lock'}" data-mi="${i}" ${ok?'':'disabled'}><b>${t}</b><span>${sub}</span><em>${LEVEL[lv]}</em></button>`; }).join('');
+  $('#menuList').querySelectorAll('[data-mi]').forEach(b=>b.onclick=()=>{ const a=ACTIONS[+b.dataset.mi]; d.close();
+    if(a[3]==='reset'){ S.signs=[]; S.fails=[]; save(); goHome(); toast('Today\'s sign-ins cleared'); }
+    else if(/failed/i.test(a[1])){ S.view='ins'; S.insMode='fails'; S.who=null; render(); }
+    else toast(`In the real one, this opens: ${a[1]}`); });
+  d.showModal(); }, null, 'staff', 'Enter your PIN to open the staff menu.'); }
+function toast(t){ const el=document.createElement('div'); el.className='mtoast'; el.textContent=t; document.body.appendChild(el); setTimeout(()=>el.remove(),2600); }
+function askPin(s, onOk, why, need, msg){
+  const d=$('#pinDlg'); let v=''; need=need||'staff';
+  $('#pinWhy').textContent=msg||(why?`${s.name}: ${why}. Enter a staff, manager or owner PIN to let them in.`:`Let ${s.name} into class over their limit.`);
   const draw=()=>{ $('#pinDots').innerHTML=[0,1,2,3].map(i=>`<i class="${i<v.length?'f':''}"></i>`).join(''); };
   $('#keys').innerHTML=[1,2,3,4,5,6,7,8,9,'Cancel',0,'Del'].map(k=>`<button data-k="${k}"${typeof k==='string'?' style="font-size:15px"':''}>${k}</button>`).join('');
   $('#pinErr').textContent=''; draw();
   $('#keys').querySelectorAll('button').forEach(b=>b.onclick=()=>{ const k=b.dataset.k;
     if(k==='Cancel'){ d.close(); return; } if(k==='Del'){ v=v.slice(0,-1); draw(); return; }
-    v+=k; draw(); if(v.length===4){ if(v==='1234'){ d.close(); if(onOk) onOk(); else { S.over[s.id]=true; render(); } } else { $('#pinErr').textContent='Wrong PIN'; v=''; setTimeout(draw,250); } } });
+    v+=k; draw(); if(v.length===4){ const role=PINS[v]; if(role&&RANK[role]>=RANK[need]){ d.close(); if(onOk) onOk(role); else { S.over[s.id]=true; render(); } } else { $('#pinErr').textContent=role?`Needs a ${LEVEL[need].toLowerCase()} PIN`:'Wrong PIN'; v=''; setTimeout(draw,250); } } });
   d.showModal();
 }
 // the clock ticks on its own a minute every 5 seconds, so the instructor alert can appear while you watch
