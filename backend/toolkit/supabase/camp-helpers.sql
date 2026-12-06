@@ -1,0 +1,3 @@
+-- School holiday camp helpers (/camp-helpers/). Same helper pool (cb_helpers) and name search as grading helpers.
+-- camp_days: one row per camp day (title, cap 5); camp_helper_signups: who's helping; camp_helper_settings.notify_staff: who gets the morning text (Hakan).
+-- Applied via migration camp_helpers; cron job camp-helper-morning runs cb action camp_helper_morning at 7am Sydney (20:00 UTC, daylight saving).

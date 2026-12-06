@@ -2007,6 +2007,58 @@ export async function handle(req, db, env = {}, http = fetch) {
       return json({ ok: true });
     }
 
+    // ---- School holiday camp helpers (/camp-helpers/): same helpers and name search as gradings; up to 5 a day ----
+    // { action: 'camp_helper_info' | 'camp_helper_toggle', token, day?, on? }. Full days aren't shown unless you're on them.
+    if (body.action === 'camp_helper_info' || body.action === 'camp_helper_toggle') {
+      const h = await helperByToken(db, body.token);
+      if (!h) return json({ ok: false, error: "This link isn't valid any more. Please contact the office." }, 404);
+      const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
+      if (body.action === 'camp_helper_toggle') {
+        const day = String(body.day || '');
+        const { data: d } = await db.from('camp_days').select('day, cap, closed').eq('day', day).maybeSingle();
+        if (!d || d.closed || d.day < today) return json({ ok: false, error: "That day isn't open for helpers." }, 400);
+        if (body.on !== false) {
+          const { data: mineRow } = await db.from('camp_helper_signups').select('helper_id').eq('day', day).eq('helper_id', h.helper_id).maybeSingle();
+          if (!mineRow) {
+            const { count } = await db.from('camp_helper_signups').select('helper_id', { count: 'exact', head: true }).eq('day', day);
+            if ((count || 0) >= (d.cap || 5)) return json({ ok: false, full: true, error: 'Sorry, that day just filled up.' });
+            await db.from('camp_helper_signups').insert({ day, helper_id: h.helper_id });
+          }
+        } else await db.from('camp_helper_signups').delete().eq('day', day).eq('helper_id', h.helper_id);
+      }
+      const { data: days } = await db.from('camp_days').select('day, title, location, cap, closed').gte('day', today).order('day');
+      const ds = (days || []).map(d => d.day), counts = {}, mine = new Set();
+      if (ds.length) { const { data: su } = await db.from('camp_helper_signups').select('day, helper_id').in('day', ds); for (const r of (su || [])) { counts[r.day] = (counts[r.day] || 0) + 1; if (r.helper_id === h.helper_id) mine.add(r.day); } }
+      return json({ ok: true, name: first(h.full_name), days: (days || []).map(d => ({ day: d.day, title: d.title, location: d.location, closed: d.closed, mine: mine.has(d.day), full: !mine.has(d.day) && (counts[d.day] || 0) >= (d.cap || 5) })) });
+    }
+    // ---- Cron, early each morning: text Hakan (camp_helper_settings.notify_staff) who is helping at today's camp ----
+    if (body.action === 'camp_helper_morning') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (okCron !== true) return fail('Not allowed.', 403);
+      const today = String(body.day || new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10));
+      const { data: d } = await db.from('camp_days').select('day, title, location, closed, notified_at').eq('day', today).maybeSingle();
+      if (!d || d.closed) return json({ ok: true, skipped: 'no camp today' });
+      if (d.notified_at && !body.force) return json({ ok: true, skipped: 'already sent' });
+      if (!(env.GHL_TOKEN && env.GHL_LOCATION_ID)) return fail('Texting is not set up.', 409);
+      const { data: su } = await db.from('camp_helper_signups').select('helper_id, created_at').eq('day', today).order('created_at');
+      const hids = (su || []).map(r => r.helper_id);
+      const { data: hs } = hids.length ? await db.from('cb_helpers').select('helper_id, full_name').in('helper_id', hids) : { data: [] };
+      const names = hids.map(id => ((hs || []).find(x => x.helper_id === id) || {}).full_name).filter(Boolean);
+      const when = new Date(today + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'Australia/Sydney' });
+      const text = names.length ? `Holiday camp helpers today (${when}, ${d.title}): ${names.join(', ')}. - AMA` : `No helpers have signed up for today's holiday camp (${when}, ${d.title}). - AMA`;
+      const { data: st } = await db.from('camp_helper_settings').select('notify_staff').eq('id', 1).maybeSingle();
+      const ids = (st?.notify_staff || []).map(String);
+      const { data: who } = ids.length ? await db.from('cb_staff').select('name, mobile, email').in('staff_id', ids) : { data: [] };
+      const res = [];
+      for (const s2 of (who || [])) {
+        const phone = phoneE164(s2.mobile); if (!phone) { res.push({ name: s2.name, status: 'no mobile' }); continue; }
+        try { const cid = await contactFor({ guardian_name: s2.name, full_name: s2.name, email: s2.email || null }, phone); if (!cid) throw new Error('no contact'); await sendSms(cid, text); res.push({ name: s2.name, status: 'sent' }); }
+        catch (er) { res.push({ name: s2.name, status: 'failed', error: String(er && er.message || er).slice(0, 120) }); }
+      }
+      if (res.some(r => r.status === 'sent')) await db.from('camp_days').update({ notified_at: new Date().toISOString() }).eq('day', today);
+      return json({ ok: true, text, sent: res });
+    }
+
     if (body.action === 'helper_info' || body.action === 'helper_toggle') {
       const h = await helperByToken(db, body.token);
       if (!h) return json({ ok: false, error: "This link isn't valid any more. Please contact the office." }, 404);
@@ -3791,6 +3843,19 @@ export async function handle(req, db, env = {}, http = fetch) {
     }
 
     // The hand-added "extras" roster (non-black-belts) that also shows on the shared sign-up link.
+    // ---- Staff: holiday camp days and who's helping; remove someone, change a day's cap or close it ----
+    // { action: 'camp_helper_admin', remove?: {day, helper_id}, day_set?: {day, cap?, closed?} }
+    if (body.action === 'camp_helper_admin') {
+      if (!can('helpers', 'days', 'settings')) return fail('Not allowed.', 403);
+      if (body.remove) await db.from('camp_helper_signups').delete().eq('day', String(body.remove.day || '')).eq('helper_id', String(body.remove.helper_id || ''));
+      if (body.day_set) { const u = {}; if (body.day_set.cap != null) u.cap = Math.max(0, Math.min(50, +body.day_set.cap || 0)); if (body.day_set.closed != null) u.closed = !!body.day_set.closed; if (Object.keys(u).length) await db.from('camp_days').update(u).eq('day', String(body.day_set.day || '')); }
+      const { data: days } = await db.from('camp_days').select('day, title, location, cap, closed, notified_at').order('day');
+      const { data: su } = await db.from('camp_helper_signups').select('day, helper_id, created_at').order('created_at');
+      const hids = [...new Set((su || []).map(r => r.helper_id))];
+      const { data: hs } = hids.length ? await db.from('cb_helpers').select('helper_id, full_name').in('helper_id', hids) : { data: [] };
+      const nm = Object.fromEntries((hs || []).map(h => [h.helper_id, h.full_name]));
+      return json({ ok: true, link: SITE + 'camp-helpers/', days: (days || []).map(d => ({ ...d, helpers: (su || []).filter(r => r.day === d.day).map(r => ({ helper_id: r.helper_id, name: nm[r.helper_id] || '?' })) })) });
+    }
     if (body.action === 'helper_extras') {
       if (!can('helpers', 'days', 'settings')) return fail('Not allowed.', 403);
       const { data: ex } = await db.from('cb_helpers').select('helper_id, full_name, mobile, email, active, little_dragons').eq('is_extra', true).order('full_name');
