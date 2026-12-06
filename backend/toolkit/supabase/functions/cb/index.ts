@@ -1326,7 +1326,10 @@ export async function handle(req, db, env = {}, http = fetch) {
       let receipt = null;
       if (e.paid && e.paid_how === 'card') { const { data: rp } = await db.from('cb_payments').select('receipt_url').eq('entry_id', e.entry_id).eq('status', 'paid').maybeSingle(); receipt = (rp && rp.receipt_url) || null; }
       const etm = entryTime(d, e);
-      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, date: d.grading_date, time: etm ? String(etm).slice(0, 5) : null,
+      // which program the grading is for (Kung Fu, Kickboxing, Little Dragons...), so the family page says it plainly
+      const progOf = e.to_programme && d.move_up ? e.to_programme : d.programme;
+      const { data: pg } = progOf ? await db.from('cb_programmes').select('label').eq('programme', progOf).maybeSingle() : { data: null };
+      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, date: d.grading_date, programme: d.bb ? 'Taekwondo' : ((pg && pg.label) || progOf || null), time: etm ? String(etm).slice(0, 5) : null,
         school: whereOf(e, d), fee, fee_full: baseFee, discount: disc, discount_reason: disc > 0 ? (e.discount_reason || null) : null, discount_note: disc > 0 ? (e.discount_note || null) : null,
         booked: !!e.booked_at, paid: !!e.paid, paid_how: e.paid ? (e.paid_how || 'desk') : null, closed: d.closed || !!e.result, bb: !!d.bb,
         card: !!(env.STRIPE_SECRET_KEY && fee > 0), booking_failed: !!(e.paid && !e.booked_at && e.booking_error),
