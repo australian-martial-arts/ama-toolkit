@@ -221,7 +221,8 @@ export function schoolClaim(t, current) {
 // Where a student grades, as families are told. A black belt grading is held at the day's venue (AMA Sydenham) for every
 // school, while each student is still booked into EFC under their own school's session (bookEntry). A coloured belt day is at
 // the day's school, with a school's own venue swapped in if it grades elsewhere.
-export const whereOf = (e, d) => (d && d.bb) ? (d.location || '') : venueOf((d && d.location) || '');
+// Sydenham's Taekwondo coloured belts grade at Marrickville; black belt days and other programs (Kung Fu, Kickboxing...) are held where the day says
+export const whereOf = (e, d) => (d && (d.bb || (d.programme && !/^Taekwondo/.test(d.programme)))) ? schoolLabel(d.location || '') : venueOf((d && d.location) || '');
 const tokenOk = t => /^[A-Za-z0-9_-]{8,72}$/.test(String(t || ''));   // short url-safe tokens, and the old 64-hex ones
 const STRIPE = 'https://api.stripe.com/v1';
 const BOOK_PAGE = 'https://app.train-ama.com/grading/coloured-belts/book/';
