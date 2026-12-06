@@ -3591,6 +3591,54 @@ export async function handle(req, db, env = {}, http = fetch) {
       } catch (er) { return fail(String(er.message || er)); }
     }
 
+    // ---- Class check-in: a student was turned away (over their limit). Push-notify the admin on shift at that school.
+    // Who: Deputy shifts right now at the school whose area or note says admin / front desk / check-in; if Deputy has none,
+    // whoever usually does admin there at this time (from the last 8 weeks of toolkit rosters). { location, student, classes:[...], why, copy_me? }
+    if (body.action === 'checkin_alert') {
+      const loc = String(body.location || ''), stud = String(body.student || 'A student').slice(0, 80);
+      const classes = (Array.isArray(body.classes) ? body.classes : []).map(x => String(x).slice(0, 60)).slice(0, 6), why = String(body.why || '').slice(0, 140);
+      if (!['Marrickville', 'Sydenham', 'Concord', 'Sylvania', 'West'].includes(loc)) return fail('Which school?');
+      const nowP = sydSec(Math.floor(Date.now() / 1000)), today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), hm = nowP.hm;
+      const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); }, nowM = mins(hm);
+      let who: any[] = [];
+      try {
+        const units = await depUnits(), emps = await depEmps(), from = Math.round(sydMs(today, '00:00') / 1000);
+        const shifts: any[] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: from }, s2: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 500 }) });
+        for (const x of shifts) {
+          const u = units.find(u => u.id === +x.OperationalUnit) || {} as any; if (u.school !== loc) continue;
+          const st = mins(sydSec(+x.StartTime).hm), en = mins(sydSec(+x.EndTime).hm);
+          if (nowM < st - 15 || nowM > en || !ADMIN.test((u.name || '') + ' ' + (x.Comment || ''))) continue;
+          const e = emps.find(e => +e.Id === +x.Employee); if (e) who.push({ deputy_emp: +e.Id, name: e.DisplayName, source: 'Deputy' });
+        }
+      } catch (_) { /* Deputy unreachable: fall back to the usual admin below */ }
+      if (!who.length) {
+        const wd = new Date(today + 'T12:00:00Z').getUTCDay(), since = new Date(Date.now() - 56 * 864e5).toISOString().slice(0, 10);
+        const { data: rs } = await db.from('cb_day_rosters').select('date, slots').eq('location', loc).gte('date', since).lt('date', today);
+        const tally: Record<string, any> = {};
+        for (const r of (rs || [])) { if (new Date(r.date + 'T12:00:00Z').getUTCDay() !== wd) continue;
+          for (const sl of (r.slots || [])) { if (!ADMIN.test(String(sl.job || '') + ' ' + String(sl.deputy_note || ''))) continue; if (nowM < mins(sl.start) - 15 || nowM > mins(sl.end)) continue;
+            const k = sl.staff_id || sl.name; (tally[k] = tally[k] || { staff_id: sl.staff_id, name: sl.name, n: 0 }).n++; } }
+        const best = Object.values(tally).sort((a: any, b: any) => b.n - a.n)[0];
+        if (best) who = [{ staff_id: best.staff_id, name: best.name, source: 'usually on' }];
+      }
+      // their logins (personal email, or the hub login made from their mobile) -> phones with notifications on
+      const sIds = who.map(w => w.staff_id).filter(Boolean), dIds = who.map(w => w.deputy_emp).filter(Boolean);
+      const { data: st1 } = sIds.length ? await db.from('cb_staff').select('staff_id, name, email, hub_mobile9, deputy_emp').in('staff_id', sIds) : { data: [] };
+      const { data: st2 } = dIds.length ? await db.from('cb_staff').select('staff_id, name, email, hub_mobile9, deputy_emp').in('deputy_emp', dIds) : { data: [] };
+      const emails = new Set<string>();
+      for (const x of [...(st1 || []), ...(st2 || [])]) { if (x.email) emails.add(String(x.email).toLowerCase()); if (x.hub_mobile9) emails.add(`hub-${x.hub_mobile9}@staff.amatoolkit.local`); }
+      if (body.copy_me && me) emails.add(String(me).toLowerCase());
+      const title = `Sign-in problem at ${loc === 'West' ? 'Auburn' : loc}`;
+      const msg = `${stud} couldn't sign in${classes.length ? ' to ' + classes.join(', ') : ''}.${why ? ' ' + why + '.' : ''} They've been sent to the front desk.`;
+      let sent: any = null;
+      if (emails.size) {
+        const { data: pc } = await db.from('push_config').select('hook_secret').eq('id', 1).maybeSingle();
+        try { const r = await fetch(env.SUPABASE_URL + '/functions/v1/notify', { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-hook-secret': pc?.hook_secret || '' }, body: JSON.stringify({ kind: 'checkin_fail', job: { emails: [...emails], title, body: msg, url: SITE + 'checkin/' } }) }); sent = await r.json(); }
+        catch (er) { sent = { error: String(er && er.message || er) }; }
+      }
+      return json({ ok: true, who: who.map(w => ({ name: w.name, source: w.source })), logins: emails.size, sent, title, body: msg });
+    }
+
     // ---- one-off Deputy shift for a staff member (not tied to a roster). { name, date, start, end, location?, note? } ----
     if (body.action === 'deputy_shift') {
       if (body.delete_id) {   // { delete_id }: take a shift off Deputy
