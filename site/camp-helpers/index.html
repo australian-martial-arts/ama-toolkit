@@ -95,6 +95,7 @@
 <script>
 'use strict';
 const $=s=>document.querySelector(s), esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const CFG = window.TOOLKIT_CONFIG || {};
 const LS='ama-camp-helper';
 let token=(location.hash||'').replace(/^#/,'').trim(), data=null, busy=false;
 if(!/^[A-Za-z0-9_-]{8,40}$/.test(token)){ try{ token=localStorage.getItem(LS)||''; }catch(e){ token=''; } }
