@@ -417,7 +417,7 @@ document.addEventListener('keydown',e=>{ if(S.view!=='kiosk'||S.who||document.qu
   if(e.key==='Backspace'){ typeKey('del'); e.preventDefault(); } else if(e.key==='Escape') typeKey('clr'); else if(/^[a-zA-Z' -]$/.test(e.key)){ typeKey(e.key===' '?' ':e.key.toUpperCase()); e.preventDefault(); } });
 // Real push notification to the admin on shift at the school (from Deputy, or whoever usually does admin then).
 // Uses your toolkit sign-in on this browser; a copy comes to you while it's a mock-up.
-const CFG=window.TOOLKIT_CONFIG||{}; let SB=null; try{ SB=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY); }catch(e){} try { if (!window.__amaSb) { window.__amaSb = SB; const r = document.createElement('script'); r.src = '/remote.js?v=3'; document.head.appendChild(r); } } catch (e) {}   // remote control (remote.js)
+const CFG=window.TOOLKIT_CONFIG||{}; let SB=null; try{ SB=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_KEY); }catch(e){} try { if (!window.__amaSb) { window.__amaSb = SB; const r = document.createElement('script'); r.src = '/remote.js?v=4'; document.head.appendChild(r); } } catch (e) {}   // remote control (remote.js)
 async function pushAlert(f){ const st=stu(f.s); if(!SB||!st) return;
   try{ const { data:{session} }=await SB.auth.getSession(); if(!session){ f.alert='Not sent: sign in to the toolkit on this browser to send real alerts'; save(); return; }
     const r=await fetch(CFG.SUPABASE_URL+'/functions/v1/cb',{method:'POST',headers:{'Content-Type':'application/json',apikey:CFG.SUPABASE_KEY,Authorization:'Bearer '+session.access_token},
