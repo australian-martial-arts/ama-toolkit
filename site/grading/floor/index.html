@@ -796,9 +796,10 @@ function slotPos(g,n,rows){ const pos=positions(n,rows);
     // (manual order keeps the plain centre-out spots, so nobody staff placed jumps)
     if(handPlaced(g)) return co;
     let m=0; (g.slots||[]).slice(0,n).forEach((x,k)=>{ if(x!=null) m=k+1; }); if(!g.slots) m=n;
-    const used=co.slice(0,m).sort((a,b)=>(a.y-b.y)||(a.x-b.x));
+    const used=co.slice(0,m).sort(BBMODE()?((a,b)=>(a.y-b.y)||(a.x-b.x)):((a,b)=>(Math.round(a.x)-Math.round(b.x))||(a.y-b.y)));   // coloured belts: each column is a line going down (front, middle, back), filled column by column in age order
     return used.concat(co.slice(m)); }
   const ys=[...new Set(pos.map(p=>p.y))].sort((a,b)=>a-b);
+  if(!BBMODE()) return pos.slice().sort((a,b)=>(Math.round(a.x)-Math.round(b.x))||(a.y-b.y));   // coloured belts: column by column, front to back
   return pos.slice().sort((a,b)=>(a.y-b.y)||(ys.indexOf(a.y)%2?b.x-a.x:a.x-b.x)); }
 const byId=id=>STUDENTS.find(s=>s.id===id)||null;
 const COMPONENTS=['Flexibility','Stances','Hand Techniques','Kicking Techniques','Pattern','Self-Defence','One-Step Sparring','Kick Boxing','Pad Sparring','Free Sparring','Group Sparring','Board Breaking','Meditation','Life Skill'];
@@ -1003,7 +1004,7 @@ function crowding(pos){
 // Fill the front row first, from the centre out (the 1st student in the middle, then one either side, working outwards);
 // only once the front row is full does the back row start, also centre out. Returns, for each spot in fill order, its place.
 function centreOut(pos){
-  return pos.map((p,i)=>({i,d:Math.round(Math.abs(p.x-50)*10)/10,y:p.y,x:p.x})).sort((a,b)=>(a.y-b.y)||(a.d-b.d)||(a.x-b.x)).map(o=>pos[o.i]);
+  return pos.map((p,i)=>({i,d:Math.round(Math.abs(p.x-50)*10)/10,y:p.y,x:p.x})).sort(BBMODE()?((a,b)=>(a.y-b.y)||(a.d-b.d)||(a.x-b.x)):((a,b)=>(a.d-b.d)||(a.x-b.x)||(a.y-b.y))).map(o=>pos[o.i]);   // coloured belts: whole columns from the centre out
 }
 
 // member-facing self check-in kiosk
