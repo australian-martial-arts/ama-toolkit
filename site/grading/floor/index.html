@@ -989,12 +989,12 @@ function positions(n,rows){
   if(rows===1 || n<=2) return Array.from({length:n},(_,i)=>({x:pad(4+(i+.5)/n*92),y:50}));   // evenly spaced inside the edge margin, so the end spots never bunch up
   if(rows>=3 && n>=3){   // three rows (the smaller halls: Concord, Auburn), each row in line behind the one in front
     const per=Math.ceil(n/3), ys=[22,50,78], pos=[];
-    for(let r=0,left=n;r<3&&left>0;r++){ const k=Math.min(per,left), off=Math.floor((per-k)/2); for(let c=0;c<k;c++) pos.push({x:pad((c+off+.5)/per*100),y:ys[r]}); left-=k; }
+    for(let r=0,left=n;r<3&&left>0;r++){ const k=Math.min(per,left), off=BBMODE()?Math.floor((per-k)/2):per-k;   // coloured belts: a short row leaves its gap in the last lines, so line 1 is always full for(let c=0;c<k;c++) pos.push({x:pad((c+off+.5)/per*100),y:ys[r]}); left-=k; }
     return pos;
   }
   const nf=Math.ceil(n/2), nb=n-nf, y1=32, y2=72, pos=[];
   for(let c=0;c<nf;c++) pos.push({x:pad((c+.5)/nf*100),y:y1});       // front row
-  const off=Math.floor((nf-nb)/2);                                    // a shorter back row stands on the same columns (straight behind, a grid), not in the gaps
+  const off=BBMODE()?Math.floor((nf-nb)/2):nf-nb;                                    // a shorter back row stands on the same columns (straight behind, a grid), not in the gaps
   for(let c=0;c<nb;c++) pos.push({x:pad((c+off+.5)/nf*100),y:y2});   // back row, in line behind the front
   return pos;
 }
