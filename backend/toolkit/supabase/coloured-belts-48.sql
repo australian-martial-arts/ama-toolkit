@@ -52,3 +52,29 @@ end $$;
 
 revoke all on function public.cb_said_set(uuid, text, boolean), public.cb_said_get(uuid), public.cb_floor_control_set(uuid, text[], jsonb), public.cb_floor_control_get(uuid) from public, anon;
 grant execute on function public.cb_said_set(uuid, text, boolean), public.cb_said_get(uuid), public.cb_floor_control_set(uuid, text[], jsonb), public.cb_floor_control_get(uuid) to authenticated;
+
+-- 3. What each floor screen is showing (for the Control panel): each screen reports its view / group / Present step.
+create table if not exists public.cb_floor_seen (
+  day_id uuid not null, email text not null, state jsonb not null default '{}', at timestamptz not null default now(),
+  primary key (day_id, email));
+alter table public.cb_floor_seen enable row level security;
+create or replace function public.cb_floor_seen_set(p_day uuid, p_state jsonb) returns void
+language plpgsql security definer set search_path = public as $$
+declare me text := lower(coalesce(auth.jwt()->>'email', ''));
+begin
+  if me = '' or not public.cb_has_cb(array['view','days','readiness','results','calls','texts','payments']) then return; end if;
+  if length(p_state::text) > 2000 then return; end if;
+  insert into cb_floor_seen(day_id, email, state, at) values (p_day, me, coalesce(p_state, '{}'), now())
+  on conflict (day_id, email) do update set state = excluded.state, at = now();
+end $$;
+create or replace function public.cb_floor_seen_get(p_day uuid) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare me text := lower(coalesce(auth.jwt()->>'email', ''));
+begin
+  if not (public.cb_has_cb(array['admin']) or me = 'theggatonklenner@gmail.com') then raise exception 'not allowed' using errcode = '42501'; end if;
+  return coalesce((select jsonb_object_agg(s.email, jsonb_build_object('state', s.state, 'at', extract(epoch from s.at),
+      'cmd_at', (select extract(epoch from c.at) from cb_floor_control c where c.day_id = s.day_id and c.email = s.email)))
+    from cb_floor_seen s where s.day_id = p_day), '{}');
+end $$;
+revoke all on function public.cb_floor_seen_set(uuid, jsonb), public.cb_floor_seen_get(uuid) from public, anon;
+grant execute on function public.cb_floor_seen_set(uuid, jsonb), public.cb_floor_seen_get(uuid) to authenticated;
