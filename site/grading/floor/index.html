@@ -1788,7 +1788,9 @@ const HUB = { sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY, form: '#siForm' 
 try { if (window.AmaIdle) AmaIdle.watch({ sb, minutes: 720 }); } catch (e) {}   // the floor is used all day on grading days: 12 hours before an idle sign-out
 
 const slotEntries = g => g.slots.map(id => id == null ? null : (id2entry[id] || null));
-function groupsJson() { return state.groups.map((g, i) => ({ ord: i, cone: g.cone, belt: beltsOf(g)[0] || null, spots: g.spots, rows: g.rows, status: g.status, slots: slotEntries(g), opts: { title: g.title || '', belts: beltsOf(g), order: g.order || 'young', ...(g.cc ? { cc: g.cc } : {}) } })); }
+function groupsJson() { return state.groups.map((g, i) => ({ ord: i, cone: g.cone, belt: beltsOf(g)[0] || null, spots: g.spots, rows: g.rows, status: g.status, slots: slotEntries(g), opts: { title: g.title || '', belts: beltsOf(g), order: g.order || 'young', ...(g.cc ? { cc: g.cc } : {}), ...(BBMODE() ? {} : { lines: linesMap(g) }) } })); }
+// entry id -> line number (their column), for the tablet sign-in
+function linesMap(g){ const m={}; layoutFor(g).forEach(id=>{ if(id!=null){ const n=lineNum(g,id), e=id2entry[id]; if(n&&e) m[e]=n; } }); return m; }
 let saveT = null, groupsSaveUntil = 0;   // while set, the poll must not overwrite local group arrangement (a save is pending/just-sent)
 function persistGroups() { if (!DAYID || loading) return; groupsSaveUntil = Date.now() + 4000; clearTimeout(saveT);
   const forDay = DAYID;   // the day these lines belong to: never save them onto a day picked since
@@ -2750,7 +2752,7 @@ function loadGroups(gs) {
     }
     return {
       name: '', belt: g.belt, belts: (g.opts && Array.isArray(g.opts.belts) && g.opts.belts.length) ? g.opts.belts : (g.belt ? [g.belt] : []),
-      title: (g.opts && g.opts.title) || '', order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, cc: (g.opts && g.opts.cc) || null, slots
+      title: (g.opts && g.opts.title) || '', order: (g.opts && g.opts.order) || 'young', spots: g.spots, rows: g.rows, status: g.status, cone: g.cone, cc: (g.opts && g.opts.cc) || null, slots, savedLines: (g.opts && g.opts.lines) || null
     };
   });
   state.active = Math.min(state.active, Math.max(0, state.groups.length - 1)); recone();
@@ -2769,7 +2771,8 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
   state.spotsOut = DAYINFO.bb ? Math.min(DAYINFO.floor_spots || BB_MAX, BB_MAX) : (DAYINFO.floor_spots || 13);   // black belt lines: at most 12 each, whatever the day's floor size says
   try { loadHelpers(data.helpers);
     mapStudents(data.students);
-    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); });   // groups not started yet come back in age order
+    if (data.groups && data.groups.length) { loadGroups(data.groups); state.autoBalance = false; state.groups.forEach(g => { if (g.status === 'future') reflowFuture(g); });
+      if (!BBMODE() && (state.baseRole === 'admin' || state.baseRole === 'super') && state.groups.some(g => JSON.stringify(g.savedLines || {}) !== JSON.stringify(linesMap(g)))) setTimeout(() => { try { persistGroups(); } catch (e) {} }, 1500);   // groups not started yet come back in age order
       if (BBMODE() && splitOversize()) bbSplitSave = true; }
     else { state.groups = []; generateGroups(); }   // nothing saved for this day yet: build its own lines (never keep the last day's)
   } finally { loading = false; }   // never leave `loading` stuck true (that would freeze all saves + the poll)
