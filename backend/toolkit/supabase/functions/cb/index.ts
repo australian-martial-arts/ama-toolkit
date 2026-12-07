@@ -4164,7 +4164,7 @@ export async function handle(req, db, env = {}, http = fetch) {
             const subject = `${first}'s next step: ${b.next_belt}`;
             const text = [
               adult ? `Hi ${first},` : `Hi ${firstWord(m.guardian_name) || 'there'},`,
-              adult ? `Congratulations again on your grading. You're now a ${e.belt_to}, and the whole team is proud of the work that went into it.` : `Congratulations again on ${first}'s grading. ${first} is now a ${e.belt_to}, and the whole team is proud of the work that went into it.`,
+              adult ? `Congratulations again on your grading. You're now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.` : `Congratulations again on ${first}'s grading. ${first} is now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.`,
               `## What's next: ${b.next_belt}`,
               adult ? `The next grading is at the end of next term. To be ready, you need at least ${n} classes before then. That's ${perWeek}, so a steady routine gets you there comfortably.` : `The next grading is at the end of next term. To be ready, ${first} needs at least ${n} classes before then. That's ${perWeek}, so a steady routine gets there comfortably.`,
               `## How to get there`,
