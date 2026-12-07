@@ -294,12 +294,12 @@ async function checkIn(entryId, also){
   showDone(data,st,false,was);
 }
 const CONES={Yellow:'#f2c200',Green:'#2e9d4c',Red:'#d93025',Blue:'#1e6fd9',Orange:'#f28c28',Purple:'#7b3fb5',Pink:'#e85a9a',White:'#ffffff'};   // same as the floor app
-const where=(cone,title,bb,cc)=>!cone?null:(bb||DAY.bb)?(title?{label:'Your group', big:/^group\b/i.test(title)?title:'Group '+title}:{label:'Your line', big:'Line '+cone}):cc&&CONES[cc]?{label:'Your group', big:cc+' Cone', cc}:{label:'Your group', big:'Cone '+cone};
+const where=(cone,title,bb,cc,line)=>!cone?null:(bb||DAY.bb)?(title?{label:'Your group', big:/^group\b/i.test(title)?title:'Group '+title}:{label:'Your line', big:'Line '+cone}):cc&&CONES[cc]?{label:line?cc+' cone':'Your group', big:line?'Line '+line:cc+' Cone', cc, line}:{label:'Your group', big:'Cone '+cone+(line?' · Line '+line:''), line};
 function renderFam(){
   const box=$('#doneFam'); box.innerHTML='';
   const me=DONE&&STUDENTS.find(x=>x.entry_id===DONE.id); if(!me||!me.fam) return;
   const sib=STUDENTS.filter(x=>x.fam===me.fam&&x.entry_id!==me.entry_id); if(!sib.length) return;
-  box.innerHTML='<div class="fh">Checking in your family too?</div>'+sib.map(x=>`<button data-e="${x.entry_id}" class="${x.checked_in?'on':''}" ${x.checked_in?'disabled':''}>${x.first||x.name}<span>${x.checked_in?(DONE.also.includes(x.entry_id)?'✓ Checked in · '+(where(x.cone,x.gtitle,null,x.cc)||{big:''}).big:'Already in ✓'):'Check in ›'}</span></button>`).join('');
+  box.innerHTML='<div class="fh">Checking in your family too?</div>'+sib.map(x=>`<button data-e="${x.entry_id}" class="${x.checked_in?'on':''}" ${x.checked_in?'disabled':''}>${x.first||x.name}<span>${x.checked_in?(DONE.also.includes(x.entry_id)?'✓ Checked in · '+(w=>w?(w.cc&&w.line?w.cc+' cone · Line '+w.line:w.big):'')(where(x.cone,x.gtitle,null,x.cc,x.line)):'Already in ✓'):'Check in ›'}</span></button>`).join('');
   box.querySelectorAll('button[data-e]').forEach(b=>b.onclick=()=>checkIn(b.dataset.e,true));
 }
 function showDone(data,st,isErr,was){
@@ -314,10 +314,10 @@ function showDone(data,st,isErr,was){
   } else {
     $('.tick').style.display='';
     const name=(data&&data.name)||(st&&(st.first||st.name))||'You';
-    const w=where((data&&data.cone)||(st&&st.cone), (data&&data.gtitle)||(st&&st.gtitle), data&&data.bb, (data&&data.cc)||(st&&st.cc));
+    const w=where((data&&data.cone)||(st&&st.cone), (data&&data.gtitle)||(st&&st.gtitle), data&&data.bb, (data&&data.cc)||(st&&st.cc), (data&&data.line)||(st&&st.line));
     const bf=shortB(data&&data.belt_from), bt=shortB(data&&data.belt_to);
     $('#doneName').textContent=was?`You’re in, ${name}!`:`You’re already checked in, ${name}`;
-    $('#doneMsg').textContent=w?((DAY.bb||(data&&data.bb))?(w.label==='Your group'?'Head to your group and line up there:':'Head to your line and line up there:'):'Go stand at your group cone:'):'Take a seat — a staff member will place you.';
+    $('#doneMsg').textContent=w?((DAY.bb||(data&&data.bb))?(w.label==='Your group'?'Head to your group and line up there:':'Head to your line and line up there:'):(w.line&&w.cc?`Go to the ${w.cc.toLowerCase()} cone and sit in line ${w.line}:`:'Go stand at your group cone:')):'Take a seat — a staff member will place you.';
     $('#doneCone').parentElement.style.display=w?'':'none';
     if(w){ $('#doneCone').previousElementSibling.textContent=w.label; $('#doneCone').textContent=w.big; }
     const cb=$('#doneCone').parentElement;   // the box takes the cone's colour
