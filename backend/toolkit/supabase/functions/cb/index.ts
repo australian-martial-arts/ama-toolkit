@@ -4131,9 +4131,60 @@ export async function handle(req, db, env = {}, http = fetch) {
           out.ok = true; await log('sent');
         } catch (e) { out.error = String(e.message || e); await log('failed', { error: out.error.slice(0, 500) }); continue; }
       }
+      // 8 Dec 2026 (Mark): one text per student. A congratulations text that carried their photo link counts as the photo text too, so the photo is never texted separately.
+      if (kind === 'congrats' && it.with_photo && it.entry_id && out.ok) await db.from('cb_messages').insert({ entry_id: it.entry_id, member_key: m.member_key, kind: 'photo', phone: phone || m.phone || null, body: '(in the congratulations text)', status: testing && !ready ? 'test' : 'sent', sent_by: me });
       if (kind === 'invite' && it.entry_id) await db.from('cb_entries').update({ invited_at: new Date().toISOString() }).eq('entry_id', it.entry_id);
     }
 
+    // 8 Dec 2026 (Mark): after the congratulations text, one results email per student: their next belt, the classes they need
+    // for the next grading (the full number: said once, straight after grading, so they can plan the term), about how many a week,
+    // the grading video for what they learn next, and their photo. Taekwondo colour belts only (Little Dragons grade on stripes).
+    if (kind === 'congrats') {
+      try {
+        const ids = results.filter(r => r.ok && !r.duplicate && r.entry_id).map(r => r.entry_id);
+        if (ids.length) {
+          const ents = await selectIn('cb_entries', 'entry_id, member_key, full_name, belt_to, to_programme, token, photo_code, photo_path, day_id', 'entry_id', ids);
+          const ms = await selectIn('efc_members', 'member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth', 'member_key', (ents || []).map(e => e.member_key));
+          const memBy = Object.fromEntries((ms || []).map(m => [m.member_key, m]));
+          const { data: belts } = await db.from('cb_belts').select('*');
+          const { data: dys } = await db.from('cb_days').select('day_id, programme, bb').in('day_id', [...new Set((ents || []).map(e => e.day_id))]);
+          const dayBy = Object.fromEntries((dys || []).map(d => [d.day_id, d]));
+          const { data: had } = await db.from('cb_messages').select('entry_id').eq('kind', 'congrats').not('email', 'is', null).in('entry_id', ids).in('status', ['sent', 'test']);
+          const done = new Set((had || []).map(x => x.entry_id));
+          const emailOf = m => [m && m.guardian_email, m && m.email].find(v => v && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) || null;
+          const ageOf = m => (m && typeof m.date_of_birth === 'string' && /^\d{4}-\d{2}-\d{2}/.test(m.date_of_birth)) ? Math.floor((Date.now() - Date.parse(m.date_of_birth.slice(0, 10))) / 31557600000) : null;
+          for (const e of ents || []) {
+            const dy = dayBy[e.day_id] || {}, m = memBy[e.member_key], to = emailOf(m), prog = e.to_programme || dy.programme || 'Taekwondo';
+            if (!m || !to || done.has(e.entry_id) || dy.bb || prog !== 'Taekwondo') continue;
+            const b = (belts || []).find(x => x.belt === e.belt_to && (x.programme || 'Taekwondo') === prog) || (belts || []).find(x => x.belt === e.belt_to);
+            if (!b || !b.next_belt || !b.classes_needed) continue;
+            const first = firstWord(e.full_name), adult = (ageOf(m) ?? 0) >= 18 || !m.guardian_name, n = b.classes_needed, wk = Math.max(1, Math.ceil(n / Math.max(1, b.weeks_between || 13)));
+            const perWeek = wk === 1 ? 'about one class a week' : `about ${wk} classes a week`, train = wk === 1 ? 'Train at least once a week, every week.' : `Train ${wk} times a week, every week.`;
+            const video = videoForBelt(prog, e.belt_to), photo = e.photo_path ? (e.photo_code ? SITE + 'p#' + e.photo_code : SITE + 'grading/coloured-belts/photo/#t=' + e.token) : '';
+            const subject = `${first}'s next step: ${b.next_belt}`;
+            const text = [
+              adult ? `Hi ${first},` : `Hi ${firstWord(m.guardian_name) || 'there'},`,
+              adult ? `Congratulations again on your grading. You're now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.` : `Congratulations again on ${first}'s grading. ${first} is now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.`,
+              `## What's next: ${b.next_belt}`,
+              adult ? `The next grading is at the end of next term. To be ready, you need at least ${n} classes before then. That's ${perWeek}, so a steady routine gets you there comfortably.` : `The next grading is at the end of next term. To be ready, ${first} needs at least ${n} classes before then. That's ${perWeek}, so a steady routine gets there comfortably.`,
+              `## How to get there`,
+              `- ${train} Steady training matters more than catching up just before grading.`,
+              video ? `- Watch the grading video and practise at home.` : '',
+              adult ? `- Ask your instructor what to work on. They'll give you one or two things to focus on this term.` : `- Ask the instructor what to work on. They'll give ${first} one or two things to focus on this term.`,
+              video ? `[Watch the grading video](${video})` : '',
+              `## What the instructors look for at grading`,
+              `We look at coordination, technique, confidence, discipline and focus, through the skills in the belt requirements: hand techniques, kicks, kickboxing, self defence, 1-step sparring, pad sparring and non-contact sparring.`,
+              photo ? `[${adult ? 'See your grading photo' : `See ${first}'s grading photo`}](${photo})` : '',
+              `See you on the mats,`, `The AMA Team`].filter(Boolean).join('\n');
+            const mail = buildSeqEmail(subject, text);
+            const log = (status, extra = {}) => db.from('cb_messages').insert({ entry_id: e.entry_id, member_key: e.member_key, kind: 'congrats', email: to, body: subject + '\n\n' + text, status, sent_by: 'automatic: results email', ...extra });
+            if (testing && !ready) { await log('test'); continue; }
+            try { const cid = await contactFor({ ...m, email: to }, phoneE164(m.phone || m.guardian_phone)); if (!cid) throw new Error('no contact'); await sendEmailTo(cid, mail); await log('sent'); }
+            catch (er) { await log('failed', { error: String(er.message || er).slice(0, 400) }); }
+          }
+        }
+      } catch (er) { console.error('results email', er); }
+    }
     // On invite: one grading invitation email per family (grouped by guardian), plus a note on each family's GHL contact (update 17).
     if (kind === 'invite') {
       try {
