@@ -4173,7 +4173,7 @@ export async function handle(req, db, env = {}, http = fetch) {
               adult ? `- Ask your instructor what to work on. They'll give you one or two things to focus on this term.` : `- Ask the instructor what to work on. They'll give ${first} one or two things to focus on this term.`,
               video ? `[Watch the grading video](${video})` : '',
               `## What the instructors look for at grading`,
-              `Good technique, effort and focus in every class, respect and a positive attitude, and knowing the pattern and terms.`,
+              `We look at coordination, technique, confidence, discipline and focus, through the skills in the belt requirements: hand techniques, kicks, kickboxing, self defence, 1-step sparring, pad sparring and non-contact sparring.`,
               photo ? `[${adult ? 'See your grading photo' : `See ${first}'s grading photo`}](${photo})` : '',
               `See you on the mats,`, `The AMA Team`].filter(Boolean).join('\n');
             const mail = buildSeqEmail(subject, text);
