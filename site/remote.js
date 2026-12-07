@@ -2,7 +2,7 @@
 // This screen tells the Toolkit which page it's on (every few seconds while open, less often when hidden), and runs any
 // command Tate sends from /control/:
 //   open a page · reload · message (tap OK = read receipt) · sign out · follow Tate (go wherever he goes) · lock to a page ·
-//   snapshot of the screen · keep the screen awake · buzz (beep + flash)
+//   snapshot of the screen · keep the screen awake · flash the screen
 // Lock, follow and keep-awake are remembered on this device (localStorage) until Tate turns them off.
 // Only works while signed in. Commands only ever come from Tate (checked in the database).
 (function () {
@@ -70,10 +70,8 @@
     if (window.html2canvas) return go();
     var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js'; s.onload = go; document.head.appendChild(s);
   }
-  // ---- Buzz: a beep and a flashing gold border for a few seconds ----
+  // ---- Flash: a flashing gold border for a few seconds (no sound, no vibration) ----
   function buzz() {
-    try { navigator.vibrate && navigator.vibrate([200, 100, 200, 100, 200]); } catch (e) {}
-    try { var A = window.AudioContext || window.webkitAudioContext, ac = new A(); [0, 0.35, 0.7].forEach(function (t) { var o = ac.createOscillator(), g = ac.createGain(); o.type = 'square'; o.frequency.value = 880; g.gain.value = 0.15; o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.2); }); } catch (e) {}
     var st = document.createElement('style'); st.textContent = '@keyframes tkflash{50%{border-color:transparent}}'; document.head.appendChild(st);
     var f = document.createElement('div'); f.style.cssText = 'position:fixed;inset:0;z-index:2147483500;pointer-events:none;border:14px solid #f5c518;animation:tkflash .35s steps(1) 8';
     document.body.appendChild(f); setTimeout(function () { f.remove(); st.remove(); }, 3000);

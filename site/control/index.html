@@ -97,7 +97,7 @@
 <div class="tray" id="tray" hidden><div class="tray-in">
   <div class="who" id="pickTxt">Tap screens to pick them.</div>
   <div class="row"><select id="page"></select><button class="btn gold" id="goOpen">Open page</button><button class="btn" id="goReload">Reload</button></div>
-  <div class="more"><button class="btn" id="goLock">Lock to page</button><button class="btn" id="goUnlock">Unlock</button><button class="btn" id="goFollow">Follow me</button><button class="btn" id="goUnfollow">Stop following</button><button class="btn" id="goAwake">Keep awake</button><button class="btn" id="goSleep">Let sleep</button><button class="btn" id="goBuzz">Buzz</button><button class="btn" id="goSnap">See screen</button></div>
+  <div class="more"><button class="btn" id="goLock">Lock to page</button><button class="btn" id="goUnlock">Unlock</button><button class="btn" id="goFollow">Follow me</button><button class="btn" id="goUnfollow">Stop following</button><button class="btn" id="goAwake">Keep awake</button><button class="btn" id="goSleep">Let sleep</button><button class="btn" id="goBuzz">Flash screen</button><button class="btn" id="goSnap">See screen</button></div>
   <div class="row"><textarea id="msg" maxlength="500" placeholder="Message to show on their screen, e.g. Start group B now"></textarea><button class="btn gold" id="goMsg">Send message</button><button class="btn warn" id="goOut">Sign out</button></div>
 </div></div>
 <script>
@@ -114,7 +114,7 @@ const MYDEVf = () => { try { return localStorage.getItem('ama_device_id') || '';
 const ago = t => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
 const status = s => { const a = Date.now() / 1000 - s.at; return a < 15 && !s.hidden ? 'live' : a < 75 ? 'idle' : 'off'; };
 const pageName = u => (PAGES.find(p => p[0] === u) || [0, u])[1];
-const CMDN = { reload: 'Reload', message: 'Message', signout: 'Sign out', follow: 'Follow me', unfollow: 'Stop following', lock: 'Lock', unlock: 'Unlock', snap: 'Snapshot', awake: 'Keep awake', buzz: 'Buzz' };
+const CMDN = { reload: 'Reload', message: 'Message', signout: 'Sign out', follow: 'Follow me', unfollow: 'Stop following', lock: 'Lock', unlock: 'Unlock', snap: 'Snapshot', awake: 'Keep awake', buzz: 'Flash' };
 const cmdText = c => c.do === 'open' ? 'Open ' + pageName(c.url) : c.do === 'awake' && c.on === false ? 'Let sleep' : (CMDN[c.do] || c.do);
 function toast(t, ms) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms || 2800); }
 
@@ -171,7 +171,7 @@ $('#goFollow').onclick = () => send({ do: 'follow', leader: MYDEVf() }, 'Follow 
 $('#goUnfollow').onclick = () => send({ do: 'unfollow' }, 'Stop following');
 $('#goAwake').onclick = () => send({ do: 'awake', on: true }, 'Keep awake');
 $('#goSleep').onclick = () => send({ do: 'awake', on: false }, 'Let sleep');
-$('#goBuzz').onclick = () => send({ do: 'buzz' }, 'Buzz');
+$('#goBuzz').onclick = () => send({ do: 'buzz' }, 'Flash');
 $('#goSnap').onclick = () => { const ids = [...SEL]; send({ do: 'snap' }, 'Snapshot').then(() => { if (ids.length === 1) waitSnap(ids[0], Date.now() / 1000); }); };
 // ---- Snapshots ----
 async function openSnap(dev) {
