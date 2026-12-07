@@ -871,7 +871,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: cs } = await db.from('cb_settings').select('contact_phone, email_bring, overdue_block, overdue_from, overdue_min').eq('id', 1).maybeSingle();
       const when = new Date(d.grading_date + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
       const et = entryTime(d, e); const t = et ? String(et).slice(0, 5).split(':').map(Number) : null;
-      const HOW = { card: 'card', cash: 'cash', eftpos: 'EFTPOS', transfer: 'bank transfer', other: '' };
+      const HOW = { card: 'card', cash: 'cash', eftpos: 'EFTPOS', transfer: 'bank transfer', other: '', credit: 'credit from an earlier grading' };
       const upcoming = await upcomingFor(e.member_key);   // this one plus any second grading, so the email can list both
       const { subject, html, text } = buildEmail(kind, { parent: first(m.guardian_name) || 'there', kid: first(e.full_name), student: e.full_name, belt: e.belt_to, school: whereOf(e, d),
         when, time: t ? `${((t[0] + 11) % 12) + 1}:${String(t[1]).padStart(2, '0')}${t[0] < 12 ? 'am' : 'pm'}` : '', amount: extra.amount, how: HOW[e.paid_how] || '',
@@ -1354,7 +1354,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         if (info.closed) return json({ ...info, ok: false, error: 'This grading has finished.' });
         if (shut) return json({ ...info, ok: false, error: shutMsg });
         // With a fee, the link only takes card payments (staff record any other payment)
-        if (fee > 0) return json({ ...info, ok: false, error: info.card ? 'Please pay the grading fee by card to book.' : `Online payment isn't available for this grading. Please call us on ${phone} to book.` });
+        if (fee > 0 && !e.paid) return json({ ...info, ok: false, error: info.card ? 'Please pay the grading fee by card to book.' : `Online payment isn't available for this grading. Please call us on ${phone} to book.` });
         const b = await bookEntry(e, d);
         if (b.notSetUp) return json({ ...info, ok: false, error: 'Online booking isn\'t set up for this grading yet. Please contact the front desk.' });
         if (!b.ok) return json({ ...info, ok: false, error: 'We couldn\'t book it just now. Please try again in a minute, or contact the front desk.' }, 502);
@@ -1449,6 +1449,18 @@ export async function handle(req, db, env = {}, http = fetch) {
         } catch (er) { out.push({ path: f.path, ok: false, error: String(er.message || er) }); }
       }
       return json({ ok: true, files: out });
+    }
+
+    // ---- From the database (cb_credit_try, coloured-belts-47.sql): an entry just paid with a credit; book them in EFC. No payment text. ----
+    if (body.action === 'credit_book') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (okCron !== true) return fail('Not allowed.', 403);
+      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_from, belt_to, token, booked_at, booking_error, result, paid, paid_how, late_ok_until, school').eq('entry_id', String(body.entry_id || '')).maybeSingle();
+      if (!e || !e.paid || e.booked_at) return json({ ok: true, skipped: true });
+      const { data: d } = await db.from('cb_days').select('day_id, location, grading_date, start_time, efc_session_id, efc_sessions, efc_belt_sessions, efc_school_belt_sessions, belt_times, closed, programme, book_by, bb').eq('day_id', e.day_id).maybeSingle();
+      if (!d) return json({ ok: false, error: 'day gone' });
+      const b = await bookEntry(e, d);
+      return json({ ok: !!b.ok, byHand: !!b.byHand, error: b.ok ? null : (b.why || null) });
     }
 
     // ---- Staff (cron secret): signed upload links for photos into grading-photos. { paths: [...] } ----
@@ -3135,6 +3147,8 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: e } = await db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_from, belt_to, token, booked_at, booking_error, result, paid, paid_how, late_ok_until, school, discount, discount_kind, discount_reason').eq('entry_id', String(body.entry_id || '')).maybeSingle();
       if (!e) return fail('Student not found on this grading day.', 404);
       if (e.paid) return json({ ok: true, already: true, booked: !!e.booked_at });
+      // A held credit (coloured-belts-47.sql): use it, which also books them
+      if (how === 'credit') { const { data: used } = await db.rpc('cb_credit_try', { p_entry: e.entry_id }); if (used) return json({ ok: true, booked: false, credit_used: true, booking_soon: true }); }
       e.paid = true; e.paid_how = how;
       await db.from('cb_entries').update({ paid: true, paid_at: new Date().toISOString(), paid_how: how }).eq('entry_id', e.entry_id);
       let b = { ok: !!e.booked_at };
@@ -3143,6 +3157,46 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (d && how !== 'credit') { const bf = await feeFor(e, d); await confirmEmail(e, d, 'email_paid', { amount: bf == null ? null : Math.max(0, bf - discountOn(e, bf)) }); }
       if (d && how !== 'credit') await confirmSms(e, d, 'sms_paid');
       return json({ ok: true, booked: !!b.ok, byHand: !!b.byHand, booking_error: b.ok ? null : (b.why || null) });
+    }
+
+    // ---- Grading credits (coloured-belts-47.sql): paid but can't grade (sick, injured, away). The entry comes off its day
+    //      and what they paid becomes a credit, used automatically the next time they're on a grading of the same kind. ----
+    if (body.action === 'credit_hold') {
+      if (!can('days', 'payments')) return fail('Your login cannot hold gradings as credit.', 403);
+      const { data: e } = await db.from('cb_entries').select('*').eq('entry_id', String(body.entry_id || '')).maybeSingle();
+      if (!e) return fail('Student not found on this grading day.', 404);
+      if (!e.paid) return fail('Only a paid grading can be kept as a credit.');
+      if (e.result) return fail('This grading already has a result.');
+      const { data: d } = await db.from('cb_days').select('day_id, location, grading_date, programme, bb').eq('day_id', e.day_id).maybeSingle();
+      if (!d) return fail('That grading day is gone.', 404);
+      const { data: pays } = await db.from('cb_payments').select('payment_id, amount').eq('entry_id', e.entry_id).eq('status', 'paid').order('paid_at', { ascending: false }).limit(1);
+      let pay = (pays || [])[0] || null;
+      let amount = pay ? Number(pay.amount) : null;
+      if (amount == null && e.paid_how !== 'credit') { const bf = await feeFor(e, d); amount = bf == null ? null : Math.max(0, bf - discountOn(e, bf)); }
+      // A credit carried over again keeps what was first paid
+      if (e.paid_how === 'credit') { const { data: was } = await db.from('cb_credits').select('amount, paid_how, payment_id').eq('used_entry_id', e.entry_id).order('used_at', { ascending: false }).limit(1).maybeSingle(); if (was) { amount = was.amount; e.paid_how = was.paid_how; if (!pay && was.payment_id) pay = { payment_id: was.payment_id }; } }
+      const reason = String(body.reason || 'Sick').slice(0, 60), note = String(body.note || '').trim().slice(0, 300) || null;
+      const { data: cr, error: ce } = await db.from('cb_credits').insert({ member_key: e.member_key, full_name: e.full_name, bb: !!d.bb, programme: e.to_programme || d.programme || null,
+        belt_from: e.belt_from, belt_to: e.belt_to, amount, paid_how: e.paid_how || null, payment_id: pay ? pay.payment_id : null,
+        from_day_id: d.day_id, from_date: d.grading_date, from_location: d.location, reason, note, created_by: me }).select('credit_id').single();
+      if (ce) throw ce;
+      const wasBooked = !!e.booked_at;
+      const { error: de } = await db.from('cb_entries').delete().eq('entry_id', e.entry_id);
+      if (de) { await db.from('cb_credits').delete().eq('credit_id', cr.credit_id); throw de; }
+      // Already on a later grading (unpaid)? Use the credit there now.
+      const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
+      const { data: later } = await db.from('cb_entries').select('entry_id, day_id, paid, result, cb_days!inner(grading_date, bb)').eq('member_key', e.member_key).eq('paid', false).is('result', null).gte('cb_days.grading_date', today).eq('cb_days.bb', !!d.bb).limit(1);
+      let usedOn = null;
+      if (later && later.length) { const { data: ok } = await db.rpc('cb_credit_try', { p_entry: later[0].entry_id }); if (ok) usedOn = later[0].cb_days.grading_date; }
+      return json({ ok: true, credit_id: cr.credit_id, amount, was_booked: wasBooked, used_on: usedOn });
+    }
+    if (body.action === 'credit_cancel') {
+      if (!can('payments')) return fail('Your login cannot cancel credits.', 403);
+      const { data: c } = await db.from('cb_credits').select('credit_id, used_at, cancelled_at').eq('credit_id', String(body.credit_id || '')).maybeSingle();
+      if (!c) return fail('Credit not found.', 404);
+      if (c.used_at || c.cancelled_at) return fail('That credit has already been used or cancelled.');
+      await db.from('cb_credits').update({ cancelled_at: new Date().toISOString(), cancelled_by: me, cancel_note: String(body.note || '').trim().slice(0, 300) || null }).eq('credit_id', c.credit_id);
+      return json({ ok: true });
     }
 
     // ---- Grading helpers admin (staff) ----
