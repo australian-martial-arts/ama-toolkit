@@ -235,8 +235,13 @@ function keepScroll(fn){
     kept.forEach(k=>{ const el=document.querySelectorAll(k.sel)[k.i]; if(el){ el.scrollTop=k.t; el.scrollLeft=k.l; } });
     if(window.scrollY!==y) window.scrollTo(0,y); }
 }
+// a new version of this page: reload by itself when no one is mid sign-in (checked every couple of minutes)
+let PAGE_V=null, PAGE_AT=0;
+async function pageVer(){ try{ const t=await (await fetch(location.pathname+'?v='+Date.now(),{cache:'no-store'})).text(); let h=0; for(let i=0;i<t.length;i++) h=(h*31+t.charCodeAt(i))|0; return h; }catch(e){ return null; } }
+pageVer().then(v=>{ PAGE_V=v; });
 async function refreshFeed(){
   if($('#done').classList.contains('on')) return;
+  if(Date.now()-PAGE_AT>120000 && !q){ PAGE_AT=Date.now(); const v=await pageVer(); if(v!=null && PAGE_V!=null && v!==PAGE_V){ location.reload(); return; } }
   const {data}=await sb.rpc('cb_checkin_feed',{p_code:CODE});
   if(data && !data.error){ applyFeed(data); keepScroll(renderResults); }
 }
