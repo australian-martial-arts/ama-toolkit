@@ -791,6 +791,8 @@ function memberSort(g){ const o=g.order||'young';
 const handPlaced=g=>g.order==='manual' || (g.bb && (g.tier>=4 && g.tier<99 || bbTierNum(g.target)>=4 && bbTierNum(g.target)<99));
 function slotPos(g,n,rows){ const pos=positions(n,rows);
   // (the back row runs right to left, so a belt that wraps over stays on the same side)
+  const colOrd=(a,b)=>(Math.round(b.x)-Math.round(a.x))||(a.y-b.y);   // coloured belts: line 1 first (the instructors' left), front to back, then line 2...
+  if(!BBMODE() && !handPlaced(g)) return pos.slice().sort(colOrd);
   if(beltsOf(g).length<2){ const co=centreOut(pos);
     // the line still grows from the centre out, but the people in it read left to right in age order
     // (manual order keeps the plain centre-out spots, so nobody staff placed jumps)
@@ -799,7 +801,7 @@ function slotPos(g,n,rows){ const pos=positions(n,rows);
     const used=co.slice(0,m).sort(BBMODE()?((a,b)=>(a.y-b.y)||(a.x-b.x)):((a,b)=>(Math.round(a.x)-Math.round(b.x))||(a.y-b.y)));   // coloured belts: each column is a line going down (front, middle, back), filled column by column in age order
     return used.concat(co.slice(m)); }
   const ys=[...new Set(pos.map(p=>p.y))].sort((a,b)=>a-b);
-  if(!BBMODE()) return pos.slice().sort((a,b)=>(Math.round(a.x)-Math.round(b.x))||(a.y-b.y));   // coloured belts: column by column, front to back
+  if(!BBMODE()) return pos.slice().sort(colOrd);
   return pos.slice().sort((a,b)=>(a.y-b.y)||(ys.indexOf(a.y)%2?b.x-a.x:a.x-b.x)); }
 const byId=id=>STUDENTS.find(s=>s.id===id)||null;
 const COMPONENTS=['Flexibility','Stances','Hand Techniques','Kicking Techniques','Pattern','Self-Defence','One-Step Sparring','Kick Boxing','Pad Sparring','Free Sparring','Group Sparring','Board Breaking','Meditation','Life Skill'];
