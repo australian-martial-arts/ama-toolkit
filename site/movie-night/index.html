@@ -193,10 +193,14 @@
   $('cal').href = 'https://calendar.google.com/calendar/render?action=TEMPLATE&text=' + encodeURIComponent(T) + '&dates=20261212T063000Z/20261212T093000Z&location=' + encodeURIComponent(LOC) + '&details=' + encodeURIComponent(DET);
   $('ics').href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//AMA//Movie Night//EN','BEGIN:VEVENT','UID:bb-movie-2026-12@train-ama.com','DTSTAMP:20261204T000000Z','DTSTART:20261212T063000Z','DTEND:20261212T093000Z','SUMMARY:' + T,'LOCATION:' + LOC,'DESCRIPTION:' + DET,'END:VEVENT','END:VCALENDAR'].join('\r\n'));
 
-  // one tap from the email: ?a=yes or ?a=no records the answer straight away
+  // from the email: ?a=no records the answer straight away; ?a=yes asks how many people are coming first
   var a = (q.get('a') || '').toLowerCase();
-  if ((a === 'yes' || a === 'no') && (contact || ($('name').value || '').trim().length > 1)) {
-    state.going = a === 'yes'; paint(); send(null);
+  if (a === 'no' && (contact || ($('name').value || '').trim().length > 1)) {
+    state.going = false; paint(); send(null);
+  } else if (a === 'yes') {
+    state.going = true; paint();
+    $('save').textContent = 'Confirm';
+    setTimeout(function(){ var m = $('moreRow'); if (m && m.scrollIntoView) m.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 50);
   } else {
     if (a === 'yes') state.going = true; else if (a === 'no') state.going = false;
     paint();
