@@ -154,9 +154,9 @@ async function access(email) {
   const em = String(email || '').toLowerCase();
   const own = async () => { if (!em) return false; try { const { data } = await sb.from('toolkit_owners').select('email').eq('email', em); return Array.isArray(data) && data.length > 0; } catch (e) { return false; } };
   // every check at once (no waiting on one to start the next)
-  const [card, prep, edit, party, remote, cb, aw, owner] = await Promise.all([rpc('my_permissions'), rpc('app_my_perms', { p_app: 'bb' }), rpc('tv_can', { p_perm: 'edit' }), rpc('tv_can', { p_perm: 'party' }), rpc('tv_can', { p_perm: 'remote' }),
-    rpc('app_my_perms', { p_app: 'cb' }), rpc('app_my_perms', { p_app: 'awards' }), own()]);
-  return { card: card || [], prep: prep || [], cb: cb || [], aw: aw || [], edit: !!edit, party: !!party || !!edit, remote: !!remote || !!edit, owner };
+  const [card, prep, edit, party, remote, cb, aw, owner, boss] = await Promise.all([rpc('my_permissions'), rpc('app_my_perms', { p_app: 'bb' }), rpc('tv_can', { p_perm: 'edit' }), rpc('tv_can', { p_perm: 'party' }), rpc('tv_can', { p_perm: 'remote' }),
+    rpc('app_my_perms', { p_app: 'cb' }), rpc('app_my_perms', { p_app: 'awards' }), own(), rpc('tk_is_boss')]);
+  return { card: card || [], prep: prep || [], cb: cb || [], aw: aw || [], edit: !!edit, party: !!party || !!edit, remote: !!remote || !!edit, owner, boss: boss === true };
 }
 function draw(a) {
   const admin = a.card.includes('admin') && a.prep.includes('admin');
@@ -180,6 +180,7 @@ function draw(a) {
       { href: '/profile/', icon: 'user', name: 'My profile', meta: 'Passkeys, and the devices signed in to your login' },
       admin && { href: '/clipboard/', icon: 'clip', name: 'Clipboard', meta: 'Text templates you copy with one tap' }]],
     ['Admin', [
+      a.boss && { href: '/control/', icon: 'remote', name: 'Control', chip: 'Only you', meta: 'See which page each staff screen is on; open a page, reload, send a message or sign out' },
       admin && { href: 'staff/', icon: 'staff', name: 'Staff logins', chip: 'Admins', meta: 'Add logins, set passwords and roles for every app' },
       a.owner && { href: 'https://supabase.com/dashboard/project/ptdrcxngaptcgswfbjhg', ext: true, icon: 'db', name: 'Supabase', chip: 'Owner only', meta: 'Database, logins, SQL updates and backups' }]]
   ].map(([h, l]) => [h, l.filter(Boolean)]).filter(([, l]) => l.length);

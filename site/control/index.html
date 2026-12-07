@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#0f1713">
+<title>Control | AMA Toolkit</title>
+<link rel="icon" href="/icons/ama-id-cards.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700;800&family=Barlow+Semi+Condensed:wght@600;700&display=swap">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/config.js"></script>
+<script src="/idle-logout.js"></script>
+<style>
+  :root { --bg:#0f1713; --surface:#15201a; --raise:#1b2821; --fg:#edf2ee; --muted:#a3b5a9; --faint:#74897b; --line:#253629; --line2:#31473a;
+    --accent:#f5c518; --on-accent:#14130a; --ok:#2f9e5b; --ok-text:#7fd6a2; --danger:#ef8a73; --warn:#f0b45a;
+    --fd:"Barlow Semi Condensed","Arial Narrow",Arial,sans-serif; color-scheme:dark; }
+  * { box-sizing:border-box; } html,body { margin:0; }
+  body { background:var(--bg); color:var(--fg); font-family:Barlow,"Segoe UI",Arial,sans-serif; font-size:15px; line-height:1.4; -webkit-tap-highlight-color:transparent; padding-bottom:240px; }
+  [hidden] { display:none !important; }
+  .bar { position:sticky; top:0; z-index:5; background:var(--surface); border-bottom:1px solid var(--line); padding:calc(env(safe-area-inset-top,0px) + 10px) 16px 10px; }
+  .bar-in { max-width:980px; margin:0 auto; display:flex; align-items:center; gap:12px; }
+  .bar h1 { font-family:var(--fd); font-size:22px; margin:0; font-weight:700; }
+  .live { font-size:12px; color:var(--ok-text); display:flex; align-items:center; gap:6px; }
+  .live i { width:7px; height:7px; border-radius:50%; background:var(--ok); animation:p 1.6s infinite; } @keyframes p { 50% { opacity:.3; } }
+  .grow { flex:1; }
+  .bar a { color:var(--muted); font-size:13px; text-decoration:none; border:1px solid var(--line2); border-radius:999px; padding:6px 11px; white-space:nowrap; }
+  main { max-width:980px; margin:0 auto; padding:16px; }
+  .tools { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; color:var(--muted); font-size:13px; }
+  .tools label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .tools .lnk { background:none; border:0; color:var(--accent); font:inherit; font-weight:700; cursor:pointer; padding:0; }
+  .person { margin:18px 0 8px; display:flex; align-items:baseline; gap:10px; }
+  .person h2 { font-family:var(--fd); font-size:19px; margin:0; font-weight:700; }
+  .person .lnk { background:none; border:0; color:var(--accent); font:inherit; font-size:13px; font-weight:700; cursor:pointer; padding:0; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(270px,1fr)); gap:10px; }
+  .scr { position:relative; text-align:left; background:var(--surface); border:2px solid var(--line); border-radius:14px; padding:12px 14px 11px 14px; color:var(--fg); cursor:pointer; font:inherit; transition:border-color .12s; }
+  .scr.on { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,var(--surface)); }
+  .scr.off { opacity:.55; }
+  .scr .top { display:flex; align-items:center; gap:8px; font-weight:700; }
+  .scr .dot { width:9px; height:9px; border-radius:50%; background:var(--faint); flex:none; } .dot.live { background:var(--ok); } .dot.idle { background:var(--warn); }
+  .scr .dev { color:var(--muted); font-weight:600; font-size:13px; }
+  .scr .me { font-size:11px; color:var(--accent); border:1px solid var(--line2); border-radius:6px; padding:1px 6px; }
+  .scr .tick { position:absolute; top:11px; right:12px; width:20px; height:20px; border-radius:50%; border:2px solid var(--line2); display:grid; place-items:center; font-size:12px; color:var(--on-accent); }
+  .scr.on .tick { background:var(--accent); border-color:var(--accent); } .scr.on .tick::after { content:"✓"; font-weight:900; }
+  .scr .pg { margin-top:7px; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding-right:4px; }
+  .scr .path { font-size:12px; color:var(--faint); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .scr .st { margin-top:6px; font-size:12px; color:var(--muted); display:flex; gap:8px; flex-wrap:wrap; }
+  .scr .ack { font-weight:700; color:var(--ok-text); } .scr .ack.wait { color:var(--warn); }
+  .empty { color:var(--muted); background:var(--surface); border-radius:14px; padding:22px; text-align:center; }
+  .gate { max-width:420px; margin:60px auto; text-align:center; color:var(--muted); }
+  .gate a { color:var(--accent); }
+  /* the action tray */
+  .tray { position:fixed; left:0; right:0; bottom:0; z-index:6; background:var(--surface); border-top:1px solid var(--line2); box-shadow:0 -10px 30px rgba(0,0,0,.45); padding:12px 16px calc(env(safe-area-inset-bottom,0px) + 12px); }
+  .tray-in { max-width:980px; margin:0 auto; display:flex; flex-direction:column; gap:10px; }
+  .who { font-size:13px; color:var(--muted); } .who b { color:var(--fg); }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  .row > * { flex:1 1 auto; }
+  select, input, textarea { font:inherit; color:var(--fg); background:var(--raise); border:1px solid var(--line2); border-radius:12px; padding:10px 12px; min-height:46px; }
+  textarea { resize:none; min-height:46px; height:46px; flex:3 1 260px; }
+  select { flex:3 1 220px; }
+  .btn { font:inherit; font-weight:800; border-radius:12px; border:1px solid var(--line2); background:var(--raise); color:var(--fg); min-height:46px; padding:0 16px; cursor:pointer; white-space:nowrap; flex:0 0 auto; }
+  .btn.gold { background:var(--accent); border-color:var(--accent); color:var(--on-accent); }
+  .btn.warn { color:var(--danger); border-color:color-mix(in srgb,var(--danger) 45%,var(--line)); }
+  .btn:disabled { opacity:.4; cursor:default; }
+  .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:250px; background:#0b120e; border:1px solid var(--line2); color:var(--fg); border-radius:12px; padding:10px 16px; font-weight:600; z-index:9; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<header class="bar"><div class="bar-in"><h1>Control</h1><span class="live" id="live" hidden><i></i>Live</span><span class="grow"></span><a href="/grading/floor/">Grading floor</a><a href="/">Toolkit</a></div></header>
+<main>
+  <div class="gate" id="gate">Loading…</div>
+  <div id="app" hidden>
+    <div class="tools"><span id="count"></span><span class="grow"></span><label><input type="checkbox" id="showOff"> Show screens not open now</label><button class="lnk" id="clearSel">Clear picks</button></div>
+    <div id="list"></div>
+  </div>
+</main>
+<div class="tray" id="tray" hidden><div class="tray-in">
+  <div class="who" id="pickTxt">Tap screens to pick them.</div>
+  <div class="row"><select id="page"></select><button class="btn gold" id="goOpen">Open page</button><button class="btn" id="goReload">Reload</button></div>
+  <div class="row"><textarea id="msg" maxlength="500" placeholder="Message to show on their screen, e.g. Start group B now"></textarea><button class="btn gold" id="goMsg">Send message</button><button class="btn warn" id="goOut">Sign out</button></div>
+</div></div>
+<script>
+const CFG = window.TOOLKIT_CONFIG;
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { lock:(()=>{let q=Promise.resolve();return(n,t,f)=>{const r=q.then(f,f);q=r.catch(()=>{});return r;};})() } });
+if (window.AmaIdle) AmaIdle.watch({ sb });
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const PAGES = [['/', 'Toolkit home'], ['/grading/', 'Gradings'], ['/grading/coloured-belts/', 'Coloured belts admin'], ['/grading/floor/', 'Grading floor'],
+  ['/grading/check-in/', 'Check-in tablet'], ['/grading/helpers/admin/', 'Grading helpers'], ['/camp-helpers/admin/', 'Camp helpers'], ['/staff/', 'Staff'],
+  ['/awards/', 'Long service awards'], ['/tv/remote/', 'TV remote'], ['/tv/edit/', 'TV slides'], ['/Black-belt-prep-system/', 'Black belt prep'], ['/profile/', 'Profile']];
+let SCREENS = [], SEL = new Set(), MYDEV = '', SENT = {};
+const MYDEVf = () => { try { return localStorage.getItem('ama_device_id') || ''; } catch (e) { return ''; } };
+const ago = t => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : Math.round(s / 3600) + ' h ago'; };
+const status = s => { const a = Date.now() / 1000 - s.at; return a < 15 && !s.hidden ? 'live' : a < 75 ? 'idle' : 'off'; };
+const cmdText = c => c.do === 'open' ? 'Open ' + ((PAGES.find(p => p[0] === c.url) || [0, c.url])[1]) : c.do === 'message' ? 'Message' : c.do === 'reload' ? 'Reload' : c.do === 'signout' ? 'Sign out' : c.do;
+function toast(t, ms) { const el = document.createElement('div'); el.className = 'toast'; el.textContent = t; document.body.appendChild(el); setTimeout(() => el.remove(), ms || 2800); }
+
+function draw() {
+  MYDEV = MYDEVf();
+  const showOff = $('#showOff').checked;
+  const vis = SCREENS.filter(s => showOff || status(s) !== 'off' || SEL.has(s.device_id));
+  const live = SCREENS.filter(s => status(s) !== 'off').length;
+  $('#count').textContent = `${live} screen${live === 1 ? '' : 's'} open now`;
+  if (!vis.length) { $('#list').innerHTML = `<div class="empty">No one has a Toolkit page open right now.${SCREENS.length ? ' Tick "Show screens not open now" to see earlier ones.' : ' Screens show up here once they load the Toolkit.'}</div>`; tray(); return; }
+  const people = {}; vis.forEach(s => (people[s.name] = people[s.name] || []).push(s));
+  $('#list').innerHTML = Object.keys(people).sort((a, b) => (a === 'Tate') - (b === 'Tate') || a.localeCompare(b)).map(n => {
+    const list = people[n];
+    return `<div class="person"><h2>${esc(n)}</h2>${list.length > 1 ? `<button class="lnk" data-all="${esc(n)}">Pick all ${list.length}</button>` : ''}</div><div class="grid">${list.map(s => {
+      const st = status(s), last = s.last, sent = SENT[s.device_id];
+      let ack = '';
+      if (last && Date.now() / 1000 - last.at < 600) ack = last.read ? `<span class="ack">✓✓ ${esc(cmdText(last.cmd))} read</span>` : last.shown ? `<span class="ack">✓ ${esc(cmdText(last.cmd))} done</span>` : `<span class="ack wait">Sending ${esc(cmdText(last.cmd))}…</span>`;
+      else if (sent) ack = `<span class="ack wait">Sending ${esc(sent)}…</span>`;
+      return `<button class="scr${SEL.has(s.device_id) ? ' on' : ''}${st === 'off' ? ' off' : ''}" data-d="${esc(s.device_id)}"><span class="tick"></span>
+        <div class="top"><span class="dot ${st}"></span><span class="dev">${esc(s.label || 'Device')}</span>${s.device_id === MYDEV ? '<span class="me">This screen</span>' : ''}</div>
+        <div class="pg">${esc(s.title || 'Toolkit')}</div><div class="path">${esc(s.path || '')}</div>
+        <div class="st"><span>${st === 'live' ? 'Live now' : s.hidden ? 'Asleep · ' + ago(s.at) : 'Seen ' + ago(s.at)}</span>${ack}</div></button>`; }).join('')}</div>`; }).join('');
+  document.querySelectorAll('.scr').forEach(b => b.onclick = () => { const d = b.dataset.d; SEL.has(d) ? SEL.delete(d) : SEL.add(d); draw(); });
+  document.querySelectorAll('[data-all]').forEach(b => b.onclick = () => { people[b.dataset.all].forEach(s => SEL.add(s.device_id)); draw(); });
+  tray();
+}
+function tray() {
+  const picked = SCREENS.filter(s => SEL.has(s.device_id));
+  $('#tray').hidden = false;
+  $('#pickTxt').innerHTML = picked.length ? `Sending to <b>${esc([...new Set(picked.map(s => s.name + (picked.filter(x => x.name === s.name).length > 1 ? '' : ' (' + (s.label || 'device') + ')')))].join(', '))}</b>` : 'Tap screens to pick them.';
+  ['#goOpen', '#goReload', '#goMsg', '#goOut'].forEach(k => $(k).disabled = !picked.length);
+  // pages anyone is on now, then the usual ones
+  const here = [...new Set(SCREENS.filter(s => status(s) !== 'off').map(s => (s.path || '').split('?')[0]))].filter(p => p && !PAGES.some(x => x[0] === p));
+  const cur = $('#page').value;
+  const opts = PAGES.map(([u, t]) => `<option value="${esc(u)}">${esc(t)}</option>`).join('') + (here.length ? `<optgroup label="Pages open now">${here.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join('')}</optgroup>` : '');
+  if ($('#page').dataset.o !== opts) { $('#page').innerHTML = opts; $('#page').dataset.o = opts; if (cur) $('#page').value = cur; }
+}
+async function send(cmd, label) {
+  const ids = [...SEL]; if (!ids.length) return;
+  const { error } = await sb.rpc('tk_send', { p_devices: ids, p_cmd: cmd });
+  if (error) return toast('Not sent: ' + error.message, 4500);
+  ids.forEach(d => SENT[d] = label); toast(label + ' sent'); pull();
+}
+$('#goOpen').onclick = () => send({ do: 'open', url: $('#page').value }, 'Open ' + $('#page').selectedOptions[0].textContent);
+$('#goReload').onclick = () => send({ do: 'reload' }, 'Reload');
+$('#goMsg').onclick = () => { const t = $('#msg').value.trim(); if (!t) return $('#msg').focus(); send({ do: 'message', text: t, from: 'Tate' }, 'Message').then(() => { $('#msg').value = ''; }); };
+$('#goOut').onclick = () => { if (confirm('Sign out the picked screens? They will need to sign in again.')) send({ do: 'signout' }, 'Sign out'); };
+$('#msg').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#goMsg').click(); } };
+$('#showOff').onchange = draw;
+$('#clearSel').onclick = () => { SEL.clear(); draw(); };
+
+async function pull() {
+  const { data, error } = await sb.rpc('tk_screens_list');
+  if (error) { $('#gate').hidden = false; $('#app').hidden = true; $('#tray').hidden = true; $('#gate').textContent = /not allowed/.test(error.message) ? 'Only Tate can use Control.' : 'Could not load screens: ' + error.message; return; }
+  SCREENS = data || []; Object.keys(SENT).forEach(d => { const s = SCREENS.find(x => x.device_id === d); if (s && s.last && s.last.shown) delete SENT[d]; });
+  $('#gate').hidden = true; $('#app').hidden = false; $('#live').hidden = false; draw();
+}
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (!data || !data.session) { $('#gate').innerHTML = 'Sign in on the <a href="/">Toolkit</a> first, then come back here.'; return; }
+  const { data: boss } = await sb.rpc('tk_is_boss');
+  if (!boss) { $('#gate').textContent = 'Only Tate can use Control.'; return; }
+  await pull(); setInterval(() => { if (!document.hidden) pull(); }, 2000);
+})();
+</script>
+</body>
+</html>
