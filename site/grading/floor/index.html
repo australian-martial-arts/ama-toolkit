@@ -2854,7 +2854,7 @@ const canMsgSarah=()=>(!isSarah()||msgTeam())&&state.role!=='signin'&&state.role
 const MSG_TO={Sarah:'hub-412185504@staff.amatoolkit.local', Hakan:'hub-412764224@staff.amatoolkit.local', Mark:'hub-432917313@staff.amatoolkit.local', Tate:'theggatonklenner@gmail.com'};
 // Tate, Mark and Hakan can message each other and Sarah (signed with their name); anyone else messages Sarah
 const msgMe=()=>Object.keys(MSG_TO).find(k=>MSG_TO[k]===ME)||'';
-const msgTeam=()=>['Tate','Mark','Hakan'].includes(msgMe());
+const msgTeam=()=>['Tate','Mark','Hakan','Sarah'].includes(msgMe());
 const isTate=()=>ME==='theggatonklenner@gmail.com';
 const smFrom=()=>{ try{ return localStorage.getItem('cb_floor_msg_from')||''; }catch(e){ return ''; } };
 const myFirst=()=>{ const n=(ME||'').split('@')[0].split(/[._-]/)[0]; return n?n[0].toUpperCase()+n.slice(1):''; };
