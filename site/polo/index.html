@@ -50,6 +50,13 @@
   .stepper button { width: 46px; height: 46px; border: 0; background: var(--raise); font-size: 22px; font-weight: 700; cursor: pointer; color: var(--gold); }
   .stepper button:disabled { color: var(--faint); cursor: default; }
   .stepper select { appearance: none; -webkit-appearance: none; border: 0; background: var(--panel); width: 52px; height: 46px; text-align: center; text-align-last: center; font-weight: 700; font-size: 18px; }
+  .extras { display: flex; flex-direction: column; gap: 10px; }
+  .extras:empty { display: none; }
+  .xrow { display: flex; align-items: center; gap: 10px; }
+  .xrow select.xsize { flex: 1; min-width: 0; height: 46px; border-radius: 10px; border: 1px solid var(--line2); background: var(--raise); font-weight: 700; padding: 0 12px; }
+  .xrow .xdel { width: 40px; height: 46px; border: 0; background: none; color: var(--sub); font-size: 24px; cursor: pointer; flex: none; }
+  .addsize { align-self: flex-start; border: 1px dashed var(--line2); background: none; color: var(--gold); font-weight: 700; border-radius: 10px; padding: 10px 14px; cursor: pointer; }
+  .addsize:hover { border-color: var(--gold); }
   /* The Masters Club uniform combo */
   .combo { border: 1px solid var(--line2); border-radius: 12px; background: var(--raise); overflow: hidden; }
   .combo > button { width: 100%; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border: 0; background: none; text-align: left; cursor: pointer; }
@@ -132,6 +139,8 @@
     <ul class="facts" id="doneFacts"></ul>
     <div class="next" id="doneNext"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4M12 11v10"/></svg><p class="muted" id="doneNote"></p></div>
     <a class="btn plain" id="receipt" hidden target="_blank" rel="noopener">View receipt</a>
+    <button type="button" class="btn plain" id="more" hidden>Order more polos</button>
+    <p class="err" id="moreErr" hidden></p>
   </section>
 
   <!-- Before paying -->
@@ -150,6 +159,8 @@
         <button type="button" id="plus" aria-label="One more">+</button>
       </div>
     </div>
+    <div class="extras" id="extras" aria-label="Other sizes"></div>
+    <button type="button" class="addsize" id="addSize">+ Add another size</button>
     <div class="combo" id="combo" data-on="false" hidden>
       <button type="button" id="comboBtn" aria-pressed="false">
         <span class="box"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
@@ -187,7 +198,10 @@ const ICON = {
   fee: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h3"/></svg>'
 };
 const HOW = { stripe: 'by card', card: 'by card', cash: 'in cash', eftpos: 'by EFTPOS', transfer: 'by bank transfer' };
-let O = null, size = null, uniform = false, usize = null;
+let O = null, size = null, uniform = false, usize = null, extras = [];   // extras: more polos in other sizes, [{ size, qty }]
+const MAXALL = 10;
+const allQty = () => Number($('#qty').value) + extras.reduce((n, x) => n + x.qty, 0);
+const sizesText = items => (items || []).length > 1 ? items.map(i => `${i.qty} x ${i.size}`).join(', ') : (items && items[0] ? items[0].size : '');
 
 async function call(body) {
   try {
@@ -199,10 +213,13 @@ const show = id => ['loading', 'bad', 'done', 'waiting', 'form'].forEach(x => $(
 // Polos at the polo price, or the combo (one Masters Club uniform + one polo) plus any extra polos at the polo price
 const sum = q => uniform && O.combo != null ? O.combo + O.price * (q - 1) : O.price * q;
 function total() {
-  const q = Number($('#qty').value);
+  const q = allQty();
   const how = uniform && O.combo != null ? `Uniform + polo ${money(O.combo)}${q > 1 ? `, ${q - 1} extra polo${q > 2 ? 's' : ''} ${money(O.price)} each` : ''}` : q > 1 ? `${q} polos, ${money(O.price)} each` : '';
   $('#total').innerHTML = O && O.price ? `<strong>${money(sum(q))}</strong>${how ? `<small>${esc(how)}</small>` : ''}` : '';
-  $('#minus').disabled = q <= 1; $('#plus').disabled = q >= 5;
+  $('#minus').disabled = Number($('#qty').value) <= 1; $('#plus').disabled = Number($('#qty').value) >= 5 || q >= MAXALL;
+  $('#addSize').disabled = q >= MAXALL; $('#addSize').hidden = q >= MAXALL;
+  document.querySelectorAll('#extras [data-xp]').forEach(b => b.disabled = extras[+b.dataset.xp].qty >= 5 || q >= MAXALL);
+  document.querySelectorAll('#extras [data-xm]').forEach(b => b.disabled = extras[+b.dataset.xm].qty <= 1);
   if (O && O.card) $('#go').innerHTML = LOCK + esc(O.price ? `Pay ${money(sum(q))}` : 'Pay by card');
 }
 function draw() {
@@ -211,24 +228,26 @@ function draw() {
     show('done');
     const handed = O.status === 'delivered';
     $('#doneHead').textContent = handed ? 'Your polo has been handed out' : 'Paid. Thank you!';
-    $('#doneWhat').textContent = handed ? `Enjoy wearing it${O.first ? ', ' + O.first : ''}!` : `Congratulations${O.first ? ', ' + O.first : ''}. Your order is in: ${O.uniform ? `Masters Club uniform size ${O.uniform_size} and polo size ${O.size}` : 'size ' + O.size}.`;
-    const facts = [['shirt', 'Polo', `${O.year ? O.year + ' black belt polo' : 'Black belt polo'}${O.qty > 1 ? ' x' + O.qty : ''}`], ['size', 'Polo size', O.size]];
+    const many = (O.items || []).length > 1, sz = many ? sizesText(O.items) : O.size;
+    $('#doneWhat').textContent = handed ? `Enjoy wearing it${O.first ? ', ' + O.first : ''}!` : `Congratulations${O.first ? ', ' + O.first : ''}. Your order is in: ${O.uniform ? `Masters Club uniform size ${O.uniform_size} and polo${many ? 's' : ''} ${many ? sz : 'size ' + sz}` : many ? sz : 'size ' + sz}.`;
+    const facts = [['shirt', 'Polo', `${O.year ? O.year + ' black belt polo' : 'Black belt polo'}${O.qty > 1 ? ' x' + O.qty : ''}`], ['size', many ? 'Polo sizes' : 'Polo size', sz]];
     if (O.uniform) facts.push(['shirt', 'Masters Club uniform', 'Size ' + (O.uniform_size || '')]);
     if (O.amount != null) facts.push(['fee', 'Paid', `${money(O.amount)} paid${HOW[O.paid_how] ? ' ' + HOW[O.paid_how] : ''}`]);
     $('#doneFacts').innerHTML = facts.map(([i, k, v]) => `<li>${ICON[i]}<div><small>${esc(k)}</small><strong>${esc(v)}</strong></div></li>`).join('');
     const note = O.status === 'ordered' ? 'It has been ordered and will be handed out at the academy.' : handed ? '' : (O.note || 'We will let you know when it arrives. It will be handed out at the academy.');
     $('#doneNote').textContent = note; $('#doneNext').hidden = !note;
     $('#receipt').hidden = !O.receipt; if (O.receipt) $('#receipt').href = O.receipt;
+    $('#more').hidden = !O.open;
     return;
   }
   if (!O.open) { $('#badWhy').textContent = 'Polo orders are closed at the moment. Please ask at the front desk.'; return show('bad'); }
   show('form');
   $('#hello').textContent = `Congratulations${O.first ? ', ' + O.first : ''}!`;
-  $('#intro').textContent = `Order your AMA ${O.year || ''} black belt polo${O.rank ? ' for your ' + O.rank : ''}. The back has the names of everyone who earned their Probationary Black Belt or a Dan in ${O.year || 'the year'}, including you.`;
+  $('#intro').textContent = O.extra ? `Order more AMA ${O.year || ''} black belt polos. Choose a size and how many, and add another size if you need one.` : `Order your AMA ${O.year || ''} black belt polo${O.rank ? ' for your ' + O.rank : ''}. The back has the names of everyone who earned their Probationary Black Belt or a Dan in ${O.year || 'the year'}, including you.`;
   size = size || O.size;
   $('#sizes').innerHTML = O.sizes.map(s => `<button type="button" data-s="${esc(s)}" aria-pressed="${s === size}">${esc(s)}</button>`).join('');
   $('#sizes').querySelectorAll('button').forEach(b => b.onclick = () => { size = b.dataset.s; $('#err').hidden = true; draw(); });
-  if (!$('#form').dataset.q) { if (O.qty) $('#qty').value = String(O.qty); uniform = !!(O.uniform && O.combo != null); usize = O.uniform_size || null; $('#form').dataset.q = '1'; }
+  if (!$('#form').dataset.q) { const it = (O.items || []).filter(i => i.size); if (it.length > 1) { size = it[0].size; $('#qty').value = String(Math.min(5, it[0].qty)); extras = it.slice(1).map(i => ({ size: i.size, qty: Math.min(5, i.qty) })); } else if (O.qty) $('#qty').value = String(Math.min(5, O.qty)); uniform = !!(O.uniform && O.combo != null); usize = O.uniform_size || null; $('#form').dataset.q = '1'; }
   // The Masters Club uniform combo (shown when staff offer it)
   const canCombo = O.combo != null && (O.uniform_sizes || []).length > 0;
   if (!canCombo) uniform = false;
@@ -240,11 +259,30 @@ function draw() {
     $('#usizes').innerHTML = O.uniform_sizes.map(s => `<button type="button" data-u="${esc(s)}" aria-pressed="${s === usize}">${esc(s)}</button>`).join('');
     $('#usizes').querySelectorAll('button').forEach(b => b.onclick = () => { usize = b.dataset.u; $('#err').hidden = true; draw(); });
   }
+  drawExtras();
   $('#note').textContent = O.note || ''; $('#note').hidden = !O.note;
   $('#go').disabled = !O.card; $('#secure').hidden = !O.card;
   if (!O.card) $('#go').textContent = 'Card payments are not set up yet';
   total();
 }
+// More polos in other sizes: a size and how many on each row
+function drawExtras() {
+  $('#extras').innerHTML = extras.map((x, i) => `<div class="xrow">
+      <select class="xsize" data-xs="${i}" aria-label="Size"><option value="">Size</option>${O.sizes.map(s => `<option${s === x.size ? ' selected' : ''}>${esc(s)}</option>`).join('')}</select>
+      <div class="stepper"><button type="button" data-xm="${i}" aria-label="One less">&minus;</button><select disabled aria-label="How many" style="opacity:1"><option>${x.qty}</option></select><button type="button" data-xp="${i}" aria-label="One more">+</button></div>
+      <button type="button" class="xdel" data-xd="${i}" aria-label="Remove this size">&times;</button></div>`).join('');
+  document.querySelectorAll('#extras [data-xs]').forEach(el => el.onchange = () => { extras[+el.dataset.xs].size = el.value; $('#err').hidden = true; });
+  document.querySelectorAll('#extras [data-xm]').forEach(b => b.onclick = () => { const x = extras[+b.dataset.xm]; x.qty = Math.max(1, x.qty - 1); drawExtras(); total(); });
+  document.querySelectorAll('#extras [data-xp]').forEach(b => b.onclick = () => { const x = extras[+b.dataset.xp]; if (allQty() < MAXALL) x.qty = Math.min(5, x.qty + 1); drawExtras(); total(); });
+  document.querySelectorAll('#extras [data-xd]').forEach(b => b.onclick = () => { extras.splice(+b.dataset.xd, 1); drawExtras(); total(); });
+}
+$('#addSize').onclick = () => { if (allQty() >= MAXALL) return; extras.push({ size: '', qty: 1 }); drawExtras(); total(); const l = document.querySelectorAll('#extras .xsize'); if (l.length) l[l.length - 1].focus(); };
+$('#more').onclick = async () => {
+  $('#more').disabled = true; $('#moreErr').hidden = true;
+  const r = await call({ action: 'more' });
+  if (r.ok && r.token) { location.hash = r.token; location.reload(); return; }
+  $('#moreErr').textContent = r.error || 'Something went wrong. Please try again.'; $('#moreErr').hidden = false; $('#more').disabled = false;
+};
 async function load() {
   if (!/^[A-Za-z0-9]{10,16}$|^[a-f0-9]{48,72}$/.test(token)) return show('bad');
   if (back) show('waiting');
@@ -259,14 +297,16 @@ async function load() {
 $('#qty').onchange = total;
 $('#comboBtn').onclick = () => { uniform = !uniform; $('#err').hidden = true; draw(); };
 $('#minus').onclick = () => { $('#qty').value = String(Math.max(1, Number($('#qty').value) - 1)); total(); };
-$('#plus').onclick = () => { $('#qty').value = String(Math.min(5, Number($('#qty').value) + 1)); total(); };
+$('#plus').onclick = () => { if (allQty() < MAXALL) $('#qty').value = String(Math.min(5, Number($('#qty').value) + 1)); total(); };
 $('#form').onsubmit = async e => {
   e.preventDefault();
   const err = m => { $('#err').textContent = m; $('#err').hidden = false; };
   if (!size) return err(uniform ? 'Choose a polo size.' : 'Choose a size.');
   if (uniform && !usize) return err('Choose a uniform size.');
+  if (extras.some(x => !x.size)) return err('Choose a size for each extra polo, or remove it.');
+  if (allQty() > MAXALL) return err('Up to 10 polos in one order.');
   $('#err').hidden = true; $('#go').disabled = true; $('#go').innerHTML = '<span class="spin"></span>Opening secure payment…';
-  const r = await call({ action: 'checkout', size, qty: Number($('#qty').value), ...(uniform ? { uniform: true, uniform_size: usize } : {}) });
+  const r = await call({ action: 'checkout', size, qty: Number($('#qty').value), ...(extras.length ? { extras } : {}), ...(uniform ? { uniform: true, uniform_size: usize } : {}) });
   if (r.ok && r.url) { location.href = r.url; return; }
   err(r.error || 'Something went wrong. Please try again.'); $('#go').disabled = false; total();
 };

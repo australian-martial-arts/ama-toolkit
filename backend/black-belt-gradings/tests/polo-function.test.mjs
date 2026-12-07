@@ -29,7 +29,9 @@ const db = {
     const q = {
       select() { return q; }, eq(c, v) { f.push(r => r[c] === v); return q; }, maybeSingle() { single = true; return q; },
       update(p) { op = 'update'; payload = p; return q; },
-      then(res) { const d = tables[t].filter(r => f.every(x => x(r)));
+      insert(p) { op = 'insert'; payload = p; return q; },
+      then(res) { if (op === 'insert') { tables[t].push({ order_id: 'n' + tables[t].length, ...payload }); return Promise.resolve({ data: null, error: null }).then(res); }
+        const d = tables[t].filter(r => f.every(x => x(r)));
         if (op === 'update') { d.forEach(r => Object.assign(r, payload)); return Promise.resolve({ data: null, error: null }).then(res); }
         return Promise.resolve({ data: single ? d[0] || null : d, error: null }).then(res); }
     };
@@ -124,6 +126,35 @@ r = await call({ action: 'info', token: T4 });
 ok(r.combo === null, 'when staff turn the combo off, the link doesn\'t offer it');
 r = await call({ action: 'checkout', token: T4, size: 'M', qty: 1, uniform: true, uniform_size: '2' });
 ok(!r.ok && /isn't available/.test(r.error), '...and it can\'t be bought');
+
+console.log('\nMore than one size, and ordering more');
+const T5 = 'f'.repeat(64);
+tables.prep_polo_orders.push({ order_id: 'o5', student_id: 'S2', year: 2026, rank: '3rd Dan', token: T5, size: null, qty: 1, status: 'invited', stripe_session: null });
+const o5 = () => tables.prep_polo_orders.find(o => o.order_id === 'o5');
+calls.length = 0;
+r = await call({ action: 'checkout', token: T5, size: 'M', qty: 3, extras: [{ size: 'L', qty: 1 }] });
+let cm = calls.find(x => x.path === '/v1/checkout/sessions' && x.method === 'POST').body;
+ok(r.ok && cm.get('line_items[0][quantity]') === '3' && cm.get('line_items[0][price_data][product_data][description]') === 'Size M' && cm.get('line_items[1][quantity]') === '1' && cm.get('line_items[1][price_data][product_data][description]') === 'Size L', 'three M and one L go to Stripe as two lines');
+ok(o5().size === '3 M + 1 L' && o5().qty === 4 && JSON.stringify(o5().items) === '[{"size":"M","qty":3},{"size":"L","qty":1}]', 'the order keeps each size and how many');
+r = await call({ action: 'checkout', token: T5, size: 'M', qty: 1, extras: [{ size: 'M', qty: 2 }] });
+ok(r.ok && o5().size === 'M' && o5().qty === 3, 'the same size twice is added together');
+ok(!(await call({ action: 'checkout', token: T5, size: 'M', qty: 1, extras: [{ size: 'XXL', qty: 1 }] })).ok, 'an extra size that isn\'t offered is refused');
+ok(!(await call({ action: 'checkout', token: T5, size: 'M', qty: 5, extras: [{ size: 'L', qty: 5 }, { size: 'S', qty: 1 }] })).ok, 'more than 10 polos is refused');
+Object.assign(tables.prep_polo_settings[0], { combo_on: true });
+calls.length = 0;
+r = await call({ action: 'checkout', token: T5, size: 'M', qty: 2, extras: [{ size: 'L', qty: 1 }], uniform: true, uniform_size: '1' });
+cm = calls.find(x => x.path === '/v1/checkout/sessions' && x.method === 'POST').body;
+ok(r.ok && cm.get('line_items[0][price_data][unit_amount]') === '15000' && cm.get('line_items[1][quantity]') === '1' && cm.get('line_items[1][price_data][product_data][description]') === 'Size M' && cm.get('line_items[2][price_data][product_data][description]') === 'Size L', 'with the combo, one M is in the combo and the rest are extras');
+tables.prep_polo_settings[0].combo_on = false;
+r = await call({ action: 'more', token: T5 });
+ok(r.ok && r.token === T5, 'an unpaid link just carries on with itself');
+o5().status = 'paid';
+r = await call({ action: 'more', token: T5 });
+const kid = tables.prep_polo_orders.find(o => o.parent_id === 'o5');
+ok(r.ok && kid && r.token === kid.token && /^[A-Za-z0-9]{10}$/.test(kid.token) && kid.status === 'invited' && kid.student_id === 'S2' && kid.rank === '3rd Dan', 'a paid link makes a new link for more polos');
+ok((await call({ action: 'more', token: T5 })).token === kid.token && tables.prep_polo_orders.filter(o => o.parent_id === 'o5').length === 1, '...and asking again gives the same new link');
+r = await call({ action: 'info', token: kid.token });
+ok(r.ok && r.status === 'invited' && r.extra === true, 'the new link opens as a fresh order');
 
 console.log('\nOther');
 ok((await handle(new Request('https://x.test/', { method: 'GET' }), db, env, http)).status === 405, 'only POST');
