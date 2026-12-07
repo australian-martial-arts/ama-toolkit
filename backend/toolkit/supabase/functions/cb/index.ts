@@ -4049,6 +4049,11 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (skip && (!skip.until || String(skip.until) >= new Date().toISOString().slice(0, 10))) {
         out.error = (skip.reason || 'Cancelled or on hold') + ': not texted'; out.skipped = true; continue;
       }
+      // Staff marked this entry "don't message" (e.g. graded on another day): never text them about it
+      if (it.entry_id) {
+        const { data: en } = await db.from('cb_entries').select('seq_stopped_why').eq('entry_id', String(it.entry_id)).maybeSingle();
+        if (en && en.seq_stopped_why === 'no_messages') { out.error = 'Marked do not message: not texted'; out.skipped = true; continue; }
+      }
       const phone = phoneE164(m.phone || m.guardian_phone);
       const log = (status, extra = {}) => db.from('cb_messages').insert({ entry_id: it.entry_id || null, member_key: m.member_key, kind, phone: phone || m.phone || null, body: text, status, sent_by: me, ...extra });
       // A double click (or two staff at once) must not send the same text twice: skip it if it went to them in the last 3 minutes
