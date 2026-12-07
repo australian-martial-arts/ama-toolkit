@@ -1108,6 +1108,8 @@ function renderCheckinView(){
 // certificate is handed out (shared, cb_bb_done key 'cert|<grading>'). Fail / Pass on each row; a fail gets no certificate.
 let CERT={q:''};
 function certOrder(gix){
+  if(!BBMODE()){ const bo=p=>{ const i=Object.keys(CURR).indexOf(p.belt_to); return i<0?999:i; };   // coloured belts: belt order, youngest first in each belt
+    return { lines:[], where:{}, ord: STUDENTS.filter(p=>!absentIds.has(p.id)&&p.result!=='retest').sort((a,b)=>bo(a)-bo(b)||(a.age||99)-(b.age||99)||a.name.localeCompare(b.name)) }; }
   const lines=state.groups.filter(g=>lineGrading(g).idx===gix && g.slots.some(v=>v!=null)), where={};
   lines.forEach((g,li)=>{ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
     lay.forEach((id,i)=>{ if(id!=null&&pos[i]) where[id]={li, y:100-pos[i].y, x:100-pos[i].x}; }); });
@@ -1118,11 +1120,11 @@ function renderCertView(){
   const grs=hasGradings()?gradingsPresent().filter(g=>g.time).sort((a,b)=>a.idx-b.idx):[], NUMW=['One','Two','Three','Four','Five','Six'];
   if(state.grading==null && grs.length) state.grading=grs[0].idx;
   const gix=state.grading||0, key='cert|'+gix, done=bbDone(key), {lines,where,ord}=certOrder(gix);
-  const rank=p=>String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1');
+  const rank=p=>BBMODE()?String(p.target||p.belt||'').replace(/(Dan) Black Belt$/,'$1'):String(p.belt_to||p.target||'');
   const ok=ord.filter(p=>p.result!=='fail'), failed=ord.filter(p=>p.result==='fail'), isD=p=>done.has(id2entry[p.id]);
   const left=ok.filter(p=>!isD(p)), cur=left[0], nxt=left[1];
   const q=CERT.q.trim().toLowerCase(), shown=ord.filter(p=>!q||p.name.toLowerCase().includes(q));
-  const lineOf=p=>{ const g=lines[(where[p.id]||{}).li]; return g?lineName(g):''; };
+  const lineOf=p=>{ if(!BBMODE()){ const g=state.groups[groupOf(p.id)]; return g?lineName(g):''; } const g=lines[(where[p.id]||{}).li]; return g?lineName(g):''; };
   const focused=document.activeElement&&document.activeElement.id==='ctQ', pos=focused?document.activeElement.selectionStart:null;
   sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===gix?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}
     <div class="cv-top"><h2>Certificates${grs.length>1?' · Grading '+(NUMW[gix]||gix+1):''}</h2><span class="cv-n">${ok.filter(isD).length} of ${ok.length} handed out${failed.length?` · ${failed.length} failed`:''}</span>
@@ -1236,7 +1238,7 @@ function canSwitchView(){ return state.baseRole==='admin'||state.baseRole==='sup
 function renderSwitch(){
   const sw=$('#viewSwitch'), note=$('#viewAsNote'), can=canSwitchView();
   sw.hidden=!can; if(!can){ note.hidden=true; return; }
-  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Check-in'}].concat(BBMODE()?[{v:'certs',label:'Certificates'}]:[]);
+  const mine=mineRole(), opts=[{v:mine,label:'My view'},{v:'sarah',label:'Sarah'},{v:'master',label:'Master'},{v:'staff',label:'Check-in'}].concat([{v:'certs',label:'Certificates'}]);
   sw.innerHTML=opts.map(o=>`<button data-v="${o.v}" class="${state.role===o.v?'on':''}">${o.label}</button>`).join('');
   $$('#viewSwitch button').forEach(b=>b.onclick=()=>applyView(b.dataset.v));
   if(state.role===mine){ note.hidden=true; } else { note.hidden=false; note.textContent='Viewing as '+(VIEW_LABELS[state.role]||state.role); }
@@ -1459,7 +1461,7 @@ function render(){
     $('#currPanel').innerHTML = cu?COMPONENTS.map(comp=>{const items=(cu.cats||{})[comp]||[]; return items.length?`<div class="cp-sec"><div class="cp-h">${comp}</div>${items.map((it,ix)=>{const k=saidKey(belt,comp,ix),done=mc&&said.has(k); return `<div class="cp-it ${mc?'say':''} ${done?'done':''}"${mc?` data-say="${k}"`:''}>${mc?'<span class="sk"></span>':''}<span>${it}</span></div>`;}).join('')}</div>`:'';}).join(''):'<div class="cp-it" style="color:var(--ink-3)">No curriculum for this group.</div>';
     if(mc) $$('#currPanel .cp-it.say').forEach(el=>el.onclick=()=>{ const k=el.dataset.say; said.has(k)?said.delete(k):said.add(k); render(); });
   }
-  { const cb=$('#certBtn'); if(cb){ cb.hidden=state.role==='signin'||!STUDENTS.length; cb.onclick=openCerts; } }
+  { const cb=$('#certBtn'); if(cb){ cb.hidden=state.role==='signin'||!STUDENTS.length; cb.onclick=()=>{ if(canSwitchView()) applyView(state.role==='certs'?mineRole():'certs'); else openCerts(); }; cb.textContent=state.role==='certs'?'‹ Back':'Certificates'; } }
   { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; if(msgTeam()) mb.textContent='✉ Message'; } }
   refreshPresent();   // keep the Present overlay (layout + moves) in step with every state change
 }
@@ -2274,7 +2276,7 @@ async function bbLeadPull(){ if(bbIsLead()||!DAYID) return false; let r; try{ r=
 let BBDONE={_day:null,m:{}}, BBDONE_PEND=0, BBDONE_LAST=0;
 function bbDone(key){ if(BBDONE._day!==DAYID) BBDONE={_day:DAYID,m:{}}; return BBDONE.m[key]||(BBDONE.m[key]=new Set()); }
 async function bbDoneSend(key,e,on){ if(!DAYID) return; BBDONE_PEND++; try{ await sb.rpc('cb_bb_done_set',{p_day:DAYID,p_key:key,p_entry:e,p_on:on}); }catch(er){} finally{ BBDONE_PEND--; BBDONE_LAST=Date.now(); } }
-async function bbDonePull(){ if(!DAYID||!BBMODE()||BBDONE_PEND||Date.now()-BBDONE_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_done_get',{p_day:DAYID}); }catch(e){ return false; }
+async function bbDonePull(){ if(!DAYID||BBDONE_PEND||Date.now()-BBDONE_LAST<1500) return false; let r; try{ r=await sb.rpc('cb_bb_done_get',{p_day:DAYID}); }catch(e){ return false; }
   if(!r||r.error||!r.data||BBDONE_PEND) return false; const before=JSON.stringify(Object.entries(BBDONE.m).map(([k,v])=>[k,[...v].sort()]).filter(x=>x[1].length).sort());
   BBDONE={_day:DAYID,m:{}}; for(const k in r.data) BBDONE.m[k]=new Set(r.data[k]);
   return JSON.stringify(Object.entries(BBDONE.m).map(([k,v])=>[k,[...v].sort()]).filter(x=>x[1].length).sort())!==before; }
@@ -2556,6 +2558,19 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   // belt-specific curriculum first (one column per belt), then the shared round sections (Pad/Free/Group/Board Sparring) once for the whole group
   const currMax=cbCurrMax(g), shared=cbSharedSections(g);
   let mid;
+  // kick combo (a "Combination Move" step, e.g. Red Three going for Cho Dan Bo): one at a time in floor order, front row first, left to right as you look at them.
+  // Drag dots on the floor to change the order. Tap the name when they've done it (shared, cb_bb_done key 98|<group>).
+  const comboP=parts.filter(p=>{ const m=p.moves[cbpMove]; return m&&!m.none&&!m.all&&/combination move/i.test(m.text||''); });
+  if(comboP.length && !(cbpMove>=currMax && shared.length)){
+    const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows).map(q=>({x:100-q.x,y:100-q.y}));
+    const cbs=new Set(comboP.map(p=>p.belt)), ppl=lay.map((id,i)=>({p:id!=null?byId(id):null,...(pos[i]||{x:0,y:0})})).filter(o=>o.p&&!absentIds.has(o.p.id)&&cbs.has(o.p.belt))
+      .sort((a,b)=>Math.round(b.y/8)-Math.round(a.y/8)||a.x-b.x).map(o=>o.p);
+    const key='98|'+cbpGi, D=bbDone(key), left=ppl.filter(p=>!D.has(id2entry[p.id])), cur=left[0], nxt=left[1], m0=comboP[0].moves[cbpMove];
+    mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(comboP.map(p=>p.belt).join(' + '))} · Kick combo</div><div class="pz-head">${esc(m0.text)}</div>
+      ${cur?`<button class="cbc-now" data-cbc="${cur.id}" style="display:block;width:100%;margin:10px 0;padding:18px;border-radius:16px;border:0;background:var(--gold,#e8c766);color:#111;cursor:pointer;text-align:center"><small style="display:block;font-size:16px;opacity:.75">Up now</small><b style="display:block;font-size:clamp(34px,5vw,64px);line-height:1.1">${esc(cur.name)}</b><em style="font-size:15px">Tap when done ✓</em></button>${nxt?`<div style="font-size:22px;margin-bottom:10px">Next: <b>${esc(nxt.name)}</b></div>`:''}`:`<div class="pz-move done" style="font-size:34px">✓ Everyone has done their combo</div>`}
+      <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${ppl.map((p,i)=>{ const d=D.has(id2entry[p.id]); return `<button data-cbc="${p.id}" style="border:1px solid #2f3b32;border-radius:999px;padding:6px 12px;font:inherit;font-size:15px;cursor:pointer;background:${d?'#1a7a4c':'transparent'};color:${d?'#fff':'inherit'};${cur&&cur.id===p.id?'outline:3px solid var(--gold,#e8c766)':''}">${i+1}. ${esc(p.name)}${d?' ✓':''}</button>`; }).join('')}</div>
+      <div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div><div class="pz-next-lbl">Order: front row first, left to right. Drag on the floor to change it.</div></div></div>`;
+  } else
   if(cbpMove>=currMax && shared.length){ const sec=shared[Math.min(cbpMove-currMax, shared.length-1)];
     mid=`<div class="pz-mid"><div class="pz-belt"><div class="pz-bname">${esc(beltsOf(g).join(' + '))}</div><div class="pz-head">${esc(sec.comp)}</div><div class="pz-move" style="font-size:${mvSize(sec.text)}">${esc(sec.text)}</div><div class="pz-count">${cbpMove+1} / ${max}</div><div class="pz-bar"><i style="width:${Math.round((cbpMove+1)/max*100)}%"></i></div><div class="pz-next-lbl">Whole group together</div></div></div>`;
   } else if(parts.length && parts.every(p=>{ const m=p.moves[cbpMove]; return m && (m.section||m.none); }) && parts.some(p=>p.moves[cbpMove].section)){
@@ -2580,6 +2595,7 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const tog=(b,c,i)=>{ const k=saidKey(b,c,+i); said.has(k)?said.delete(k):said.add(k); renderCbPresent(); };
   el.querySelectorAll('.pz-belt[data-ix]').forEach(p=>p.onclick=()=>tog(p.dataset.belt,p.dataset.comp,p.dataset.ix));   // single-move cards: tap anywhere
   el.querySelectorAll('.pz-row[data-ix]').forEach(r=>r.onclick=e=>{ e.stopPropagation(); tog(r.dataset.belt,r.dataset.comp,r.dataset.ix); });   // show-all cards: tap each step
+  el.querySelectorAll('[data-cbc]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const id=+b.dataset.cbc, en=id2entry[id]; if(!en) return; const key='98|'+cbpGi, D=bbDone(key), on=!D.has(en); on?D.add(en):D.delete(en); bbDoneSend(key,en,on); renderCbPresent(); });
   const cbFloor=el.querySelector('#cbFloor'); if(cbFloor && !BBMODE()) wireFloor(cbpGi, g, cbFloor);   // drag to move + tap a dot for the profile / BBC invite
   cbFitList(el);
 }
