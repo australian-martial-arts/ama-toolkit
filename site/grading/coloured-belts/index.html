@@ -2208,17 +2208,17 @@ function cantMakeBadge() {
   const n = cantMakeRows().length; el.hidden = !n; el.textContent = n || '';
 }
 // ===================== Certificates: everyone on a grading day, to write or print certificates. Switch: age order (youngest first) =====================
-let CERTF = { day: '', age: (() => { try { return localStorage.getItem('cb_cert_age') === '1'; } catch (e) { return false; } })() };
+let CERTF = { day: '', age: (() => { try { return localStorage.getItem('cb_cert_age2') !== '0'; } catch (e) { return true; } })() };
 function certRows(dayId) {
   return entriesOf(dayId).filter(e => !String(e.member_key).startsWith('test:') && !e.cant_make_at && e.result !== 'fail' && e.result !== 'retest' && (e.booked_at || e.paid || e.result))
     .map(e => ({ e, s: student(e.member_key) }));
 }
 function certSorted(rows) {
   const by = (a, b) => a.e.full_name.localeCompare(b.e.full_name);
-  if (CERTF.age) return rows.slice().sort((a, b) => { const x = yrs(a.s), y = yrs(b.s); const da = a.s && a.s.date_of_birth, db = b.s && b.s.date_of_birth;
+  const ageCmp = (a, b) => { const da = a.s && a.s.date_of_birth ? String(a.s.date_of_birth).slice(0, 10) : '', db = b.s && b.s.date_of_birth ? String(b.s.date_of_birth).slice(0, 10) : '';
     if (da && db && da !== db) return db.localeCompare(da);   // later birthday = younger
-    return (x == null) - (y == null) || (x != null && y != null ? x - y : 0) || by(a, b); });
-  return rows.slice().sort((a, b) => (beltOf(a.e.belt_to).sort || 0) - (beltOf(b.e.belt_to).sort || 0) || by(a, b));
+    const x = yrs(a.s), y = yrs(b.s); return (x == null) - (y == null) || (x != null && y != null ? x - y : 0); };
+  return rows.slice().sort((a, b) => (beltOf(a.e.belt_to).sort || 0) - (beltOf(b.e.belt_to).sort || 0) || (CERTF.age ? ageCmp(a, b) : 0) || by(a, b));
 }
 function renderCerts() {
   const v = $('#view-certs');
@@ -2230,12 +2230,12 @@ function renderCerts() {
       <div class="row" style="gap:8px"><button class="btn sm" id="certPrint" ${rows.length ? '' : 'disabled'}>Print</button><button class="btn sm" id="certCsv" ${rows.length ? '' : 'disabled'}>CSV</button></div></div>
     <div class="row" style="gap:10px;flex-wrap:wrap;align-items:center;margin:4px 0 12px">
       <select id="certDay" aria-label="Grading day" style="flex:1 1 260px">${days.map(x => `<option value="${esc(x.day_id)}"${x.day_id === CERTF.day ? ' selected' : ''}>${esc(fmtDate(x.grading_date))}${x.start_time ? ' ' + esc(fmtTime(x.start_time)) : ''} &mdash; ${esc(schoolLabel(x.location))}, ${esc(beltsText(x))} (${certRows(x.day_id).length})</option>`).join('')}</select>
-      <label class="check" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="certAge" ${CERTF.age ? 'checked' : ''}> Age order (youngest first)</label>
+      <label class="check" style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="certAge" ${CERTF.age ? 'checked' : ''}> Youngest first in each belt</label>
     </div>
     ${rows.length ? `<ul class="list">${rows.map((r, i) => `<li><div class="item" style="${beltVar(r.e.belt_to)}"><div class="main"><div class="name">${i + 1}. ${esc(r.e.full_name)}</div>
       <div class="meta">${esc(short(r.e.belt_from))} to <b>${esc(short(toText(r.e)))}</b> · ${esc(r.s ? ageText(r.s) : 'Age not in EFC')}${r.e.result === 'pass' ? ' · Passed' : ''}</div></div></div></li>`).join('')}</ul>` : '<p class="empty">No one booked on this grading yet.</p>'}`;
   $('#certDay').onchange = e => { CERTF.day = e.target.value; renderCerts(); };
-  $('#certAge').onchange = e => { CERTF.age = e.target.checked; try { localStorage.setItem('cb_cert_age', CERTF.age ? '1' : '0'); } catch (er) {} renderCerts(); };
+  $('#certAge').onchange = e => { CERTF.age = e.target.checked; try { localStorage.setItem('cb_cert_age2', CERTF.age ? '1' : '0'); } catch (er) {} renderCerts(); };
   const when = `${fmtDate(d.grading_date)}${d.start_time ? ' ' + fmtTime(d.start_time) : ''}, ${schoolLabel(d.location)}`;
   $('#certCsv').onclick = () => {
     const out = [['#', 'Name', 'From', 'Grading to', 'Age', 'Date', 'School']].concat(rows.map((r, i) => [i + 1, r.e.full_name, r.e.belt_from, toText(r.e), r.s && yrs(r.s) != null ? yrs(r.s) : '', d.grading_date, schoolLabel(d.location)]));
@@ -2245,7 +2245,7 @@ function renderCerts() {
   $('#certPrint').onclick = () => {
     const w = window.open('', '_blank'); if (!w) return toast('Allow pop-ups to print.');
     w.document.write(`<html><head><title>Certificates ${esc(d.grading_date)}</title><style>body{font-family:Arial;padding:24px}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555;font-size:13px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}</style></head><body>
-      <h1>Certificates — ${esc(when)}</h1><p>${CERTF.age ? 'Age order, youngest first' : 'Belt order'} · ${rows.length} students</p>
+      <h1>Certificates — ${esc(when)}</h1><p>${CERTF.age ? 'Belt order, youngest first in each belt' : 'Belt order'} · ${rows.length} students</p>
       <table><thead><tr><th>#</th><th>Name</th><th>Grading to</th><th>Age</th><th>Done</th></tr></thead><tbody>
       ${rows.map((r, i) => `<tr><td>${i + 1}</td><td>${esc(r.e.full_name)}</td><td>${esc(toText(r.e))}</td><td>${r.s && yrs(r.s) != null ? yrs(r.s) : ''}</td><td>&nbsp;</td></tr>`).join('')}
       </tbody></table></body></html>`);

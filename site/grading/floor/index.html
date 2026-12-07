@@ -2813,22 +2813,22 @@ async function pushAsk(){
 }
 // ---- Certificates: everyone on this grading (not failed), numbered, belt order or age order (youngest first); print ----
 function openCerts(){ document.querySelectorAll('.cert-ov').forEach(x=>x.remove());
-  let age=false; try{ age=localStorage.getItem('cb_floor_cert_age')==='1'; }catch(e){}
+  let age=true; try{ age=localStorage.getItem('cb_floor_cert_age2')!=='0'; }catch(e){}
   const o=document.createElement('div'); o.className='cert-ov';
   o.style.cssText='position:fixed;inset:0;z-index:20005;background:var(--bg,#fff);color:var(--ink,#1c1c1c);overflow:auto;font-family:inherit';
   const rows=()=>{ const list=STUDENTS.filter(s=>s.result!=='fail'&&s.result!=='retest');
     const bo=s=>{ const i=Object.keys(CURR||{}).indexOf(s.belt_to); return i<0?999:i; };
-    return list.slice().sort(age?((a,b)=>(a.age||999)-(b.age||999)||a.name.localeCompare(b.name)):((a,b)=>bo(a)-bo(b)||a.name.localeCompare(b.name))); };
+    return list.slice().sort((a,b)=>bo(a)-bo(b)||(age?((a.age||999)-(b.age||999)):0)||a.name.localeCompare(b.name)); };
   const draw=()=>{ const r=rows();
     o.innerHTML=`<div style="max-width:900px;margin:0 auto;padding:18px 16px 40px">
       <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><h2 style="margin:0;flex:1">Certificates <span style="font-weight:400;opacity:.6;font-size:.7em">${r.length} students</span></h2>
-        <label style="display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer;padding:8px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px"><input type="checkbox" class="ca" ${age?'checked':''} style="width:20px;height:20px"> Age order (youngest first)</label>
+        <label style="display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer;padding:8px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px"><input type="checkbox" class="ca" ${age?'checked':''} style="width:20px;height:20px"> Youngest first in each belt</label>
         <button class="pill cp">Print</button><button class="pill cx">Close</button></div>
       <table style="width:100%;border-collapse:collapse;font-size:17px">${r.map((s,i)=>`<tr style="border-bottom:1px solid var(--line,#e5e5e5);${absentIds.has(s.id)?'opacity:.45':''}"><td style="padding:10px 6px;width:44px;opacity:.6">${i+1}</td><td style="padding:10px 6px;font-weight:700">${esc(s.name)}</td><td style="padding:10px 6px">${esc(s.target||s.belt_to)}</td><td style="padding:10px 6px;white-space:nowrap">${s.age?s.age+' yrs':''}</td><td style="padding:10px 6px;font-size:13px">${absentIds.has(s.id)?'Not here':s.result==='pass'?'Passed':''}</td></tr>`).join('')}</table></div>`;
-    o.querySelector('.ca').onchange=e=>{ age=e.target.checked; try{ localStorage.setItem('cb_floor_cert_age',age?'1':'0'); }catch(er){} draw(); };
+    o.querySelector('.ca').onchange=e=>{ age=e.target.checked; try{ localStorage.setItem('cb_floor_cert_age2',age?'1':'0'); }catch(er){} draw(); };
     o.querySelector('.cx').onclick=()=>o.remove();
     o.querySelector('.cp').onclick=()=>{ const w=window.open('','_blank'); if(!w) return toast('Allow pop-ups to print.',3000);
-      w.document.write(`<html><head><title>Certificates</title><style>body{font-family:Arial;padding:24px}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555;font-size:13px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}</style></head><body><h1>Certificates</h1><p>${age?'Age order, youngest first':'Belt order'} · ${r.length} students</p><table><thead><tr><th>#</th><th>Name</th><th>Grading to</th><th>Age</th><th>Done</th></tr></thead><tbody>${r.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.target||s.belt_to)}</td><td>${s.age||''}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table></body></html>`);
+      w.document.write(`<html><head><title>Certificates</title><style>body{font-family:Arial;padding:24px}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555;font-size:13px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}</style></head><body><h1>Certificates</h1><p>${age?'Belt order, youngest first in each belt':'Belt order'} · ${r.length} students</p><table><thead><tr><th>#</th><th>Name</th><th>Grading to</th><th>Age</th><th>Done</th></tr></thead><tbody>${r.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.target||s.belt_to)}</td><td>${s.age||''}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table></body></html>`);
       w.document.close(); w.focus(); w.print(); };
   };
   draw(); document.body.appendChild(o); }
