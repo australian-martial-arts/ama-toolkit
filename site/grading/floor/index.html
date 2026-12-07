@@ -832,7 +832,10 @@ const packageOf=n=>n>=5?'Unlimited':n+'× / week';   // package = how many class
 function floorName(s){ const fn=s.name.split(' ')[0]; if(STUDENTS.filter(x=>x.name.split(' ')[0]===fn).length>1){ const li=(s.name.split(' ')[1]||'')[0]; return fn+(li?' '+li:''); } return fn; }
 const CONES={Yellow:'#f2c200',Green:'#2e9d4c',Red:'#d93025',Blue:'#1e6fd9',Orange:'#f28c28',Purple:'#7b3fb5',Pink:'#e85a9a',White:'#eeeeee'};   // cone colours on the floor (group opts.cc)
 // where to go, for sign-in: "Line 1 · Yellow cone" (coloured belt days; black belt days keep their line names)
-const lineCone=g=>{ if(!g) return ''; if(BBMODE()) return lineName(g); const i=state.groups.indexOf(g); return `Line ${i+1}${g.cc?' · '+g.cc+' cone':''}`; };
+// a student's line = their column in the group, numbered 1, 2, 3... left to right as the instructors look at them (front of the room)
+function lineNum(g,sid){ if(!g||!g.spots) return null; const pos=slotPos(g,g.spots,g.rows), lay=layoutFor(g), i=lay.indexOf(sid); if(i<0||!pos[i]) return null;
+  const cols=[...new Set(pos.map(p=>Math.round(100-p.x)))].sort((a,b)=>a-b); return cols.indexOf(Math.round(100-pos[i].x))+1; }
+const lineCone=(g,sid)=>{ if(!g) return ''; if(BBMODE()) return lineName(g); const n=sid!=null?lineNum(g,sid):null; return [g.cc?g.cc+' cone':lineName(g), n?'Line '+n:''].filter(Boolean).join(' · '); };
 const coneSt=g=>g&&g.cc&&CONES[g.cc]?`background:${CONES[g.cc]};color:${/Yellow|White/.test(g.cc)?'#222':'#fff'}`:`background:${g&&g.belt?beltC(g.belt):'var(--ink)'}`;
 const beltC=b=>(BELTS[b]||(/dan|black/i.test(b||'')?{c:'#1c1c1c'}:{c:'#999'})).c;
 const beltR=b=>(BELTS[b]||{r:0}).r;
@@ -1033,8 +1036,8 @@ function renderKiosk(){
     k.innerHTML=`<div class="ki-wrap done"><div class="ki-card">
       <div class="ki-check"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3"><path d="M5 12l5 5L20 6"/></svg></div>
       <div class="ki-name">${s.name}</div><div class="ki-msg">You're checked in</div>
-      ${g?`<div class="ki-group" style="--bc:${g.belt?beltC(g.belt):'var(--accent)'}"><div class="ki-cone"${g.cc?` style="${coneSt(g)}"`:''}>${BBMODE()?g.cone:gi+1}</div><div class="ki-gi"><b>${kgr?`Grading ${kgr.num} · `:''}${BBMODE()?esc(lineName(g)):esc(lineCone(g))}</b><span>${kgr&&kgr.label?esc(kgr.label)+' · ':''}${g.name}</span></div></div>
-        <div class="ki-find">${kgr?`You're in <b>Grading ${kgr.num}</b>${kgr.label?` (${esc(kgr.label)})`:''} — head to <b>${esc(lineName(g))}</b> and line up there`:BBMODE()?`Head to <b>${esc(lineName(g))}</b> and line up there`:`Go to <b>Line ${gi+1}</b>${g.cc?` at the <b>${g.cc.toLowerCase()} cone</b>`:''} and wait there`}</div>`:`<div class="ki-find">Please see a staff member for your group.</div>`}
+      ${g?`<div class="ki-group" style="--bc:${g.belt?beltC(g.belt):'var(--accent)'}"><div class="ki-cone"${g.cc?` style="${coneSt(g)}"`:''}>${BBMODE()?g.cone:(lineNum(g,s&&s.id)||g.cone)}</div><div class="ki-gi"><b>${kgr?`Grading ${kgr.num} · `:''}${BBMODE()?esc(lineName(g)):esc(lineCone(g,s&&s.id))}</b><span>${kgr&&kgr.label?esc(kgr.label)+' · ':''}${g.name}</span></div></div>
+        <div class="ki-find">${kgr?`You're in <b>Grading ${kgr.num}</b>${kgr.label?` (${esc(kgr.label)})`:''} — head to <b>${esc(lineName(g))}</b> and line up there`:BBMODE()?`Head to <b>${esc(lineName(g))}</b> and line up there`:(n=>`Go to the <b>${g.cc?g.cc.toLowerCase()+' cone':esc(lineName(g))}</b>${n?` and sit in <b>line ${n}</b>`:' and wait there'}`)(lineNum(g,s&&s.id))}</div>`:`<div class="ki-find">Please see a staff member for your group.</div>`}
       ${(()=>{ const sib=siblingsOf(s); if(!sib.length) return '';
         return `<div class="ki-fam"><div class="ki-fh">Checking in family too?</div>${sib.map(x=>{ const here=!absentIds.has(x.id);
           return `<button class="ki-fb${here?' on':''}" data-also="${x.id}" ${here?'disabled':''}><span class="ki-av" style="background:${beltC(x.belt)}${phS(x)}">${initials(x.name)}</span><b>${esc(x.name.split(' ')[0])}</b><span>${here?'Checked in ✓':'Check in ›'}</span></button>`; }).join('')}</div>`; })()}
@@ -1086,7 +1089,7 @@ function renderCheckinView(){
   const q=CV.q.trim().toLowerCase();
   const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
   const canAdd=state.baseRole==='admin'||state.baseRole==='super';
-  const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?lineCone(g):'No '+gword().toLowerCase()+' yet'; };
+  const grpOf=s=>{ const gi=groupOf(s.id), g=state.groups[gi]; return g?lineCone(g,s.id):'No '+gword().toLowerCase()+' yet'; };
   const focused=document.activeElement&&document.activeElement.id==='cvQ', pos=focused?document.activeElement.selectionStart:null;
   sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===state.grading?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}<div class="cv-top"><h2>Check-in${grs.length>1&&state.grading!=null?' · Grading '+(NUMW[state.grading]||state.grading+1):''}</h2><span class="cv-n">${here} of ${all.length} here</span>
       <input class="inp" id="cvQ" type="search" placeholder="Find a name" value="${esc(CV.q)}" autocomplete="off">
@@ -1434,7 +1437,8 @@ function render(){
     const pos=flip ? pos0.map(p=>({...p,x:100-p.x,y:100-p.y})) : pos0, cw=crowding(pos);
     floor.className='floor'+(g.status==='current'?' live':g.status==='past'?' past':'')+(cw.crowd?' crowd':'');
     const mLive = (role==='master' || (role==='sarah' && BBMODE())) && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
-    floor.innerHTML=(flip?'<div class="instr front-bot">Front · instructors (you)</div>':'<div class="instr">Front · instructors</div>')+pos.map((p,i0)=>{
+    const colLbl=BBMODE()?'':(xs=>xs.map(x=>`<div class="instr" style="${flip?'top:4px':'top:auto;bottom:4px'};left:${x}%;transform:translateX(-50%);font-size:15px;font-weight:800;opacity:.85">${[...xs].sort((a,b)=>flip?a-b:b-a).indexOf(x)+1}</div>`).join(''))([...new Set(pos.map(p=>Math.round(p.x)))]);   // line numbers: 1 on the instructors' left
+    floor.innerHTML=colLbl+(flip?'<div class="instr front-bot">Front · instructors (you)</div>':'<div class="instr">Front · instructors</div>')+pos.map((p,i0)=>{
       const i=aLive ? lay.indexOf(hereIds[i0]) : i0, s=byId(aLive ? hereIds[i0] : lay[i]);
       if(!s || ((mLive || role==='admin' || role==='super') && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%">
