@@ -674,6 +674,7 @@ body.stand .stand-tag{display:inline}
   <button class="pill" id="rsLiveBtn" title="Live run sheet — step through the grading" hidden>▶ Run sheet</button>
   <button class="pill" id="msgSarahBtn" title="Send Sarah a quick message (pops up on her screen)" hidden>✉ Sarah</button>
   <button class="pill" id="cbPresentBtn" title="Present the selected group's curriculum on the big screen" hidden>▶ Present</button>
+  <button class="pill" id="certBtn" title="Certificates: everyone on this grading, in belt or age order" hidden>Certificates</button>
   <button class="pill" id="rsBtn" title="Runsheet — printable running order" hidden>Print</button>
   <button class="icon-btn" id="gearBtn" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13.5a7.8 7.8 0 0 0 0-3l1.8-1.4-1.9-3.3-2.2.9a7.6 7.6 0 0 0-2.6-1.5L13.9 2h-3.8l-.3 2.4a7.6 7.6 0 0 0-2.6 1.5l-2.2-.9L3.1 8.3 4.9 9.7a7.8 7.8 0 0 0 0 3l-1.8 1.4 1.9 3.3 2.2-.9a7.6 7.6 0 0 0 2.6 1.5l.3 2.4h3.8l.3-2.4a7.6 7.6 0 0 0 2.6-1.5l2.2.9 1.9-3.3z"/></svg></button>
 </div></div>
@@ -1458,6 +1459,7 @@ function render(){
     $('#currPanel').innerHTML = cu?COMPONENTS.map(comp=>{const items=(cu.cats||{})[comp]||[]; return items.length?`<div class="cp-sec"><div class="cp-h">${comp}</div>${items.map((it,ix)=>{const k=saidKey(belt,comp,ix),done=mc&&said.has(k); return `<div class="cp-it ${mc?'say':''} ${done?'done':''}"${mc?` data-say="${k}"`:''}>${mc?'<span class="sk"></span>':''}<span>${it}</span></div>`;}).join('')}</div>`:'';}).join(''):'<div class="cp-it" style="color:var(--ink-3)">No curriculum for this group.</div>';
     if(mc) $$('#currPanel .cp-it.say').forEach(el=>el.onclick=()=>{ const k=el.dataset.say; said.has(k)?said.delete(k):said.add(k); render(); });
   }
+  { const cb=$('#certBtn'); if(cb){ cb.hidden=state.role==='signin'||!STUDENTS.length; cb.onclick=openCerts; } }
   { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; if(msgTeam()) mb.textContent='✉ Message'; } }
   refreshPresent();   // keep the Present overlay (layout + moves) in step with every state change
 }
@@ -2796,14 +2798,40 @@ async function pushAsk(){
     if(Notification.permission==='granted'){ try{ await pushSubscribe(); }catch(e){} return; }   // already allowed: make sure this device is saved
     if(document.getElementById('pushAsk')) return;
     const b=document.createElement('div'); b.id='pushAsk';
-    b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20020;background:#1c1c1c;color:#fff;border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:94vw;font:15px system-ui,sans-serif';
-    b.innerHTML='<span>Get a phone notification when someone sends you a message?</span><button style="background:#1a7a4c;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:600 15px inherit;cursor:pointer">Turn on</button><button style="background:none;color:#bbb;border:0;font:15px inherit;cursor:pointer">Not now</button>';
+    b.style.cssText='position:fixed;inset:0;z-index:2147482000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:20px;font-family:system-ui,sans-serif';
+    b.innerHTML='<div style="background:#fff;color:#1c1c1c;border-radius:22px;padding:34px 28px;max-width:560px;width:100%;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.4)">'
+      +'<div style="font-size:64px;line-height:1">&#128276;</div>'
+      +'<div style="font:800 clamp(28px,5vw,40px)/1.15 system-ui,sans-serif;margin:14px 0 10px">Tate says to accept these</div>'
+      +'<div style="font-size:19px;line-height:1.45;color:#444;margin-bottom:24px">Turn on notifications so messages from the floor reach your phone, even when this screen is closed. Tap the button, then tap <b>Allow</b>.</div>'
+      +'<button style="width:100%;background:#1a7a4c;color:#fff;border:0;border-radius:14px;padding:20px;font:800 24px system-ui,sans-serif;cursor:pointer">Turn on notifications</button>'
+      +'<button style="margin-top:14px;background:none;color:#888;border:0;font:16px system-ui,sans-serif;cursor:pointer">Not now</button></div>';
     const [on,no]=b.querySelectorAll('button');
-    on.onclick=async()=>{ on.disabled=true; try{ const ok=await pushSubscribe(); b.remove(); toast(ok?'Notifications are on for this device.':'Notifications were not allowed.',3000); }catch(e){ on.disabled=false; toast('Could not turn on notifications: '+(e.message||e),5000); } };
+    on.onclick=async()=>{ on.disabled=true; on.textContent='Turning on…'; try{ const ok=await pushSubscribe(); b.remove(); toast(ok?'Notifications are on for this device.':'Notifications were not allowed.',3000); }catch(e){ on.disabled=false; on.textContent='Turn on notifications'; toast('Could not turn on notifications: '+(e.message||e),5000); } };
     no.onclick=()=>b.remove();
     document.body.appendChild(b);
   }catch(e){}
 }
+// ---- Certificates: everyone on this grading (not failed), numbered, belt order or age order (youngest first); print ----
+function openCerts(){ document.querySelectorAll('.cert-ov').forEach(x=>x.remove());
+  let age=false; try{ age=localStorage.getItem('cb_floor_cert_age')==='1'; }catch(e){}
+  const o=document.createElement('div'); o.className='cert-ov';
+  o.style.cssText='position:fixed;inset:0;z-index:20005;background:var(--bg,#fff);color:var(--ink,#1c1c1c);overflow:auto;font-family:inherit';
+  const rows=()=>{ const list=STUDENTS.filter(s=>s.result!=='fail'&&s.result!=='retest');
+    const bo=s=>{ const i=Object.keys(CURR||{}).indexOf(s.belt_to); return i<0?999:i; };
+    return list.slice().sort(age?((a,b)=>(a.age||999)-(b.age||999)||a.name.localeCompare(b.name)):((a,b)=>bo(a)-bo(b)||a.name.localeCompare(b.name))); };
+  const draw=()=>{ const r=rows();
+    o.innerHTML=`<div style="max-width:900px;margin:0 auto;padding:18px 16px 40px">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px"><h2 style="margin:0;flex:1">Certificates <span style="font-weight:400;opacity:.6;font-size:.7em">${r.length} students</span></h2>
+        <label style="display:flex;gap:8px;align-items:center;font-size:16px;cursor:pointer;padding:8px 12px;border:1.5px solid var(--line,#ddd);border-radius:10px"><input type="checkbox" class="ca" ${age?'checked':''} style="width:20px;height:20px"> Age order (youngest first)</label>
+        <button class="pill cp">Print</button><button class="pill cx">Close</button></div>
+      <table style="width:100%;border-collapse:collapse;font-size:17px">${r.map((s,i)=>`<tr style="border-bottom:1px solid var(--line,#e5e5e5);${absentIds.has(s.id)?'opacity:.45':''}"><td style="padding:10px 6px;width:44px;opacity:.6">${i+1}</td><td style="padding:10px 6px;font-weight:700">${esc(s.name)}</td><td style="padding:10px 6px">${esc(s.target||s.belt_to)}</td><td style="padding:10px 6px;white-space:nowrap">${s.age?s.age+' yrs':''}</td><td style="padding:10px 6px;font-size:13px">${absentIds.has(s.id)?'Not here':s.result==='pass'?'Passed':''}</td></tr>`).join('')}</table></div>`;
+    o.querySelector('.ca').onchange=e=>{ age=e.target.checked; try{ localStorage.setItem('cb_floor_cert_age',age?'1':'0'); }catch(er){} draw(); };
+    o.querySelector('.cx').onclick=()=>o.remove();
+    o.querySelector('.cp').onclick=()=>{ const w=window.open('','_blank'); if(!w) return toast('Allow pop-ups to print.',3000);
+      w.document.write(`<html><head><title>Certificates</title><style>body{font-family:Arial;padding:24px}h1{font-size:18px;margin:0 0 4px}p{margin:0 0 14px;color:#555;font-size:13px}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:6px 8px;text-align:left;font-size:13px}</style></head><body><h1>Certificates</h1><p>${age?'Age order, youngest first':'Belt order'} · ${r.length} students</p><table><thead><tr><th>#</th><th>Name</th><th>Grading to</th><th>Age</th><th>Done</th></tr></thead><tbody>${r.map((s,i)=>`<tr><td>${i+1}</td><td>${esc(s.name)}</td><td>${esc(s.target||s.belt_to)}</td><td>${s.age||''}</td><td>&nbsp;</td></tr>`).join('')}</tbody></table></body></html>`);
+      w.document.close(); w.focus(); w.print(); };
+  };
+  draw(); document.body.appendChild(o); }
 // ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
 const canMsgSarah=()=>(!isSarah()||msgTeam())&&state.role!=='signin'&&state.role!=='staff';
 // Tate can message Sarah, Hakan or Mark (signed "Tate"); everyone else messages Sarah
