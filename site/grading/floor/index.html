@@ -2931,7 +2931,7 @@ async function ctlCheck() { if (!DAYID || isTate() || Date.now() - lastCtlCheck 
   const d = r && r.data; if (!d || !(d.at > CTL_AT)) return;
   const first = !CTL_AT; CTL_AT = d.at; try { sessionStorage.setItem('cb_ctl_at', String(d.at)); } catch (e) {}
   if (Date.now() / 1000 - d.at > 120 || (first && d.at < OPENED_AT - 5)) return;   // old commands: ignore
-  ctlRun(d.cmd || {}); }
+  ctlRun(d.cmd || {}); setTimeout(() => seenBeat(true), 400); }
 function ctlRun(c) {
   const pz = document.getElementById('cbPresent'), closePz = () => { if (pz && !pz.hidden) cbPresentClose(); };
   document.querySelectorAll('.cert-ov').forEach(x => x.remove());
@@ -2942,52 +2942,101 @@ function ctlRun(c) {
   if (c.do === 'present') { if (BBMODE()) { openBbPresent(); return; } if (state.groups[c.gi]) { if (pz && !pz.hidden) { cbpGi = c.gi; cbpMove = c.move | 0; CBP_ASK = false; renderCbPresent(); } else openCbPresent(c.gi, c.move | 0); } return; }
   if (c.do === 'close') { closePz(); return; }
 }
+// Each screen tells the Control panel what it's showing (cb_floor_seen): sent when it changes, and every 15s anyway
+let SEEN_SIG = '', SEEN_AT = 0;
+function seenState() { const pz = document.getElementById('cbPresent'), on = pz && !pz.hidden, bb = on && pz.dataset.bb === '1', g = state.groups[on && !bb ? cbpGi : state.active];
+  return { view: state.role, base: state.baseRole, present: on ? (bb ? { bb: true, g: BBP.g, i: BBP.i } : { g: cbpGi, i: cbpMove, ask: !!CBP_ASK }) : null,
+    group: g ? lineName(g) + (g.name && !BBMODE() ? ' · ' + g.name : '') : '', certs: !!document.querySelector('.cert-ov:not(.ctl-ov)'), hidden: document.hidden }; }
+function seenBeat(force) { if (!DAYID || isTate()) return; const st = seenState(), sig = JSON.stringify(st);
+  if (!force && sig === SEEN_SIG && Date.now() - SEEN_AT < 15000) return; SEEN_SIG = sig; SEEN_AT = Date.now();
+  try { sb.rpc('cb_floor_seen_set', { p_day: DAYID, p_state: st }).then(() => {}, () => {}); } catch (e) {} }
+document.addEventListener('visibilitychange', () => seenBeat(true));
+function ctlInjectCSS() { if (document.getElementById('ctlCss')) return; const st = document.createElement('style'); st.id = 'ctlCss'; st.textContent = `
+.ctl-ov{position:fixed;inset:0;z-index:9999;background:rgba(5,10,7,.62);backdrop-filter:blur(3px);display:flex;align-items:center;justify-content:center;padding:14px}
+.ctl{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(720px,100%);max-height:92vh;overflow:auto;box-shadow:var(--shadow)}
+.ctl-h{display:flex;align-items:center;gap:12px;padding:16px 18px 10px}
+.ctl-h b{font-size:19px;letter-spacing:.2px}.ctl-h .live{font-size:12px;color:var(--ok-text);display:flex;align-items:center;gap:6px}
+.ctl-h .live i{width:7px;height:7px;border-radius:50%;background:var(--ok);box-shadow:0 0 0 3px color-mix(in srgb,var(--ok) 30%,transparent);animation:ctlp 1.6s infinite}
+@keyframes ctlp{50%{opacity:.35}}
+.ctl-h .x{margin-left:auto;background:var(--raise);border:1px solid var(--line);color:var(--ink-2);border-radius:999px;width:34px;height:34px;font-size:18px;cursor:pointer}
+.ctl-who{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;padding:4px 18px 6px}
+.ctl-p{position:relative;text-align:left;background:var(--raise);border:2px solid var(--line);border-radius:14px;padding:12px 12px 10px;color:var(--ink);cursor:pointer;min-height:96px;transition:border-color .15s,transform .05s}
+.ctl-p:active{transform:scale(.98)}.ctl-p.on{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--raise))}
+.ctl-p .nm{font-weight:800;font-size:16px;display:flex;align-items:center;gap:7px}
+.ctl-p .dot{width:9px;height:9px;border-radius:50%;background:var(--ink-3)}.ctl-p .dot.live{background:var(--ok)}.ctl-p .dot.idle{background:var(--warn)}
+.ctl-p .tick{position:absolute;top:9px;right:10px;width:20px;height:20px;border-radius:50%;border:2px solid var(--line-2);display:grid;place-items:center;font-size:12px;color:var(--accent-ink)}
+.ctl-p.on .tick{background:var(--accent);border-color:var(--accent)}.ctl-p.on .tick::after{content:"✓";font-weight:900}
+.ctl-p .now{font-size:13px;color:var(--ink-2);margin-top:6px;line-height:1.35}.ctl-p .now b{color:var(--ink)}
+.ctl-p .ago{font-size:11px;color:var(--ink-3);margin-top:4px}.ctl-p .ack{font-size:11px;font-weight:800;margin-top:4px;color:var(--ok-text)}.ctl-p .ack.wait{color:var(--warn)}
+.ctl-all{padding:0 18px;font-size:12px;color:var(--ink-3)}.ctl-all button{background:none;border:0;color:var(--accent);font-weight:700;cursor:pointer;padding:0 4px}
+.ctl-s{padding:12px 18px 4px}.ctl-s h4{margin:0 0 8px;font-size:11px;letter-spacing:1px;text-transform:uppercase;color:var(--ink-3)}
+.ctl-big{width:100%;background:var(--accent);color:var(--accent-ink);border:0;border-radius:14px;padding:15px;font-weight:900;font-size:16px;cursor:pointer;margin-bottom:10px}
+.ctl-big small{display:block;font-weight:600;font-size:12px;opacity:.75;margin-top:2px}
+.ctl-chips{display:flex;flex-wrap:wrap;gap:8px}
+.ctl-c{background:var(--raise);border:1px solid var(--line-2);color:var(--ink);border-radius:12px;padding:10px 13px;font-weight:700;font-size:14px;cursor:pointer;display:flex;align-items:center;gap:8px}
+.ctl-c:hover{border-color:var(--accent)}.ctl-c .cone{width:16px;height:16px;border-radius:50%;flex:none}
+.ctl-seg{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.ctl-f{display:flex;gap:8px;padding:14px 18px 16px;border-top:1px solid var(--line);margin-top:12px}
+.ctl-f button{flex:1;background:none;border:1px solid var(--line-2);color:var(--ink-2);border-radius:12px;padding:11px;font-weight:700;cursor:pointer}
+.ctl-f button.warn{color:var(--danger);border-color:color-mix(in srgb,var(--danger) 45%,var(--line))}
+@media (max-width:560px){.ctl-who{grid-template-columns:1fr}.ctl-p{min-height:0}.ctl-seg{grid-template-columns:1fr 1fr}}`; document.head.appendChild(st); }
+let CTL_SEL = null, CTL_SENT = {}, CTL_T = null;
 function ctlOpen() {
-  const pz = document.getElementById('cbPresent'), inPz = pz && !pz.hidden && pz.dataset.bb !== '1';
-  const groups = state.groups.map((g, i) => ({ g, i })).filter(o => o.g.slots.some(v => v != null));
-  const ov = document.createElement('div'); ov.className = 'cert-ov ctl-ov';
-  ov.style.cssText = 'position:fixed;inset:0;z-index:9999;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;padding:16px';
-  ov.innerHTML = `<div style="background:var(--card,#fff);color:var(--ink,#111);border-radius:16px;max-width:520px;width:100%;max-height:90vh;overflow:auto;padding:18px 18px 14px;box-shadow:0 20px 60px rgba(0,0,0,.35)">
-    <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px"><b style="font-size:18px">Control screens</b><button class="pill" data-x>Close</button></div>
-    <div style="font-size:13px;color:var(--ink-3,#666);margin-bottom:6px">Whose screen</div>
-    <div class="seg ctl-who" style="margin-bottom:14px">${Object.keys(CTL_WHO).map(n => `<button data-w="${n}" class="on">${n}</button>`).join('')}</div>
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
-      ${inPz ? '<button class="pill" data-c="mirror" style="grid-column:1/-1;font-weight:800">Show what I\'m presenting</button>' : ''}
-      <button class="pill" data-c="own">Their own screen</button>
-      <button class="pill" data-c="reload">Reload</button>
-      <button class="pill" data-c="view:master">Master view</button>
-      <button class="pill" data-c="view:sarah">Sarah view</button>
-      <button class="pill" data-c="view:certs">Certificates</button>
-      <button class="pill" data-c="close">Close Present</button>
-    </div>
-    ${groups.length ? `<div style="font-size:13px;color:var(--ink-3,#666);margin:14px 0 6px">Open Present at a group (start)</div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px">${groups.map(o => `<button class="pill" data-p="${o.i}">${esc(lineName(o.g))}${o.g.name ? ' · ' + esc(o.g.name) : ''}</button>`).join('')}</div>
-    <div style="font-size:13px;color:var(--ink-3,#666);margin:14px 0 6px">Show a group on their floor</div>
-    <div style="display:flex;flex-wrap:wrap;gap:6px">${groups.map(o => `<button class="pill" data-g="${o.i}">${esc(lineName(o.g))}</button>`).join('')}</div>` : ''}
-    <p style="font-size:12px;color:var(--ink-3,#666);margin:12px 0 0">Their screen changes within a few seconds. They can still tap around after.</p></div>`;
-  document.body.appendChild(ov);
-  ov.onclick = e => { if (e.target === ov) ov.remove(); };
-  ov.querySelector('[data-x]').onclick = () => ov.remove();
-  ov.querySelectorAll('.ctl-who button').forEach(b => b.onclick = () => b.classList.toggle('on'));
-  const send = async (cmd, label) => {
-    const emails = [...ov.querySelectorAll('.ctl-who button.on')].map(b => CTL_WHO[b.dataset.w]);
-    if (!emails.length) return toast('Pick whose screen first', 3000);
-    const { error } = await sb.rpc('cb_floor_control_set', { p_day: DAYID, p_emails: emails, p_cmd: cmd });
+  ctlInjectCSS(); document.querySelectorAll('.ctl-ov').forEach(x => x.remove());
+  if (!CTL_SEL) CTL_SEL = new Set(Object.keys(CTL_WHO));
+  const ov = document.createElement('div'); ov.className = 'cert-ov ctl-ov'; document.body.appendChild(ov);
+  let SEEN = {};
+  const ago = t => { const s = Math.max(0, Math.round(Date.now() / 1000 - t)); return s < 60 ? s + 's ago' : s < 3600 ? Math.round(s / 60) + ' min ago' : 'over an hour ago'; };
+  const VIEWN = { sarah: 'Sarah view', master: 'Master view', staff: 'Check-in', certs: 'Certificates', admin: 'Admin view', super: 'Admin view' };
+  const nowText = r => { if (!r) return '<b>Not open</b> on this day'; const st = r.state || {};
+    if (st.present) return st.present.bb ? '<b>Present</b> · black belt order' : st.present.ask ? '<b>Present</b> · picking a group' : `<b>Present</b> · ${esc(st.group || 'group')} · step ${(st.present.i | 0) + 1}`;
+    if (st.certs || st.view === 'certs') return '<b>Certificates</b>';
+    return `<b>${esc(VIEWN[st.view] || 'Floor')}</b>${st.group ? ' · ' + esc(st.group) : ''}`; };
+  const cardsHtml = () => Object.entries(CTL_WHO).map(([n, em]) => { const r = SEEN[em], age = r ? Date.now() / 1000 - r.at : 1e9, cls = age < 25 && !(r.state || {}).hidden ? 'live' : age < 180 ? 'idle' : '';
+      const sent = CTL_SENT[n], ack = sent ? (r && r.at >= sent.at - 1 ? `<div class="ack">✓ ${esc(sent.label)}</div>` : `<div class="ack wait">Sending ${esc(sent.label)}…</div>`) : '';
+      return `<button class="ctl-p${CTL_SEL.has(n) ? ' on' : ''}" data-w="${n}"><span class="tick"></span><div class="nm"><span class="dot ${cls}"></span>${n}</div>
+        <div class="now">${nowText(r)}</div>${ack || `<div class="ago">${r ? (cls === 'live' ? 'Live now' : (r.state || {}).hidden ? 'Screen asleep · ' + ago(r.at) : 'Seen ' + ago(r.at)) : 'No screen yet'}</div>`}</button>`; }).join('');
+  const wireCards = () => ov.querySelectorAll('.ctl-p').forEach(b => b.onclick = () => { const n = b.dataset.w; CTL_SEL.has(n) ? CTL_SEL.delete(n) : CTL_SEL.add(n); draw(); });
+  const draw = () => { const pz = document.getElementById('cbPresent'), inPz = pz && !pz.hidden && pz.dataset.bb !== '1';
+    const groups = state.groups.map((g, i) => ({ g, i })).filter(o => o.g.slots.some(v => v != null));
+    const cards = cardsHtml();
+    ov.innerHTML = `<div class="ctl"><div class="ctl-h"><b>Control screens</b><span class="live"><i></i>Live</span><button class="x" data-x aria-label="Close">×</button></div>
+      <div class="ctl-who">${cards}</div>
+      <div class="ctl-all">Tap to pick whose screen. <button data-all>${CTL_SEL.size === 3 ? 'None' : 'All three'}</button></div>
+      ${!BBMODE() && groups.length ? `<div class="ctl-s"><h4>Present</h4>
+        ${inPz ? `<button class="ctl-big" data-mirror>Send them to my slide<small>${esc(lineName(state.groups[cbpGi]) || '')} · step ${cbpMove + 1}</small></button>` : ''}
+        <div class="ctl-chips">${groups.map(o => `<button class="ctl-c" data-p="${o.i}"><span class="cone" style="${coneSt(o.g)}"></span>Start ${esc(lineName(o.g))}${o.g.name ? ' · ' + esc(o.g.name) : ''}</button>`).join('')}</div></div>` : ''}
+      ${BBMODE() ? `<div class="ctl-s"><h4>Present</h4><button class="ctl-big" data-bbp>Open the running order<small>They follow Sarah from there</small></button></div>` : ''}
+      ${groups.length > 1 ? `<div class="ctl-s"><h4>Floor · show a group</h4><div class="ctl-chips">${groups.map(o => `<button class="ctl-c" data-g="${o.i}"><span class="cone" style="${coneSt(o.g)}"></span>${esc(lineName(o.g))}</button>`).join('')}</div></div>` : ''}
+      <div class="ctl-s"><h4>Screen</h4><div class="ctl-seg">
+        <button class="ctl-c" data-c="own">Their own</button><button class="ctl-c" data-c="view:master">Master</button><button class="ctl-c" data-c="view:sarah">Sarah</button><button class="ctl-c" data-c="view:certs">Certificates</button></div></div>
+      <div class="ctl-f"><button data-c="close">Close Present</button><button class="warn" data-c="reload">Reload their screen</button></div></div>`;
+    ov.querySelector('[data-x]').onclick = close;
+    wireCards();
+    ov.querySelector('[data-all]').onclick = () => { CTL_SEL = new Set(CTL_SEL.size === 3 ? [] : Object.keys(CTL_WHO)); draw(); };
+    const mb = ov.querySelector('[data-mirror]'); if (mb) mb.onclick = () => send({ do: 'present', gi: cbpGi, move: cbpMove }, 'My slide');
+    const bp = ov.querySelector('[data-bbp]'); if (bp) bp.onclick = () => send({ do: 'present' }, 'Running order');
+    ov.querySelectorAll('[data-p]').forEach(b => b.onclick = () => send({ do: 'present', gi: +b.dataset.p, move: 0 }, 'Present'));
+    ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => send({ do: 'group', gi: +b.dataset.g }, lineName(state.groups[+b.dataset.g])));
+    ov.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const c = b.dataset.c;
+      if (c === 'reload' && !confirm('Reload ' + [...CTL_SEL].join(', ') + "'s screen?")) return;
+      send(c.startsWith('view:') ? { do: 'view', v: c.slice(5) } : { do: c }, b.textContent.replace(/ their screen$/, '')); }); };
+  const send = async (cmd, label) => { const who = [...CTL_SEL]; if (!who.length) return toast('Pick whose screen first', 3000);
+    const { error } = await sb.rpc('cb_floor_control_set', { p_day: DAYID, p_emails: who.map(n => CTL_WHO[n]), p_cmd: cmd });
     if (error) return toast('Not sent: ' + error.message, 4500);
-    toast(label + ' sent to ' + [...ov.querySelectorAll('.ctl-who button.on')].map(b => b.dataset.w).join(', '), 3500);
-  };
-  ov.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { const c = b.dataset.c;
-    if (c === 'mirror') return send({ do: 'present', gi: cbpGi, move: cbpMove }, 'Present');
-    if (c.startsWith('view:')) return send({ do: 'view', v: c.slice(5) }, b.textContent);
-    send({ do: c }, b.textContent); });
-  ov.querySelectorAll('[data-p]').forEach(b => b.onclick = () => send({ do: 'present', gi: +b.dataset.p, move: 0 }, 'Present'));
-  ov.querySelectorAll('[data-g]').forEach(b => b.onclick = () => send({ do: 'group', gi: +b.dataset.g }, 'Group'));
+    const t = Date.now() / 1000; who.forEach(n => CTL_SENT[n] = { at: t, label }); draw(); };
+  // live refresh: only the three cards are redrawn (so a tap on a button isn't lost mid-redraw)
+  const pull = async () => { try { const { data } = await sb.rpc('cb_floor_seen_get', { p_day: DAYID }); if (data) SEEN = data; } catch (e) {}
+    const w = document.body.contains(ov) && ov.querySelector('.ctl-who'); if (!w) return; w.innerHTML = cardsHtml(); wireCards(); };
+  function close() { clearInterval(CTL_T); ov.remove(); }
+  ov.onclick = e => { if (e.target === ov) close(); };
+  clearInterval(CTL_T); draw(); pull(); CTL_T = setInterval(() => { if (!document.body.contains(ov)) return clearInterval(CTL_T); pull(); }, 2000);
 }
 const OPENED_AT = Date.now() / 1000; let lastReloadCheck = 0;
 async function reloadCheck() { if (!DAYID || Date.now() - lastReloadCheck < 15000) return; lastReloadCheck = Date.now();
   try { const { data } = await sb.rpc('cb_floor_reload_get', { p_day: DAYID }); if (data && data.at > OPENED_AT && (!data.role || data.role === state.role) && Date.now() / 1000 - data.at < 600) location.reload(); } catch (e) {} }
 let lastPoll = 0;
-function pollTick() { reloadCheck(); msgCheck(); ctlCheck(); const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
+function pollTick() { reloadCheck(); msgCheck(); ctlCheck(); seenBeat(); const pz = document.getElementById('cbPresent'), fast = pz && !pz.hidden;
   saidPull().then(ch => { if (!ch) return; if (pz && !pz.hidden && pz.dataset.bb !== '1') renderCbPresent(); else if (!state.sel && !dragging) render(); });
   if (!fast && Date.now() - lastPoll < 3900) return; lastPoll = Date.now(); pollDay(); }
 async function pollDay() {
