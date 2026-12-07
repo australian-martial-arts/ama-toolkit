@@ -113,7 +113,7 @@ console.log('\nWording');
 const v = seqVars({ ...base, token: 'abc123' }, day, { full_name: 'Sam Lee', guardian_name: 'Pat Lee', date_of_birth: '2016-02-01' },
   { fee: 55, prepTime: '9:00am', now: at('2026-11-10', '10:00'), bring: ['Full long-sleeve uniform', 'Belt', 'Drink bottle'] });
 ok(v.deadline === 'Tue 24 Nov' && v.date === 'Tuesday 1 December' && v.time === ' at 4:00pm' && v.link === 'https://app.train-ama.com/b#abc123', '{deadline} is 7 days before ("Tue 24 Nov"), with {date}, {time} and {link}');
-ok(v.fee === '$55' && v.prep_time === ', 9:00am' && v.prep_link.endsWith('?s=kids') && v.video.startsWith('Grading video: https://youtu.be/'), '{fee}, {prep_time}, {prep_link} (kids or teens) and {video}');
+ok(v.fee === '$55' && v.prep_time === ', 9:00am' && v.prep_link.endsWith('?s=kids') && v.video.includes('grading video (the material they\'re tested on): https://youtu.be/'), '{fee}, {prep_time}, {prep_link} (kids or teens) and {video}');
 ok(seqVars(base, day, {}, { now: at('2026-11-20', '10:00') }).prep === '', '{prep} is blank once prep bookings close (19 Nov)');
 const day0 = (SQL.match(/\('invite_sms'[\s\S]*?E'([\s\S]*?)', 10\)/) || [])[1].replace(/''/g, "'").replace(/\\n/g, '\n');
 const sms = fillText(day0, v);
