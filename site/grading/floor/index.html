@@ -2215,7 +2215,16 @@ function openCbPresent(gi, move){ const ask=gi==null;   // the Present button: a
   const a=(gi==null?state.active:Math.min(gi,state.groups.length-1)); const g=state.groups[a];
   if(ask ? !state.groups.some(x=>x.slots.some(v=>v!=null)&&cbPartsFor(x).length) : (!g||!cbPartsFor(g).length)) return toast('No curriculum for this group.',3500);
   cbpGi=a; cbpMove=Math.max(0,move|0); CBP_ASK=ask?'start':false; rsPresentInjectCSS();
-  let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; el.dataset.bb=''; renderCbPresent(); }
+  let el=document.getElementById('cbPresent'); if(!el){ el=document.createElement('div'); el.id='cbPresent'; el.className='pz-screen'; document.body.appendChild(el); } el.hidden=false; el.dataset.bb=''; CBLEAD_AT=0; CBLEAD_SENT=''; renderCbPresent(); setTimeout(()=>cbLeadPull().then(ch=>{ if(ch) renderCbPresent(); }),400); }
+// ---- coloured belt Present follows Sarah: she sends her group and move; everyone else's Present jumps to it (shared, cb_bb_present) ----
+let CBLEAD_SENT='', CBLEAD_AT=0;
+function cbLeadSend(){ if(!isSarah()||!DAYID||BBMODE()) return; const k=cbpGi+'|'+cbpMove; if(k===CBLEAD_SENT) return; CBLEAD_SENT=k;
+  try{ sb.rpc('cb_bb_present_set',{p_day:DAYID,p_g:cbpGi,p_i:cbpMove}).then(()=>{},()=>{}); }catch(e){} }
+async function cbLeadPull(){ if(isSarah()||!DAYID||BBMODE()) return false; let r; try{ r=await sb.rpc('cb_bb_present_get',{p_day:DAYID}); }catch(e){ return false; }
+  const d=r&&r.data; if(!d||!(d.at>CBLEAD_AT)) return false; const first=!CBLEAD_AT; CBLEAD_AT=d.at;
+  if(first&&Date.now()/1000-d.at>3*3600) return false;   // an old position: ignore
+  if(d.g>state.groups.length-1) return false;
+  if(cbpGi===d.g&&cbpMove===d.i&&!CBP_ASK) return false; cbpGi=d.g; cbpMove=d.i; CBP_ASK=false; return true; }
 // ---- black belt days: Present steps through the picked grading's running order (from /grading/black-belt/curriculum.js), one slot at a time ----
 let BBP={g:0, i:0};
 function bbLoad(){ return window.BB_GRADINGS ? Promise.resolve(window.BB_GRADINGS) : new Promise((ok,no)=>{ const sc=document.createElement('script'); sc.src='/grading/black-belt/curriculum.js?v='+Date.now(); sc.onload=()=>ok(window.BB_GRADINGS||[]); sc.onerror=no; document.head.appendChild(sc); }); }
@@ -2598,7 +2607,7 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   if(CBP_ASK){ cbAskNext(el); return; }
   const atEnd=cbpMove>=max-1, lastG=cbpGi>=state.groups.length-1;
   const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext">${atEnd?'Finish group ›':'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div><div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back${parts.length>1?' · <kbd>1</kbd>–<kbd>'+Math.min(4,parts.length)+'</kbd> enlarge a belt':''} · <kbd>Esc</kbd> ${CBP_ZOOM!=null?'show all belts':'close'}</div>`;
-  el.innerHTML=top+`<div class="pz-split">${layout}<div class="pz-right">${mid}${foot}</div></div>`; savePos();
+  el.innerHTML=top+`<div class="pz-split">${layout}<div class="pz-right">${mid}${foot}</div></div>`; savePos(); cbLeadSend();
   { const cards=[...el.querySelectorAll('.pz-mid > .pz-belt')]; if(CBP_ZOOM!=null && cards[CBP_ZOOM]){ cards[CBP_ZOOM].classList.add('zoom'); cards[CBP_ZOOM].parentElement.classList.add('zoomed'); } else CBP_ZOOM=null; }
   el.querySelector('.pz-x:not(.pz-msg)').onclick=cbPresentClose; { const pm=el.querySelector('.pz-msg'); if(pm) pm.onclick=openMsgSarah; }
   el.querySelector('#cbNext').onclick=()=>{ if(cbpMove<max-1) cbpMove++; else { CBP_ASK=true; } renderCbPresent(); };   // end of a group: finish it and ask who's next
@@ -2916,6 +2925,7 @@ async function pollDay() {
     if (data.groups && data.groups.length && Date.now() >= groupsSaveUntil) loadGroups(data.groups); }
   finally { loading = false; }
   keepScroll(render); refreshPresent();
+  if (!BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb !== '1') cbLeadPull().then(ch => { if (ch) renderCbPresent(); }); }
   if (BBMODE()) { const pz = document.getElementById('cbPresent'); if (pz && !pz.hidden && pz.dataset.bb === '1') Promise.all([bbTicksPull(), bbLeadPull(), bbDonePull(), bbStackPull()]).then(([a, b, c, d]) => { if (a || b || c || d) renderBbPresent(); }); }
 }
 
