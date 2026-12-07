@@ -170,7 +170,7 @@
 const CFG = window.CLIP_CONFIG || {};
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { lock:(()=>{let q=Promise.resolve();return(n,t,f)=>{const r=q.then(f,f);q=r.catch(()=>{});return r;};})() } }); try { if (!window.__amaSb) { window.__amaSb = sb; const r = document.createElement('script'); r.src = '/remote.js?v=2'; document.head.appendChild(r); } } catch (e) {}   // remote control (remote.js)
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY, { auth: { lock:(()=>{let q=Promise.resolve();return(n,t,f)=>{const r=q.then(f,f);q=r.catch(()=>{});return r;};})() } }); try { if (!window.__amaSb) { window.__amaSb = sb; const r = document.createElement('script'); r.src = '/remote.js?v=3'; document.head.appendChild(r); } } catch (e) {}   // remote control (remote.js)
 const dlg = $('#dlg');
 const store = {
   get(k, d = null) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
