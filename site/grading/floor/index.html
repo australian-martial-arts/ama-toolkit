@@ -2772,8 +2772,38 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
   // keep every grading's run sheet on this device, so it opens with no signal
   if(BBMODE() && hasGradings()) gradingsPresent().forEach(g => { try{ sb.rpc('cb_runsheet_for_slot',{p_day:DAYID,p_slot:gradingInfo(g.idx).time}).then(()=>{},()=>{}); }catch(e){} });
   if (pollT) clearInterval(pollT); pollT = setInterval(pollTick, 1500);
+  pushAsk();
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
+// ---- phone notifications for floor messages: Sarah, Mark, Hakan (and Tate) are asked on load if this device hasn't said yes yet ----
+const PUSH_WHO=['hub-412185504@staff.amatoolkit.local','hub-432917313@staff.amatoolkit.local','hub-412764224@staff.amatoolkit.local','theggatonklenner@gmail.com'];
+function pushB64(str){ const s=str.replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s+'='.repeat((4-(s.length%4))%4)); return Uint8Array.from(bin,c=>c.charCodeAt(0)); }
+async function pushSubscribe(){
+  const perm=await Notification.requestPermission(); if(perm!=='granted') return false;
+  let { data: key } = await sb.rpc('vapid_public_key');
+  if(!key){ try{ key=(await (await fetch(CFG.SUPABASE_URL.replace(/\/$/,'')+'/functions/v1/notify?init')).json()).publicKey; }catch(e){} }
+  if(!key) throw new Error('Notifications aren\'t set up yet.');
+  const reg=await Promise.race([navigator.serviceWorker.register('/grading/floor/sw.js',{scope:'/grading/floor/'}).then(()=>navigator.serviceWorker.ready), new Promise((_,rej)=>setTimeout(()=>rej(new Error('Still installing. Reload and try again.')),8000))]);
+  let sub=await reg.pushManager.getSubscription(); if(!sub) sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:pushB64(key)});
+  const j=sub.toJSON();
+  const { error } = await sb.from('push_subscriptions').upsert({ endpoint:j.endpoint, p256dh:j.keys.p256dh, auth:j.keys.auth, wants_approvals:false, wants_failures:false, wants_printed:false, wants_station:false });
+  if(error) throw error; return true;
+}
+async function pushAsk(){
+  try{
+    if(!PUSH_WHO.includes(ME) || !('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return;
+    if(Notification.permission==='denied') return;
+    if(Notification.permission==='granted'){ try{ await pushSubscribe(); }catch(e){} return; }   // already allowed: make sure this device is saved
+    if(document.getElementById('pushAsk')) return;
+    const b=document.createElement('div'); b.id='pushAsk';
+    b.style.cssText='position:fixed;left:50%;bottom:18px;transform:translateX(-50%);z-index:20020;background:#1c1c1c;color:#fff;border-radius:14px;padding:14px 16px;display:flex;gap:12px;align-items:center;box-shadow:0 6px 24px rgba(0,0,0,.3);max-width:94vw;font:15px system-ui,sans-serif';
+    b.innerHTML='<span>Get a phone notification when someone sends you a message?</span><button style="background:#1a7a4c;color:#fff;border:0;border-radius:10px;padding:10px 14px;font:600 15px inherit;cursor:pointer">Turn on</button><button style="background:none;color:#bbb;border:0;font:15px inherit;cursor:pointer">Not now</button>';
+    const [on,no]=b.querySelectorAll('button');
+    on.onclick=async()=>{ on.disabled=true; try{ const ok=await pushSubscribe(); b.remove(); toast(ok?'Notifications are on for this device.':'Notifications were not allowed.',3000); }catch(e){ on.disabled=false; toast('Could not turn on notifications: '+(e.message||e),5000); } };
+    no.onclick=()=>b.remove();
+    document.body.appendChild(b);
+  }catch(e){}
+}
 // ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
 const canMsgSarah=()=>(!isSarah()||msgTeam())&&state.role!=='signin'&&state.role!=='staff';
 // Tate can message Sarah, Hakan or Mark (signed "Tate"); everyone else messages Sarah
