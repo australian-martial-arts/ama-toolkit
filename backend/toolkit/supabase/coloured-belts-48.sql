@@ -15,7 +15,7 @@ update public.cb_bbc_steps set channel = 'email',
  where step = 2;
 -- Step 3 (day 7): the one Black Belt Club text (the half-price uniform), plus the email.
 update public.cb_bbc_steps set channel = 'both',
-  sms_body = '{{name}}, your Black Belt Club half-price uniform ($65, normally $130) is still reserved for you. Join and claim it here: {{link}}'
+  sms_body = '{{name}}, your half-price Black Belt Club uniform ($65) is still reserved. Join here: {{link}}'
  where step = 3;
 -- Step 4 (day 14): email instead of a text.
 update public.cb_bbc_steps set channel = 'email',
