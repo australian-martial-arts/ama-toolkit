@@ -62,7 +62,7 @@
 
 <script>
 const CFG = window.TOOLKIT_CONFIG;
-const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+const sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY); try { if (!window.__amaSb) { window.__amaSb = sb; const r = document.createElement('script'); r.src = '/remote.js?v=1'; document.head.appendChild(r); } } catch (e) {}   // remote control (remote.js)
 const $ = id => document.getElementById(id);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c]));
 const DAY = new URLSearchParams(location.search).get('day') || '';
