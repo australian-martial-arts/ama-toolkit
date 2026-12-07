@@ -686,6 +686,7 @@ body.stand .stand-tag{display:inline}
     <div class="floorwrap">
       <div class="floorhead"><div><h2 id="flName">Group 1</h2><div class="sub" id="flSub"></div></div>
         <div id="flCtrl" class="flctrl"></div>
+        <span class="seg" id="flRows" hidden style="margin-left:auto;flex-basis:auto;margin-top:0;flex:0 0 auto"><button data-allrows="2">2 lines</button><button data-allrows="3">3 lines</button></span>
         <span class="dim" id="flDim"></span></div>
       <div id="alertBar" class="alertbar" hidden></div>
       <div id="floor" class="floor"></div>
@@ -1397,6 +1398,9 @@ function render(){
       toast('Group finished. Wrong one?', 8000, 'Undo', ()=>setStatus(gi,'current')); };   // finish → back to "who's next"
     if(r)r.onclick=()=>setStatus(state.active, role==='super'?'future':'current');
     if(go)go.onclick=()=>{ const gi=state.callout; state.callout=null; setStatus(gi,'current'); }; }             // start the called-out group
+  { const fr=$('#flRows'); if(fr){ const can=!BBMODE()&&state.groups.length&&(state.role==='admin'||state.role==='super'||state.baseRole==='admin'||state.baseRole==='super');
+      fr.hidden=!can; if(can){ const all=v=>state.groups.every(x=>(x.rows||defRows(x.spots))===v);
+        fr.querySelectorAll('[data-allrows]').forEach(b=>{ const v=+b.dataset.allrows; b.classList.toggle('on',all(v)); b.onclick=()=>setAllRows(v); }); } } }
   $('#flDim').innerHTML=`<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 9V5a2 2 0 0 1 2-2h4M21 9V5a2 2 0 0 0-2-2h-4M3 15v4a2 2 0 0 0 2 2h4M21 15v4a2 2 0 0 1-2 2h-4"/></svg> ${state.fw}m × ${state.fh}m`;
   $('#flDim').style.display = (sMode==='next'||sMode==='callout') ? 'none' : '';
   const floor=$('#floor'); floor.style.aspectRatio = (sMode==='next'||sMode==='callout') ? '' : (BBMODE() ? ((g&&g.rows>1)?16/8:16/5) : state.fw/state.fh);   // bb: one line → wide and shallow; two rows → deeper, so the back row clears the front row's name tags
@@ -1496,6 +1500,8 @@ function wireFloor(gi,g,root,onTap){ root=root||$('#floor');
 }
 let SELMODE=false; const SEL=new Set();
 // put a person in a group's first free spot, adding a spot if it's full
+// one tap: every group on the day stands in 2 rows (front, back) or 3 rows (front, middle, back); groups not started yet re-fill in age order
+function setAllRows(v){ state.groups.forEach(g=>{ g.rows=v; if(g.status==='future') reflowFuture(g); }); render(); persistGroups(); toast(v===3?'Every group: 3 rows (front, middle, back).':'Every group: 2 rows (front, back).',2500); }
 function placeIn(g,id){ let k=g.slots.indexOf(null); if(k<0){ g.slots.push(null); k=g.slots.length-1; g.spots=g.slots.length; g.rows=BBMODE()?(g.spots>8?2:1):defRows(g.spots); } g.slots[k]=id; }
 function moveIdsTo(ids, to){ const T=state.groups[to]; if(!T||!ids.length) return;
   const snap=JSON.stringify(state.groups);
