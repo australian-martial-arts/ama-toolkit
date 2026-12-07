@@ -48,7 +48,7 @@
   function watch(o) {
     var sb = o && o.sb; if (!sb || sb.__amaIdle) return; sb.__amaIdle = true;
     // Remote control (remote.js, toolkit-remote-1.sql): load it once, using this page's signed-in client
-    if (!window.__amaSb) { window.__amaSb = sb; try { var rs = document.createElement('script'); rs.src = '/remote.js?v=2'; rs.defer = true; document.head.appendChild(rs); } catch (e) {} }
+    if (!window.__amaSb) { window.__amaSb = sb; try { var rs = document.createElement('script'); rs.src = '/remote.js?v=3'; rs.defer = true; document.head.appendChild(rs); } catch (e) {} }
     var LIMIT = Math.max(1, +(o.minutes) || 60) * 60000;
     var WARN = Math.min(60000, Math.floor(LIMIT / 2));   // how long before sign-out the warning appears
     var signedIn = false, box = null, label = null, goneOut = false, confirming = false;

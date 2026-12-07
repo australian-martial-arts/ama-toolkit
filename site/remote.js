@@ -61,14 +61,14 @@
       case 'snap': snap(id); return;
     }
   }
-  // ---- Snapshot: draw what's on screen into a picture (html2canvas) and send it to Tate ----
+  // ---- Snapshot: draw what's on screen into a picture (html2canvas-pro: handles color-mix and other modern colours) and send it to Tate ----
   function snap(id) {
     var go = function () {
       try { window.html2canvas(document.body, { scale: Math.min(1, 900 / Math.max(1, window.innerWidth)), width: window.innerWidth, height: window.innerHeight, x: window.scrollX, y: window.scrollY, logging: false, useCORS: true, backgroundColor: getComputedStyle(document.body).backgroundColor || '#0f1713' })
         .then(function (cv) { var img = cv.toDataURL('image/jpeg', 0.6); sb.rpc('tk_snap_put', { p_id: id, p_img: img }).then(function () {}, function () {}); }, function () {}); } catch (e) {}
     };
     if (window.html2canvas) return go();
-    var s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js'; s.onload = go; document.head.appendChild(s);
+    var s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/html2canvas-pro@1.5.8/dist/html2canvas-pro.min.js'; s.onload = go; document.head.appendChild(s);
   }
   // ---- Buzz: a beep and a flashing gold border for a few seconds ----
   function buzz() {
