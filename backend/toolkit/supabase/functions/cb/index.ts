@@ -4131,6 +4131,8 @@ export async function handle(req, db, env = {}, http = fetch) {
           out.ok = true; await log('sent');
         } catch (e) { out.error = String(e.message || e); await log('failed', { error: out.error.slice(0, 500) }); continue; }
       }
+      // 8 Dec 2026 (Mark): one text per student. A congratulations text that carried their photo link counts as the photo text too, so the photo is never texted separately.
+      if (kind === 'congrats' && it.with_photo && it.entry_id && out.ok) await db.from('cb_messages').insert({ entry_id: it.entry_id, member_key: m.member_key, kind: 'photo', phone: phone || m.phone || null, body: '(in the congratulations text)', status: testing && !ready ? 'test' : 'sent', sent_by: me });
       if (kind === 'invite' && it.entry_id) await db.from('cb_entries').update({ invited_at: new Date().toISOString() }).eq('entry_id', it.entry_id);
     }
 
