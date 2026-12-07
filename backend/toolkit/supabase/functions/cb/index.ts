@@ -449,7 +449,7 @@ export function buildGradingInvite(v) {
         <tr><td style="font-size:13px;color:#666;padding:2px 0;width:70px;">When</td><td style="font-size:14px;color:#1c1c1c;font-weight:bold;padding:2px 0;">${esc(c.when)}</td></tr>
         <tr><td style="font-size:13px;color:#666;padding:2px 0;">Where</td><td style="font-size:14px;color:#1c1c1c;font-weight:bold;padding:2px 0;">AMA ${esc(c.where)}</td></tr></table>
       <a href="${esc(c.bookUrl)}" style="display:inline-block;margin-top:14px;background:#0B6A35;color:#ffffff;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:14px;padding:11px 22px;border-radius:8px;">Book ${esc(c.first)}'s spot</a>
-      ${c.videoUrl ? `<a href="${esc(c.videoUrl)}" style="display:inline-block;margin-top:14px;margin-left:6px;background:#ffffff;color:#0B6A35;border:2px solid #0B6A35;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:14px;padding:9px 18px;border-radius:8px;">Watch the grading video</a>` : ''}
+      ${c.videoUrl ? `<a href="${esc(c.videoUrl)}" style="display:inline-block;margin-top:14px;margin-left:6px;background:#ffffff;color:#0B6A35;border:2px solid #0B6A35;text-decoration:none;font-family:Arial,Helvetica,sans-serif;font-weight:bold;font-size:14px;padding:9px 18px;border-radius:8px;">${esc(linkLabel(c.videoUrl))}</a><div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#666;margin-top:8px;">The video covers the belt they're on now: it's what they'll be tested on to move up.</div>` : ''}
     </td></tr></table></td></tr>`;
   const prepBlock = v.prepOpen ? `<tr><td class="pad" style="padding:26px 32px 0;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#14321f;border-radius:10px;"><tr><td style="padding:20px 22px;">
@@ -488,7 +488,7 @@ export function buildGradingInvite(v) {
     <div style="color:#9aa39a;font-size:13px;margin-top:8px;line-height:1.5;">Questions? Call us on ${tel ? `<a href="tel:${esc(tel)}" style="color:#FFD200;text-decoration:none;">${esc(v.phone)}</a>` : esc(v.phone || 'the front desk')}<br>AMA ${esc(v.school)}</div></td></tr>
 </table></td></tr></table></body></html>`;
   const text = [`Hi ${v.parent},`, `${only ? only + ' has' : 'Your family has'} been invited to the December grading cycle at AMA.`, '',
-    ...kids.flatMap(c => [`${c.first} — grading for their ${c.beltTo}`, `  When: ${c.when}`, `  Where: AMA ${c.where}`, `  Book: ${c.bookUrl}`, ...(c.videoUrl ? [`  Grading video: ${c.videoUrl}`] : []), '']),
+    ...kids.flatMap(c => [`${c.first} — grading for their ${c.beltTo}`, `  When: ${c.when}`, `  Where: AMA ${c.where}`, `  Book: ${c.bookUrl}`, ...(c.videoUrl ? [`  ${linkLabel(c.videoUrl).replace(/^Watch the /, '')} (what they're tested on): ${c.videoUrl}`] : []), '']),
     ...(v.prepOpen ? ['Optional Colour Belt Prep Session: ' + PREP.text + ' ' + (v.prepUrl || PREP.url), ''] : []),
     'What to bring: ' + bring.join(', ') + '.', 'Please arrive 15 minutes early.', `Questions? Call ${v.phone || 'the front desk'}.`, `AMA ${v.school}`].join('\n');
   return { subject, html, text };
@@ -600,7 +600,8 @@ export function seqVars(e, d, m, o = {}) {
   const deadline = new Date(dl + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
   return { parent: firstWord(m && m.guardian_name) || 'there', first: firstWord((m && m.full_name) || e.full_name), next: e.belt_to, school: whereOf(e, d),   // where the grading is held (a black belt day at Sydenham says Sydenham, for every school)
     date: longDay(d.grading_date), time: t ? ' at ' + t : '', time_only: t || 'to be confirmed', link: SITE + 'b#' + e.token,
-    video: video ? 'Grading video: ' + video : '', video_link: video || 'ask your instructor',
+    // the video is for the belt they're on now: that's the material they're tested on to move up
+    video: video ? `${/little dragon/i.test(d.programme || '') ? 'Little Dragons' : String(e.belt_from || '').replace(/ Belt$/i, '') + ' Belt'} grading video (the material they're tested on): ` + video : '', video_link: video || 'ask your instructor',
     prep: prepOpen ? (o.channel === 'email' ? PREP.text + ' Book a place: ' + prepUrl : 'Optional extra: our Colour Belt Prep Session is a 2-hour workshop with Mr Mark and Master Hakan covering only grading material, on Sunday 22 November at AMA Marrickville. Students from every AMA school are welcome. Book a place: ' + prepUrl) : '',
     prep_link: prepUrl, prep_time: o.prepTime ? ', ' + o.prepTime : '', deadline,
     fee: o.fee != null ? '$' + Number(o.fee).toFixed(0) : 'shown when you book', bring: (o.bring || ['Full long-sleeve uniform', 'Belt', 'Drink bottle']).join(', ').toLowerCase().replace(/^./, c => c.toUpperCase()),
@@ -610,7 +611,7 @@ export function seqVars(e, d, m, o = {}) {
 // The button wording for a web address in a sequence email
 export function linkLabel(u) {
   const s = String(u);
-  if (/youtu\.?be/i.test(s)) return 'Watch the grading video';
+  if (/youtu\.?be/i.test(s)) { const b = Object.keys(GRADING_VIDEOS).find(k => GRADING_VIDEOS[k] === s.trim()); return b ? `Watch the ${b} video` : 'Watch the grading video'; }   // name the belt, so "grading for Green" + an Orange video makes sense
   if (/colour-belt-prep/i.test(s)) return 'Book the Prep Session';
   if (/train-ama\.com\/b#|\/book\//i.test(s)) return 'Book the grading';
   if (/receipt/i.test(s)) return 'View your receipt';
