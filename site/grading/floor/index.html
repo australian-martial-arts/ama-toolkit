@@ -2564,7 +2564,7 @@ function cbPresentFloorHtml(g){ const spots=g.spots||Math.max(1,g.slots.filter(x
 function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!el||el.hidden) return; if(el.dataset.bb==='1') return renderBbPresent();   // black belt running order instead
   if(cbpGi>state.groups.length-1) cbpGi=state.groups.length-1; let g=state.groups[cbpGi]; if(!g){ cbPresentClose(); return; }
   const parts=cbPartsFor(g), max=cbMax(g); if(cbpMove>=max) cbpMove=max-1;
-  const top=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${esc(lineName(g))} · ${esc(beltsOf(g).join(' + '))}</span><button class="pz-x" title="Close">✕</button></div>`;
+  const top=`<div class="pz-top"><span>${esc(schoolOf(DAYINFO.location))} grading</span><span>·</span><span>${esc(lineName(g))} · ${esc(beltsOf(g).join(' + '))}</span>${canMsgSarah()?`<button class="pz-x pz-msg" title="Send a message" style="margin-left:auto;width:auto;padding:0 12px;font-size:15px">${msgTeam()?'✉ Message':'✉ Sarah'}</button>`:''}<button class="pz-x" title="Close">✕</button></div>`;
   const layout=`<div class="pz-layout"><div class="pz-lh">Floor — ${esc(lineName(g))} · ${esc(beltsOf(g).join(' + '))}</div>${cbPresentFloorHtml(g)}</div>`;
   // belt-specific curriculum first (one column per belt), then the shared round sections (Pad/Free/Group/Board Sparring) once for the whole group
   const currMax=cbCurrMax(g), shared=cbSharedSections(g);
@@ -2600,7 +2600,7 @@ function renderCbPresent(){ const el=document.getElementById('cbPresent'); if(!e
   const foot=`<div class="pz-foot"><button class="pz-prev" id="cbPrev">‹ Back</button><span class="pz-pos">${parts.length>1?'':'Move '+(cbpMove+1)+' / '+max}</span><button class="pz-next" id="cbNext">${atEnd?'Finish group ›':'Next move ›'}</button></div><div class="pz-tap">Tap a move to tick it off as you call it</div><div class="pz-keys"><kbd>Space</kbd> next · <kbd>←</kbd> back${parts.length>1?' · <kbd>1</kbd>–<kbd>'+Math.min(4,parts.length)+'</kbd> enlarge a belt':''} · <kbd>Esc</kbd> ${CBP_ZOOM!=null?'show all belts':'close'}</div>`;
   el.innerHTML=top+`<div class="pz-split">${layout}<div class="pz-right">${mid}${foot}</div></div>`; savePos();
   { const cards=[...el.querySelectorAll('.pz-mid > .pz-belt')]; if(CBP_ZOOM!=null && cards[CBP_ZOOM]){ cards[CBP_ZOOM].classList.add('zoom'); cards[CBP_ZOOM].parentElement.classList.add('zoomed'); } else CBP_ZOOM=null; }
-  el.querySelector('.pz-x').onclick=cbPresentClose;
+  el.querySelector('.pz-x:not(.pz-msg)').onclick=cbPresentClose; { const pm=el.querySelector('.pz-msg'); if(pm) pm.onclick=openMsgSarah; }
   el.querySelector('#cbNext').onclick=()=>{ if(cbpMove<max-1) cbpMove++; else { CBP_ASK=true; } renderCbPresent(); };   // end of a group: finish it and ask who's next
   el.querySelector('#cbPrev').onclick=()=>{ if(cbpMove>0) cbpMove--; else if(cbpGi>0){ cbpGi--; cbpMove=cbMax(state.groups[cbpGi])-1; } renderCbPresent(); };
   const tog=(b,c,i)=>{ const k=saidKey(b,c,+i); said.has(k)?said.delete(k):said.add(k); renderCbPresent(); };
