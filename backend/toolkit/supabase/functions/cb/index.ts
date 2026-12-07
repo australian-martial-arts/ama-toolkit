@@ -2198,27 +2198,35 @@ export async function handle(req, db, env = {}, http = fetch) {
           const openDays = od || [];
           if (!openDays.length) { await replyAdmin("There's no grading open to finish right now — you'll get a text when one starts."); return json({ ok: true, grading: 'none_open' }); }
           const hits = openDays.filter(d => `${String(d.location || '').toLowerCase()} ${schoolLabel(d.location).toLowerCase()}`.split(/\s+/).some(w => w.length >= 3 && msg.toLowerCase().includes(w)));
-          const target = openDays.length === 1 ? openDays[0] : (hits.length === 1 ? hits[0] : null);
-          if (!target) {
-            const names = openDays.map(d => schoolLabel(d.location)).join(', ');
-            await replyAdmin(`You've got ${openDays.length} gradings open: ${names}. Reply with FINISHED and the school, e.g. "finished ${schoolLabel(openDays[0].location)}".`);
+          // "finished all", one open grading, or every grading the reply names is at the same school (e.g. the 4pm and the
+          // 5:15pm at Marrickville): finish them all. Only ask when the named gradings are at different schools.
+          const all = /\ball\b|\bboth\b|\beverything\b/i.test(msg);
+          const pick = all ? openDays : hits.length ? hits : (new Set(openDays.map(d => d.location)).size === 1 ? openDays : []);
+          if (!pick.length || new Set(pick.map(d => d.location)).size > 1) {
+            const names = [...new Set(openDays.map(d => schoolLabel(d.location)))].join(', ');
+            await replyAdmin(`You've got gradings open at ${names}. Reply with FINISHED and the school, e.g. "finished ${schoolLabel(openDays[0].location)}", or "finished all".`);
             return json({ ok: true, grading: hits.length > 1 ? 'ambiguous_multi' : 'ambiguous', open: openDays.length });
           }
-          await db.from('cb_days').update({ closed: true }).eq('day_id', target.day_id);
-          if (target.bb) {
-            // Black belt day: email the oath links (bboath function, authorised with the service role key).
-            let sent = null, failed = 0;
-            try {
-              const r = await http(env.SUPABASE_URL + '/functions/v1/bboath', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY },
-                body: JSON.stringify({ action: 'send', day_id: target.day_id }) });
-              const j = await r.json().catch(() => ({})); if (j && j.ok) { sent = j.sent; failed = j.failed || 0; }
-            } catch (_) { /* reported below */ }
-            await replyAdmin(sent == null ? `AMA ${schoolLabel(target.location)} black belt grading marked finished, but the Black Belt Oath emails didn't go. Check the Toolkit.`
-              : `Done — AMA ${schoolLabel(target.location)} black belt grading marked finished. Black Belt Oath links emailed to ${sent}${failed ? `, ${failed} couldn't be sent (check the Toolkit)` : ''}.`);
-            return json({ ok: true, grading: 'finished', day_id: target.day_id, oath_sent: sent, oath_failed: failed });
+          const done = [];
+          for (const target of pick) {
+            await db.from('cb_days').update({ closed: true }).eq('day_id', target.day_id);
+            if (target.bb) {
+              // Black belt day: email the oath links (bboath function, authorised with the service role key).
+              let sent = null, failed = 0;
+              try {
+                const r = await http(env.SUPABASE_URL + '/functions/v1/bboath', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.SUPABASE_SERVICE_ROLE_KEY },
+                  body: JSON.stringify({ action: 'send', day_id: target.day_id }) });
+                const j = await r.json().catch(() => ({})); if (j && j.ok) { sent = j.sent; failed = j.failed || 0; }
+              } catch (_) { /* reported below */ }
+              done.push({ day_id: target.day_id, bb: true, location: target.location, sent, failed });
+            } else done.push({ day_id: target.day_id, bb: false, location: target.location });
           }
-          await replyAdmin(`Done — AMA ${schoolLabel(target.location)} grading marked finished. The Black Belt Club invites are on their way.`);
-          return json({ ok: true, grading: 'finished', day_id: target.day_id });
+          const school = schoolLabel(pick[0].location), n = done.length, bbd = done.filter(x => x.bb), cbd = done.filter(x => !x.bb);
+          const parts = [];
+          if (cbd.length) parts.push(`${cbd.length > 1 ? cbd.length + ' gradings' : 'grading'} marked finished. The Black Belt Club invites are on their way.`);
+          for (const x of bbd) parts.push(x.sent == null ? `Black belt grading marked finished, but the Black Belt Oath emails didn't go. Check the Toolkit.` : `Black belt grading marked finished. Black Belt Oath links emailed to ${x.sent}${x.failed ? `, ${x.failed} couldn't be sent (check the Toolkit)` : ''}.`);
+          await replyAdmin(`Done — AMA ${school}: ${parts.join(' ')}`);
+          return json({ ok: true, grading: 'finished', finished: n, days: done });
         }
       }
       // ---- 4th Dan+ celebration dinner RSVP (dinner-rsvp-1): a guest replies YES/NO to the invite. A clear yes/no is
