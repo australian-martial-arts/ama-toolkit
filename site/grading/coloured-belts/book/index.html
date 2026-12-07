@@ -182,7 +182,7 @@ const ICON = {
   belt: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 10h19v4h-19z"/><path d="M10 14l-2 6M14 14l2 6"/><rect x="10" y="9" width="4" height="6" rx="1"/></svg>'
 };
 const PHONE = '(02) 9569 1943';
-const HOW = { card: 'by card', cash: 'in cash', eftpos: 'by EFTPOS', transfer: 'by bank transfer' };
+const HOW = { card: 'by card', cash: 'in cash', eftpos: 'by EFTPOS', transfer: 'by bank transfer', credit: 'with a credit from an earlier grading' };
 async function call(action, extra = {}) {
   try {
     const r = await fetch(CFG.SUPABASE_URL + '/functions/v1/cb', { method: 'POST', headers: { 'Content-Type': 'application/json', apikey: CFG.SUPABASE_KEY }, body: JSON.stringify({ action, token, ...extra }) });

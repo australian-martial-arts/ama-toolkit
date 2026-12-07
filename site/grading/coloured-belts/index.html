@@ -678,6 +678,7 @@ async function loadAll() {
   state.beltChanges = (bc && !bc.error) ? (bc.data || []) : [];   // belts the EFC update changed, newest first
   for (const r of [st, be, se, da, en]) if (r.error) throw r.error;
   state.all = { students: st.data || [], belts: be.data || [], days: da.data || [], entries: en.data || [] };
+  loadCredits();   // grading credits (coloured-belts-47.sql), for the entry dialog and Can't make grading
   state.programmes = pr.error || !(pr.data || []).length ? [{ programme: 'Taekwondo', label: 'Taekwondo', active: true }] : pr.data.filter(x => x.active !== false && !PROG_GROUP[x.programme]);
   if (PROG_GROUP[state.programme]) state.programme = PROG_GROUP[state.programme];   // a saved choice of BJJ Kids now opens BJJ
   state.settings = (se.data || [])[0] || {}; state.messages = me.data || [];
@@ -1351,6 +1352,51 @@ function secondGrading(e) {
 }
 // Move this grading to another day that grades their belt: changes the day, re-invites, and texts the new booking link.
 // (Same move as "Can't make grading → makeup session", available on any student's card.)
+// Grading credits (coloured-belts-47.sql): paid but can't grade. The entry comes off its day and what they paid is kept
+// as a credit, used automatically (marked paid and booked) the next time they're put on a grading of the same kind.
+let CREDITS = null;
+async function loadCredits() {
+  try { const { data, error } = await sb.from('cb_credits').select('*').order('created_at', { ascending: false }).limit(500); if (error) throw error; CREDITS = data || []; }
+  catch (er) { CREDITS = CREDITS || []; }
+  return CREDITS;
+}
+const openCredit = key => (CREDITS || []).find(c => c.member_key === key && !c.used_at && !c.cancelled_at) || null;
+function holdCredit(e) {
+  const d = dayOf(e.day_id);
+  openDlg(`<form id="hcForm" class="dlg"><div class="dlg-head"><div><h3>Keep as credit</h3><p class="sub">${esc(e.full_name)}, ${esc(short(e.belt_from))} to ${esc(short(toText(e)))}${d ? ', ' + esc(fmtDate(d.grading_date)) : ''}</p></div><button class="x" data-close>Close</button></div>
+    <p class="hint">Takes them off this grading and keeps what they paid as a credit. The next time they're put on a ${d && d.bb ? 'black belt' : 'coloured belt'} grading, it's marked paid with the credit and booked in EFC straight away. No payment needed.${e.booked_at ? ' <b>Cancel their EFC booking for this day by hand.</b>' : ''}</p>
+    <div class="field"><span class="label">Why</span><div class="checks" id="hcWhy">${['Sick', 'Injured', 'Away', 'Other'].map((t, i) => `<label class="check"><input type="radio" name="hcWhy" value="${t}" ${i ? '' : 'checked'}><span>${t}</span></label>`).join('')}</div></div>
+    <div class="field"><label for="hcNote">Note (optional)</label><input id="hcNote" maxlength="300" placeholder="e.g. Doctor's note, back after January"></div>
+    <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="hcGo" type="submit">Keep as credit</button></div></form>`);
+  $('#hcForm').onsubmit = async ev => {
+    ev.preventDefault(); $('#hcGo').disabled = true; $('#hcGo').textContent = 'Saving…';
+    try {
+      const r = await fnCall({ action: 'credit_hold', entry_id: e.entry_id, reason: (document.querySelector('input[name="hcWhy"]:checked') || {}).value || 'Sick', note: $('#hcNote').value });
+      if (!r.ok) throw new Error(r.error || 'Could not save the credit.');
+      state.all.entries = state.all.entries.filter(x => x.entry_id !== e.entry_id); applyProgramme(); await loadCredits();
+      dlg.close(); render();
+      toast(r.used_on ? `Credit used straight away on their grading on ${fmtDate(r.used_on)}` : `Credit kept${r.amount != null ? ' (' + money(r.amount) + ')' : ''}. It's used the next time they're put on a grading.${r.was_booked ? ' Cancel the EFC booking for this day.' : ''}`, 8000);
+    } catch (er) { toast(errMsg(er), 7000); $('#hcGo').disabled = false; $('#hcGo').textContent = 'Keep as credit'; }
+  };
+}
+function creditsSection() {
+  const open = (CREDITS || []).filter(c => !c.used_at && !c.cancelled_at), used = (CREDITS || []).filter(c => c.used_at).slice(0, 15);
+  const row = c => `<li><div class="item" style="${beltVar(c.belt_from)}"><div class="main"><div class="name">${esc(c.full_name || '')}${c.bb ? ' <span class="tag">Black belt</span>' : ''}</div>
+      <div class="meta">${esc(short(c.belt_from || ''))} to <b>${esc(short(c.belt_to || ''))}</b> · was ${esc(fmtDate(c.from_date))}${c.from_location ? ' at ' + esc(schoolLabel(c.from_location)) : ''}${c.amount != null ? ' · ' + money(c.amount) + ' paid' : ''}</div>
+      <div class="meta">${esc(c.reason || '')}${c.note ? ' — ' + esc(c.note) : ''}${c.used_at ? ` · <b>used</b> ${esc(fmtDate(String(c.used_at).slice(0, 10)))}` : ''}</div></div>
+      ${!c.used_at && canPay() ? `<button class="btn sm" data-crcancel="${esc(c.credit_id)}">Refunded</button>` : ''}</div></li>`;
+  return `<h3 style="margin-top:24px">Credits${open.length ? ' (' + open.length + ')' : ''}</h3>
+    <p class="hint">Paid but couldn't grade. A credit is used automatically the next time they're put on a grading of the same kind (marked paid and booked). To keep one, open their entry and press <b>Keep as credit</b>.</p>
+    ${open.length ? `<ul class="list">${open.map(row).join('')}</ul>` : '<p class="empty">No credits waiting.</p>'}
+    ${used.length ? `<details><summary>Recently used</summary><ul class="list">${used.map(row).join('')}</ul></details>` : ''}`;
+}
+function wireCredits(v) {
+  v.querySelectorAll('[data-crcancel]').forEach(b => b.onclick = async () => {
+    const c = (CREDITS || []).find(x => x.credit_id === b.dataset.crcancel); if (!c) return;
+    if (!confirm(`Mark ${c.full_name}'s credit as refunded? It won't be used on their next grading.`)) return;
+    try { const r = await fnCall({ action: 'credit_cancel', credit_id: c.credit_id }); if (!r.ok) throw new Error(r.error || 'Could not cancel it.'); await loadCredits(); render(); toast('Credit cancelled'); } catch (er) { toast(errMsg(er), 6000); }
+  });
+}
 function moveGrading(e) {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
   const hosts = (d, belt) => !d.belts || !d.belts.length || d.belts.includes(belt);
@@ -1456,7 +1502,7 @@ function openEntry(id) {
     <div class="dlg-head"><div><h3>${esc(e.full_name)}</h3><p class="sub">${swatch(e.belt_from)} ${esc(e.belt_from)} to <b>${esc(toText(e))}</b></p></div><button class="x" data-close>Close</button></div>
     <dl class="kv">
       <dt>Booking</dt><dd>${booking}</dd>
-      <dt>Fee</dt><dd>${feeHtml} ${e.paid ? `<span class="tag ok">Paid ${esc(PAID_HOW[e.paid_how] || '')}</span>` : '<span class="tag warn">Unpaid</span>'}</dd>
+      <dt>Fee</dt><dd>${feeHtml} ${e.paid ? `<span class="tag ok">Paid ${esc(PAID_HOW[e.paid_how] || '')}</span>` : '<span class="tag warn">Unpaid</span>'}${!e.paid && openCredit(e.member_key) ? ` <span class="tag ok">Has a credit from ${esc(fmtDate(openCredit(e.member_key).from_date))}</span>` : ''}</dd>
       <dt>Result</dt><dd>${e.result ? RESULT[e.result] : e.checked_in_at ? 'Here, no result yet' : 'None yet'}</dd>
       <dt>Photo</dt><dd>${e.photo_path ? `Taken${sentTo('photo', e.entry_id) ? ', texted to the family' : ''}` : e.photo_removed_at ? 'Removed (photos are kept 30 days)' : 'None yet'}</dd>
       ${s ? contactRows(s) : ''}
@@ -1473,6 +1519,7 @@ function openEntry(id) {
       ${canDays() && !e.result ? (e.cant_make_at ? '<button class="btn" id="backOnGrading">Back on grading</button>' : '<button class="btn" id="cantMake">Can\'t make grading</button>') : ''}
       ${canDays() && !e.result && beltOf(e.belt_to, state.programme).next_belt ? '<button class="btn" id="secondGrading">Add second grading</button>' : ''}
       ${canDays() && !e.result ? '<button class="btn" id="moveGrading">Move to another grading</button>' : ''}
+      ${(canDays() || canPay()) && e.paid && !e.result ? '<button class="btn" id="holdCredit">Keep as credit (sick or away)</button>' : ''}
       ${s && !s.black_belt_club && canApprove() ? (s.bbc_invited_at ? `<button type="button" class="btn" data-bbcinv="${esc(s.member_key)}" data-on="0">Cancel Black Belt Club card</button>` : `<button type="button" class="btn gold" data-bbcinv="${esc(s.member_key)}" data-on="1">Invite to Black Belt Club</button>`) : ''}</div>
     <div class="section"><h3>Booking link</h3><div class="linkbox">${esc(bookingLink(e))}</div>
       <div class="row"><button class="btn sm" id="copyLink">Copy link</button>${canText('not_booked') && !e.result ? '<button class="btn sm" id="resendLink">Resend link</button>' : ''}${canDays() && !e.result && !(e.booked_at && e.paid) ? '<button class="btn sm" id="newLink">Issue new link</button>' : ''}</div>
@@ -1506,6 +1553,7 @@ function openEntry(id) {
   const bg = $('#backOnGrading'); if (bg) bg.onclick = () => change({ cant_make_at: null, cant_make_reason: null, ...(/^Can't make grading/.test(e.seq_stopped_why || '') ? { seq_stopped_at: null, seq_stopped_why: null } : {}) }, 'Back on grading');
   const sg = $('#secondGrading'); if (sg) sg.onclick = () => secondGrading(e);
   const mv = $('#moveGrading'); if (mv) mv.onclick = () => moveGrading(e);
+  const hc = $('#holdCredit'); if (hc) hc.onclick = () => holdCredit(e);
   const p = $('#paidBtn'); if (p) p.onclick = async () => { try { await run(sb.rpc('cb_set_paid', { p_entry: e.entry_id, p_paid: false }), 'Marked unpaid'); Object.assign(e, { paid: false, paid_at: null, paid_how: null }); render(); openEntry(id); } catch (er) { toast(errMsg(er), 6000); } };
   const bh = $('#byHandDone'); if (bh) bh.onclick = () => change({ efc_by_hand_done_at: new Date().toISOString() }, 'Ticked off');
   const mb = $('#markBooked'); if (mb) mb.onclick = () => change({ booked_at: new Date().toISOString(), booking_error: null }, 'Marked booked');
@@ -2350,7 +2398,8 @@ function renderCantMake() {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
   const makeupDays = state.days.filter(d => d.makeup && !d.closed && String(d.grading_date) >= today)
     .sort((a, b) => String(a.grading_date).localeCompare(String(b.grading_date)) || (a.location || '').localeCompare(b.location || ''));
-  if (!rows.length) { v.innerHTML = `<div class="view-head"><div><h2>Can't make grading</h2><p class="sub">Families who can't attend their grading, ready to move to a makeup session.</p></div></div><p class="empty">No one has said they can't make their grading.</p>`; cantMakeBadge(); return; }
+  if (CREDITS == null) { CREDITS = []; loadCredits().then(() => { if (state.view === 'cantmake') render(); }); }
+  if (!rows.length) { v.innerHTML = `<div class="view-head"><div><h2>Can't make grading</h2><p class="sub">Families who can't attend their grading, ready to move to a makeup session.</p></div></div><p class="empty">No one has said they can't make their grading.</p>${creditsSection()}`; wireCredits(v); cantMakeBadge(); return; }
   const bySchool = {}; for (const r of rows) (bySchool[r.d.location] = bySchool[r.d.location] || []).push(r);
   v.innerHTML = `<div class="view-head"><div><h2>Can't make grading</h2><p class="sub">${rows.length} ${rows.length === 1 ? 'student' : 'students'} who can't attend. Tick who you're approving, pick a makeup session, then add them.</p></div></div>
     ${Object.entries(bySchool).map(([school, list]) => `<h3>${esc(schoolLabel(school))}</h3>
@@ -2363,7 +2412,9 @@ function renderCantMake() {
     ${canDays() ? (makeupDays.length ? `<div class="row" style="background:var(--panel,#13201a);padding:12px;border-radius:12px;margin-top:16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
       <select id="cmDay" aria-label="Makeup grading day" style="flex:1 1 220px"><option value="">Choose a makeup session&hellip;</option>${makeupDays.map(dayOpt).join('')}</select>
       <button class="btn primary" id="cmAdd">Add ticked students</button>
-    </div>` : '<p class="hint" style="margin-top:16px">No makeup gradings set up yet. Add a grading day and tick <b>Makeup grading day</b>, then it\'ll show here to move students into.</p>') : '<p class="hint">You need grading-day access to move students to a makeup session.</p>'}`;
+    </div>` : '<p class="hint" style="margin-top:16px">No makeup gradings set up yet. Add a grading day and tick <b>Makeup grading day</b>, then it\'ll show here to move students into.</p>') : '<p class="hint">You need grading-day access to move students to a makeup session.</p>'}
+    ${creditsSection()}`;
+  wireCredits(v);
   cantMakeBadge();
   const add = $('#cmAdd'); if (add) add.onclick = cantMakeAdd;
 }
