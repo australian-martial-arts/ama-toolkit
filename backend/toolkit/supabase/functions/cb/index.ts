@@ -4121,7 +4121,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       // A double click (or two staff at once) must not send the same text twice: skip it if it went to them in the last 3 minutes
       { const { data: just } = await db.from('cb_messages').select('message_id').eq('member_key', m.member_key).eq('body', text).eq('status', 'sent').gte('sent_at', new Date(Date.now() - 3 * 60e3).toISOString()).limit(1);
         if ((just || []).length) { out.ok = true; out.duplicate = true; continue; } }
-      if (!phone) { out.error = 'No mobile number'; await log('failed', { error: out.error }); continue; }
+      if (!phone) { out.error = 'No mobile number'; out.smsFailed = true; await log('failed', { error: out.error }); continue; }
       if (testing && !ready) { out.ok = true; out.test = true; await log('test'); }
       else {
         try {
@@ -4129,7 +4129,7 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (!cid) throw new Error('Could not find or add the contact');
           await ghl('/conversations/messages', { method: 'POST', body: JSON.stringify({ type: 'SMS', contactId: cid, message: text }) }, '2021-04-15');
           out.ok = true; await log('sent');
-        } catch (e) { out.error = String(e.message || e); await log('failed', { error: out.error.slice(0, 500) }); continue; }
+        } catch (e) { out.error = String(e.message || e); out.smsFailed = true; await log('failed', { error: out.error.slice(0, 500) }); continue; }
       }
       // 8 Dec 2026 (Mark): one text per student. A congratulations text that carried their photo link counts as the photo text too, so the photo is never texted separately.
       if (kind === 'congrats' && it.with_photo && it.entry_id && out.ok) await db.from('cb_messages').insert({ entry_id: it.entry_id, member_key: m.member_key, kind: 'photo', phone: phone || m.phone || null, body: '(in the congratulations text)', status: testing && !ready ? 'test' : 'sent', sent_by: me });
@@ -4141,7 +4141,8 @@ export async function handle(req, db, env = {}, http = fetch) {
     // the grading video for what they learn next, and their photo. Taekwondo colour belts only (Little Dragons grade on stripes).
     if (kind === 'congrats') {
       try {
-        const ids = results.filter(r => r.ok && !r.duplicate && r.entry_id).map(r => r.entry_id);
+        // 8 Dec 2026 (Mark): the email still goes when the text could not (no mobile, or GHL refused it, e.g. the SMS limit). Never for a skipped student.
+        const ids = results.filter(r => (r.ok || r.smsFailed) && !r.duplicate && !r.skipped && r.entry_id).map(r => r.entry_id);
         if (ids.length) {
           const ents = await selectIn('cb_entries', 'entry_id, member_key, full_name, belt_to, to_programme, token, photo_code, photo_path, day_id', 'entry_id', ids);
           const ms = await selectIn('efc_members', 'member_key, full_name, guardian_name, phone, guardian_phone, email, guardian_email, date_of_birth', 'member_key', (ents || []).map(e => e.member_key));
