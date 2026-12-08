@@ -319,6 +319,30 @@ const GRADING_VIDEOS = {
   'Brown Belt': 'https://youtu.be/AygN5MoWv_M', 'Red Belt': 'https://youtu.be/qPwhLvx5UOY', 'Red Two Belt': 'https://youtu.be/6Ero56Plb_I',
   'Red Three Belt': 'https://youtu.be/LUKU_llSB-Y'
 };
+// The results email after a congratulations text (one-grading-text): next belt, classes needed, video, photo. Used by send and congrats_test.
+export function resultsEmail(e, m, prog, b) {
+  const ageOf = m => (m && typeof m.date_of_birth === 'string' && /^\d{4}-\d{2}-\d{2}/.test(m.date_of_birth)) ? Math.floor((Date.now() - Date.parse(m.date_of_birth.slice(0, 10))) / 31557600000) : null;
+  const first = firstWord(e.full_name), adult = (ageOf(m) ?? 0) >= 18 || !m.guardian_name, n = b.classes_needed, wk = Math.max(1, Math.ceil(n / Math.max(1, b.weeks_between || 13)));
+  const perWeek = wk === 1 ? 'about one class a week' : `about ${wk} classes a week`, train = wk === 1 ? 'Train at least once a week, every week.' : `Train ${wk} times a week, every week.`;
+  const video = videoForBelt(prog, e.belt_to), photo = e.photo_path ? (e.photo_code ? SITE + 'p#' + e.photo_code : SITE + 'grading/coloured-belts/photo/#t=' + e.token) : '';
+  const subject = `${first}'s next step: ${b.next_belt}`;
+  const text = [
+    adult ? `Hi ${first},` : `Hi ${firstWord(m.guardian_name) || 'there'},`,
+    adult ? `Congratulations again on your grading. You're now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.` : `Congratulations again on ${first}'s grading. ${first} is now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.`,
+    `## What's next: ${b.next_belt}`,
+    adult ? `The next grading is at the end of next term. To be ready, you need at least ${n} classes before then. That's ${perWeek}, so a steady routine gets you there comfortably.` : `The next grading is at the end of next term. To be ready, ${first} needs at least ${n} classes before then. That's ${perWeek}, so a steady routine gets there comfortably.`,
+    `## How to get there`,
+    `- ${train} Steady training matters more than catching up just before grading.`,
+    video ? `- Watch the grading video and practise at home.` : '',
+    adult ? `- Ask your instructor what to work on. They'll give you one or two things to focus on this term.` : `- Ask the instructor what to work on. They'll give ${first} one or two things to focus on this term.`,
+    video ? `[Watch the grading video](${video})` : '',
+    `## What the instructors look for at grading`,
+    `We look at coordination, technique, confidence, discipline and focus, through the skills in the belt requirements: hand techniques, kicks, kickboxing, self defence, 1-step sparring, pad sparring and non-contact sparring.`,
+    photo ? `[${adult ? 'See your grading photo' : `See ${first}'s grading photo`}](${photo})` : '',
+    `See you on the mats,`, `The AMA Team`].filter(Boolean).join('\n');
+  return { subject, text, mail: buildSeqEmail(subject, text) };
+}
+
 export function videoForBelt(programme, belt) {
   const prog = programme || '';
   if (/little dragon/i.test(prog)) return GRADING_VIDEOS['White Belt'];
@@ -1429,6 +1453,37 @@ export async function handle(req, db, env = {}, http = fetch) {
 
     // ---- Staff (cron secret): bring photos into grading-photos from encrypted files in the repo (AES-256-GCM, key never stored).
     //      { branch, key (base64), files: [{ src, path }] }. The branch is deleted straight after. ----
+    // ---- Test (cron secret, 8 Dec 2026, Tate): the real congratulations text and results email for one entry, sent to a staff phone/email instead of the family.
+    // { entry_id, phone, email }. Nothing is logged against the entry, so the family's own send later is unaffected.
+    if (body.action === 'congrats_test') {
+      const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+      if (okCron !== true) return fail('Not allowed.', 403);
+      const phone = phoneE164(String(body.phone || '')), email = String(body.email || '').trim();
+      if (!phone) return fail('Give a mobile.');
+      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, member_key, full_name, belt_to, to_programme, result, token, photo_code, photo_path').eq('entry_id', String(body.entry_id || '')).maybeSingle();
+      if (!e) return fail('No such entry.');
+      const { data: d } = await db.from('cb_days').select('day_id, location, programme, bb').eq('day_id', e.day_id).maybeSingle();
+      const m = (await membersFor([e.member_key]))[e.member_key] || {};
+      const { data: st } = await db.from('cb_settings').select('congrats_text').eq('id', 1).maybeSingle();
+      const photo = e.photo_path ? (e.photo_code ? SITE + 'p#' + e.photo_code : SITE + 'grading/coloured-belts/photo/#t=' + e.token) : '';
+      const school = d && d.bb ? d.location : ((d && d.location) === 'Sydenham' ? 'Marrickville' : (d && d.location) || '');
+      const fill = { parent: firstWord(m.guardian_name) || 'there', first: firstWord(e.full_name), next: e.belt_to || '', school, photoline: photo ? 'Photo: ' + photo : '', photo, distinction: e.result === 'distinction' ? ' with distinction' : '' };
+      const text = String((st && st.congrats_text) || '').replace(/\{(\w+)\}/g, (x, k) => k in fill ? fill[k] : x).replace(/[ \t]+/g, ' ').trim();
+      const out = { text };
+      const cid = await contactFor({ full_name: 'AMA test', email: email || null }, phone);
+      if (!cid) return fail('Could not find or add the test contact.');
+      await ghl('/conversations/messages', { method: 'POST', body: JSON.stringify({ type: 'SMS', contactId: cid, message: text }) }, '2021-04-15');
+      out.sms = 'sent';
+      const prog = e.to_programme || (d && d.programme) || 'Taekwondo';
+      const { data: belts } = await db.from('cb_belts').select('*');
+      const b = (belts || []).find(x => x.belt === e.belt_to && (x.programme || 'Taekwondo') === prog) || (belts || []).find(x => x.belt === e.belt_to);
+      if (email && b && b.next_belt && b.classes_needed) {
+        const r = resultsEmail(e, m, prog, b);
+        const ecid = await contactFor({ full_name: 'AMA test', email }, null);
+        await sendEmailTo(ecid || cid, r.mail); out.email = 'sent'; out.subject = r.subject;
+      }
+      return json({ ok: true, ...out });
+    }
     if (body.action === 'photo_import') {
       const { data: okCron } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
       if (okCron !== true) return fail('Not allowed.', 403);
@@ -4159,25 +4214,7 @@ export async function handle(req, db, env = {}, http = fetch) {
             if (!m || !to || done.has(e.entry_id) || dy.bb || prog !== 'Taekwondo') continue;
             const b = (belts || []).find(x => x.belt === e.belt_to && (x.programme || 'Taekwondo') === prog) || (belts || []).find(x => x.belt === e.belt_to);
             if (!b || !b.next_belt || !b.classes_needed) continue;
-            const first = firstWord(e.full_name), adult = (ageOf(m) ?? 0) >= 18 || !m.guardian_name, n = b.classes_needed, wk = Math.max(1, Math.ceil(n / Math.max(1, b.weeks_between || 13)));
-            const perWeek = wk === 1 ? 'about one class a week' : `about ${wk} classes a week`, train = wk === 1 ? 'Train at least once a week, every week.' : `Train ${wk} times a week, every week.`;
-            const video = videoForBelt(prog, e.belt_to), photo = e.photo_path ? (e.photo_code ? SITE + 'p#' + e.photo_code : SITE + 'grading/coloured-belts/photo/#t=' + e.token) : '';
-            const subject = `${first}'s next step: ${b.next_belt}`;
-            const text = [
-              adult ? `Hi ${first},` : `Hi ${firstWord(m.guardian_name) || 'there'},`,
-              adult ? `Congratulations again on your grading. You're now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.` : `Congratulations again on ${first}'s grading. ${first} is now ${/^[aeiou]/i.test(e.belt_to) ? 'an' : 'a'} ${e.belt_to}, and the whole team is proud of the work that went into it.`,
-              `## What's next: ${b.next_belt}`,
-              adult ? `The next grading is at the end of next term. To be ready, you need at least ${n} classes before then. That's ${perWeek}, so a steady routine gets you there comfortably.` : `The next grading is at the end of next term. To be ready, ${first} needs at least ${n} classes before then. That's ${perWeek}, so a steady routine gets there comfortably.`,
-              `## How to get there`,
-              `- ${train} Steady training matters more than catching up just before grading.`,
-              video ? `- Watch the grading video and practise at home.` : '',
-              adult ? `- Ask your instructor what to work on. They'll give you one or two things to focus on this term.` : `- Ask the instructor what to work on. They'll give ${first} one or two things to focus on this term.`,
-              video ? `[Watch the grading video](${video})` : '',
-              `## What the instructors look for at grading`,
-              `We look at coordination, technique, confidence, discipline and focus, through the skills in the belt requirements: hand techniques, kicks, kickboxing, self defence, 1-step sparring, pad sparring and non-contact sparring.`,
-              photo ? `[${adult ? 'See your grading photo' : `See ${first}'s grading photo`}](${photo})` : '',
-              `See you on the mats,`, `The AMA Team`].filter(Boolean).join('\n');
-            const mail = buildSeqEmail(subject, text);
+            const { subject, text, mail } = resultsEmail(e, m, prog, b);
             const log = (status, extra = {}) => db.from('cb_messages').insert({ entry_id: e.entry_id, member_key: e.member_key, kind: 'congrats', email: to, body: subject + '\n\n' + text, status, sent_by: 'automatic: results email', ...extra });
             if (testing && !ready) { await log('test'); continue; }
             try { const cid = await contactFor({ ...m, email: to }, phoneE164(m.phone || m.guardian_phone)); if (!cid) throw new Error('no contact'); await sendEmailTo(cid, mail); await log('sent'); }
