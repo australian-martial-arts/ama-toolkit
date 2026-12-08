@@ -9,6 +9,10 @@
   if (window.__amaRemote) return; window.__amaRemote = true;
   var sb = window.__amaSb; if (!sb) return;
   var DEV = 'ama_device_id', busy = false, last = 0, sig = '';
+  // Signed-out screens (check-in tablets, TV) don't report at all: their calls would only be refused
+  var signed = false, offUntil = 0;
+  try { sb.auth.getSession().then(function (r) { signed = !!(r && r.data && r.data.session); }, function () {});
+    sb.auth.onAuthStateChange(function (ev, session) { signed = !!session; }); } catch (e) {}
   function ls(k, v) { try { if (v === undefined) return localStorage.getItem(k); if (v === null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) { return null; } }
   function dev() { var d = ls(DEV); if (!d) { try { d = crypto.randomUUID ? crypto.randomUUID() : ''; } catch (e) { d = ''; } d = d || 'd-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); ls(DEV, d); } return d; }
   function label() {
@@ -38,12 +42,12 @@
       if (d.path !== here()) location.href = d.path; }, function () {}); }
 
   function beat(force) {
-    var id = dev(); if (!id || busy) return;
+    var id = dev(); if (!id || busy || !signed || Date.now() < offUntil) return;
     var gap = document.hidden ? 30000 : 3000, f = flags(), s = here() + '|' + document.title + '|' + document.hidden + '|' + JSON.stringify(f);
     if (!force && s === sig && Date.now() - last < gap) return;
     busy = true; sig = s; last = Date.now();
     Promise.resolve(sb.rpc('tk_beat', { p_device: id, p_path: here().slice(0, 300), p_title: (document.title || '').slice(0, 160), p_hidden: !!document.hidden, p_label: label(), p_flags: f }))
-      .then(function (r) { busy = false; var list = r && !r.error && Array.isArray(r.data) ? r.data : []; list.forEach(function (x) { run(x.id, x.cmd || {}); }); },
+      .then(function (r) { busy = false; if (r && r.error) { offUntil = Date.now() + 60000; return; } var list = r && !r.error && Array.isArray(r.data) ? r.data : []; list.forEach(function (x) { run(x.id, x.cmd || {}); }); },
             function () { busy = false; });
   }
   function run(id, c) {
