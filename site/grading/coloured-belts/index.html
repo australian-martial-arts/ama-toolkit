@@ -1506,7 +1506,7 @@ function openEntry(id) {
       <dt>Booking</dt><dd>${booking}</dd>
       <dt>Fee</dt><dd>${feeHtml} ${e.paid ? `<span class="tag ok">Paid ${esc(PAID_HOW[e.paid_how] || '')}</span>` : '<span class="tag warn">Unpaid</span>'}${!e.paid && openCredit(e.member_key) ? ` <span class="tag ok">Has a credit from ${esc(fmtDate(openCredit(e.member_key).from_date))}</span>` : ''}</dd>
       <dt>Result</dt><dd>${e.result ? RESULT[e.result] : e.checked_in_at ? 'Here, no result yet' : 'None yet'}</dd>
-      <dt>Photo</dt><dd>${e.photo_path ? `Taken${sentTo('photo', e.entry_id) ? ', texted to the family' : ''}` : e.photo_removed_at ? 'Removed (photos are kept 30 days)' : 'None yet'}</dd>
+      <dt>Photo</dt><dd>${e.photo_path ? `Taken${sentTo('photo', e.entry_id) ? ', texted to the family' : ''}${e.photo_open_count ? `. Opened ${e.photo_open_count === 1 ? 'once' : e.photo_open_count + ' times'}, first ${new Date(e.photo_opened_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })}` : sentTo('photo', e.entry_id) ? '. Not opened yet' : ''}` : e.photo_removed_at ? 'Removed (photos are kept 30 days)' : 'None yet'}</dd>
       ${s ? contactRows(s) : ''}
     </dl>
     <div class="row">
@@ -1849,7 +1849,7 @@ function renderPhotos(d, shown) {
       <p class="hint">The group photo goes on every family's photo page for this session (adding another replaces it).</p>
       <div class="bigcards">${es.length ? es.map(e => `<div class="phcard${nx && nx.entry_id === e.entry_id ? ' next' : ''}" style="${beltVar(e.belt_from)}" id="ph-${e.entry_id}">
         ${thumbs[e.entry_id] ? `<img class="thumb" src="${esc(thumbs[e.entry_id])}" alt="">` : `<div class="thumb">${e.photo_path ? 'Saved' : e.photo_removed_at ? 'Removed' : 'No photo'}</div>`}
-        <div class="main"><div class="name">${esc(e.full_name)}</div><div class="meta">${esc(short(e.belt_from))} to ${esc(short(toText(e)))}${e.photo_path && sentTo('photo', e.entry_id) ? ', texted' : ''}</div></div>
+        <div class="main"><div class="name">${esc(e.full_name)}</div><div class="meta">${esc(short(e.belt_from))} to ${esc(short(toText(e)))}${e.photo_path && sentTo('photo', e.entry_id) ? ', texted' : ''}${e.photo_open_count ? ', opened' : ''}</div></div>
         <button class="btn ${e.photo_path ? '' : 'primary'}" data-shoot="${e.entry_id}">${e.photo_path ? 'Retake' : 'Take photo'}</button></div>`).join('') : '<div class="empty">No students on this day yet.</div>'}</div>
       <input type="file" id="phFile" accept="image/*" capture="environment" hidden><input type="file" id="phGroupFile" accept="image/*" hidden><input type="file" id="phBulkFile" accept="image/*" multiple hidden>`;
     // many photos at once, each file named after the student ("Max Girgis.jpg"): matched by name and saved to that student

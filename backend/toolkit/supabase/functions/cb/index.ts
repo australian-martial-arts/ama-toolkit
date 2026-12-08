@@ -1448,6 +1448,8 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (mv) more.push({ url: mv.signedUrl, download: (md && md.signedUrl) || mv.signedUrl, filename: fn, label: x.label || null });
         } catch (_) { /* skip */ }
       }
+      // 8 Dec 2026 (Tate): record that the family opened the link (first open, last open, count). Never blocks the photo.
+      try { await db.rpc('cb_photo_opened', { p_entry: e.entry_id }); } catch (_) { /* ignore */ }
       return json({ ...info, photo: true, url: v.signedUrl, download: (dl && dl.signedUrl) || v.signedUrl, filename: name, more });
     }
 
