@@ -52,7 +52,9 @@
     var LIMIT = Math.max(1, +(o.minutes) || 60) * 60000;
     var WARN = Math.min(60000, Math.floor(LIMIT / 2));   // how long before sign-out the warning appears
     var signedIn = false, box = null, label = null, goneOut = false, confirming = false;
-    var trusted = ls(TRUST) === '1';   // start from the cached flag so a trusted device isn't warned before the DB confirms
+    var trusted = ls(TRUST) === '1';
+    // Grading week (Tate, 8 Dec 2026): Sarah and Mark aren't signed out for being idle until the end of Friday 11 Dec.
+    var NOIDLE = ['hub-412185504@staff.amatoolkit.local', 'hub-432917313@staff.amatoolkit.local'], NOIDLE_UNTIL = Date.parse('2026-12-12T00:00:00+11:00'), exempt = false;   // start from the cached flag so a trusted device isn't warned before the DB confirms
 
     function touch() { ls(ACT, String(now())); if (box) hide(); }
     function last() { var v = parseInt(ls(ACT) || '0', 10); return v || now(); }
@@ -82,6 +84,7 @@
       if (goneOut) return;
       if (!signedIn) { hide(); return; }
       if (trusted) { hide(); return; }   // a trusted device stays signed in — no idle logout
+      if (exempt && now() < NOIDLE_UNTIL) { hide(); return; }   // named logins kept signed in for a set time (see NOIDLE)
       if (window.AmaIdleHold) { hide(); return; }   // a page can hold it off while it's in use on a stand (the Grading Floor during a grading)
       // no signal: don't sign out a device that couldn't sign back in (or has changes waiting to send)
       if (navigator.onLine === false || (window.Off && (Off.isOffline()))) { hide(); return; }
@@ -137,10 +140,12 @@
 
     sb.auth.getSession().then(function (r) {
       signedIn = !!(r && r.data && r.data.session);
+      exempt = !!(signedIn && r.data.session.user && NOIDLE.indexOf(String(r.data.session.user.email || '').toLowerCase()) >= 0);
       if (signedIn) { if (!ls(ACT)) touch(); registerDevice(false); }
     });
     sb.auth.onAuthStateChange(function (ev, session) {
       var was = signedIn; signedIn = !!session;
+      exempt = !!(session && session.user && NOIDLE.indexOf(String(session.user.email || '').toLowerCase()) >= 0);
       if (ev === 'INITIAL_SESSION') { started = true; return; }
       if (ev === 'SIGNED_IN' && started && !was) { goneOut = false; touch(); registerDevice(true); }   // a real sign-in, not the page restoring one
       if (!signedIn) hide();   // the device keeps its Stay signed in flag; the database check refreshes it after the next sign-in

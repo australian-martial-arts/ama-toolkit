@@ -2823,7 +2823,7 @@ async function loadDay(dayId, slot) {   // slot: a black belt grading's start ti
 }
 // every 4 seconds, or every 1.5 seconds while Present is up, so moves made on another device show on the big screen quickly
 // ---- phone notifications for floor messages: Sarah, Mark, Hakan (and Tate) are asked on load if this device hasn't said yes yet ----
-const PUSH_WHO=['hub-412185504@staff.amatoolkit.local','hub-432917313@staff.amatoolkit.local','hub-412764224@staff.amatoolkit.local','theggatonklenner@gmail.com'];
+const PUSH_WHO=['hub-412185504@staff.amatoolkit.local','hub-432917313@staff.amatoolkit.local','hub-412764224@staff.amatoolkit.local','hub-431514363@staff.amatoolkit.local','theggatonklenner@gmail.com'];
 function pushB64(str){ const s=str.replace(/-/g,'+').replace(/_/g,'/'); const bin=atob(s+'='.repeat((4-(s.length%4))%4)); return Uint8Array.from(bin,c=>c.charCodeAt(0)); }
 async function pushSubscribe(){
   const perm=await Notification.requestPermission(); if(perm!=='granted') return false;
@@ -2880,10 +2880,10 @@ function openCerts(){ document.querySelectorAll('.cert-ov').forEach(x=>x.remove(
 // ---- quick messages to Sarah (Mark, Hakan, admins): pop up on her screen, even over Present, without blocking anything ----
 const canMsgSarah=()=>(!isSarah()||msgTeam())&&state.role!=='signin'&&state.role!=='staff';
 // Tate can message Sarah, Hakan or Mark (signed "Tate"); everyone else messages Sarah
-const MSG_TO={Sarah:'hub-412185504@staff.amatoolkit.local', Hakan:'hub-412764224@staff.amatoolkit.local', Mark:'hub-432917313@staff.amatoolkit.local', Tate:'theggatonklenner@gmail.com'};
+const MSG_TO={Sarah:'hub-412185504@staff.amatoolkit.local', Hakan:'hub-412764224@staff.amatoolkit.local', Mark:'hub-432917313@staff.amatoolkit.local', Busra:'hub-431514363@staff.amatoolkit.local', Tate:'theggatonklenner@gmail.com'};
 // Tate, Mark and Hakan can message each other and Sarah (signed with their name); anyone else messages Sarah
 const msgMe=()=>Object.keys(MSG_TO).find(k=>MSG_TO[k]===ME)||'';
-const msgTeam=()=>['Tate','Mark','Hakan','Sarah'].includes(msgMe());
+const msgTeam=()=>['Tate','Mark','Hakan','Sarah','Busra'].includes(msgMe());
 const isTate=()=>ME==='theggatonklenner@gmail.com';
 const smFrom=()=>{ try{ return localStorage.getItem('cb_floor_msg_from')||''; }catch(e){ return ''; } };
 const myFirst=()=>{ const n=(ME||'').split('@')[0].split(/[._-]/)[0]; return n?n[0].toUpperCase()+n.slice(1):''; };
@@ -2924,7 +2924,7 @@ async function saidPull() { if (!DAYID || BBMODE() || SAID_PEND || Date.now() - 
   const next = new Set(r.data); if (next.size === said.size && [...next].every(k => said.has(k))) return false;
   said.clear(); next.forEach(k => said.add(k)); return true; }
 // ---- Control (coloured-belts-48.sql): Tate sends a command to Sarah, Mark and Hakan's screens; each screen polls for its own ----
-const CTL_WHO = { Sarah: SARAH_EMAIL, Mark: MARK_EMAIL, Hakan: 'hub-412764224@staff.amatoolkit.local' };
+const CTL_WHO = { Sarah: SARAH_EMAIL, Mark: MARK_EMAIL, Hakan: 'hub-412764224@staff.amatoolkit.local', Busra: 'hub-431514363@staff.amatoolkit.local' };
 let CTL_AT = (() => { try { return +sessionStorage.getItem('cb_ctl_at') || 0; } catch (e) { return 0; } })(), lastCtlCheck = 0;
 async function ctlCheck() { if (!DAYID || isTate() || Date.now() - lastCtlCheck < 2500) return; lastCtlCheck = Date.now();
   let r; try { r = await sb.rpc('cb_floor_control_get', { p_day: DAYID }); } catch (e) { return; }
