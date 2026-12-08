@@ -2739,7 +2739,9 @@ async function imgFromHttp(httpUrl) { const r = await fetch(httpUrl); if (!r.ok)
 function ppPickStudent(faces, gmDesc) {
   if (!faces.length) return null;
   let gm = null;
-  if (gmDesc) { const r = faces.map(f => ({ f, d: faceapi.euclideanDistance(f.descriptor, gmDesc) })).sort((a, b) => a.d - b.d); if (r[0].d < 0.5) gm = r[0].f; }
+  // Grandmaster is in almost every grading photo: with two or more faces, the one most like him is him (even when the match is weaker than usual),
+  // and with one face it's only him if it's a clear match
+  if (gmDesc) { const r = faces.map(f => ({ f, d: faceapi.euclideanDistance(f.descriptor, gmDesc) })).sort((a, b) => a.d - b.d); if (r[0].d < (faces.length > 1 ? 0.75 : 0.5)) gm = r[0].f; }
   const pool = faces.filter(f => f !== gm);
   return (pool.length ? pool : faces).sort((a, b) => (b.detection.box.width * b.detection.box.height) - (a.detection.box.width * a.detection.box.height))[0];
 }
