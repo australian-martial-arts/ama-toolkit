@@ -754,11 +754,14 @@ const shortB=b=>String(b||'').replace(/ Belt$/,'');
 let DAYID=null, DAYINFO=null, CODE=null, id2entry={}, entry2id={};
 const STUDENTS=[];           // the day's grading students
 const absentIds=new Set();   // ids NOT yet checked in
+// Each student keeps the same local id for the whole session (keyed by their entry). Ids used to be handed out in list
+// order on every load, so if the list came back in a different order (a new check-in, a late add) while our own move was
+// still saving, the groups kept the old ids and dots showed the wrong people: other students looked like they'd moved.
+const STABLE_ID={}; let NEXT_ID=0;
 function mapStudents(list){
   STUDENTS.length=0; absentIds.clear(); id2entry={}; entry2id={};
   for(const k in scores) delete scores[k]; for(const k in patt) delete patt[k]; for(const k in ticks) delete ticks[k];
-  let i=0;
-  for(const r of (list||[])){ const id=++i, belt=shortB(r.belt_from), belt_to=shortB(r.belt_to);
+  for(const r of (list||[])){ const id=STABLE_ID[r.entry_id]||(STABLE_ID[r.entry_id]=++NEXT_ID), belt=shortB(r.belt_from), belt_to=shortB(r.belt_to);
     id2entry[id]=r.entry_id; entry2id[r.entry_id]=id;
     const min=(CURR[belt]&&CURR[belt].min)||0, prog=min?Math.min(100,Math.round((r.classes||0)/min*100)):null;   // null: no class minimum for this belt (black belts), so no % to show
     STUDENTS.push({ id, entry_id:r.entry_id, result:r.result||null, member_key:r.member_key, name:r.full_name||'—', belt, belt_to, rank:(r.belt_from||''), target:(r.belt_to||''),
@@ -1507,9 +1510,11 @@ function setAllRows(v){ state.groups.forEach(g=>{ g.rows=v; if(g.status==='futur
 function placeIn(g,id){ let k=g.slots.indexOf(null); if(k<0){ g.slots.push(null); k=g.slots.length-1; g.spots=g.slots.length; g.rows=BBMODE()?(g.spots>8?2:1):defRows(g.spots); } g.slots[k]=id; }
 function moveIdsTo(ids, to){ const T=state.groups[to]; if(!T||!ids.length) return;
   const snap=JSON.stringify(state.groups);
-  ids.forEach(id=>{ const from=groupOf(id); if(from===to) return; if(from>=0){ const k=state.groups[from].slots.indexOf(id); state.groups[from].slots[k]=null; } placeIn(T,id);
+  // the people moved take free spots; nobody else in either group is shuffled (both groups keep the arrangement staff see)
+  ids.forEach(id=>{ const from=groupOf(id); if(from===to) return; if(from>=0){ const F=state.groups[from], k=F.slots.indexOf(id); F.slots[k]=null; if(!BBMODE()) F.order='manual'; } placeIn(T,id);
     if(!BBMODE()){ const b=(STUDENTS.find(x=>x.id===id)||{}).belt; if(b && !beltsOf(T).includes(b)) T.belts=[...beltsOf(T),b]; } });
-  state.groups.forEach(x=>{ if(x.status==='future') reflowFuture(x); }); if(!BBMODE()) state.groups.forEach(x=>x.name=x.title||autoName(x));
+  if(BBMODE()) state.groups.forEach(x=>{ if(x.status==='future') reflowFuture(x); }); else T.order='manual';
+  if(!BBMODE()) state.groups.forEach(x=>x.name=x.title||autoName(x));
   SELMODE=false; SEL.clear(); persistGroups(); render(); refreshPresent();
   toast(`Moved ${ids.length} to ${lineName(T)}.`, 8000, 'Undo', ()=>{ state.groups=JSON.parse(snap); persistGroups(); render(); refreshPresent(); }); }
 // combine: everyone in group b joins group a and they stand together as one group (a keeps its cone); undo puts both back
