@@ -2931,7 +2931,7 @@ async function saidPull() { if (!DAYID || BBMODE() || SAID_PEND || Date.now() - 
 // ---- Control (coloured-belts-48.sql): Tate sends a command to Sarah, Mark and Hakan's screens; each screen polls for its own ----
 const CTL_WHO = { Sarah: SARAH_EMAIL, Mark: MARK_EMAIL, Hakan: 'hub-412764224@staff.amatoolkit.local', Busra: 'hub-431514363@staff.amatoolkit.local' };
 let CTL_AT = (() => { try { return +sessionStorage.getItem('cb_ctl_at') || 0; } catch (e) { return 0; } })(), lastCtlCheck = 0;
-async function ctlCheck() { if (!DAYID || isTate() || Date.now() - lastCtlCheck < 2500) return; lastCtlCheck = Date.now();
+async function ctlCheck() { if (!DAYID || Date.now() - lastCtlCheck < 2500) return; lastCtlCheck = Date.now();
   let r; try { r = await sb.rpc('cb_floor_control_get', { p_day: DAYID }); } catch (e) { return; }
   const d = r && r.data; if (!d || !(d.at > CTL_AT)) return;
   const first = !CTL_AT; CTL_AT = d.at; try { sessionStorage.setItem('cb_ctl_at', String(d.at)); } catch (e) {}
@@ -2952,7 +2952,7 @@ let SEEN_SIG = '', SEEN_AT = 0;
 function seenState() { const pz = document.getElementById('cbPresent'), on = pz && !pz.hidden, bb = on && pz.dataset.bb === '1', g = state.groups[on && !bb ? cbpGi : state.active];
   return { view: state.role, base: state.baseRole, present: on ? (bb ? { bb: true, g: BBP.g, i: BBP.i } : { g: cbpGi, i: cbpMove, ask: !!CBP_ASK }) : null,
     group: g ? lineName(g) + (g.name && !BBMODE() ? ' · ' + g.name : '') : '', certs: !!document.querySelector('.cert-ov:not(.ctl-ov)'), hidden: document.hidden }; }
-function seenBeat(force) { if (!DAYID || isTate()) return; const st = seenState(), sig = JSON.stringify(st);
+function seenBeat(force) { if (!DAYID) return; const st = seenState(), sig = JSON.stringify(st);
   if (!force && sig === SEEN_SIG && Date.now() - SEEN_AT < 15000) return; SEEN_SIG = sig; SEEN_AT = Date.now();
   try { sb.rpc('cb_floor_seen_set', { p_day: DAYID, p_state: st }).then(() => {}, () => {}); } catch (e) {} }
 document.addEventListener('visibilitychange', () => seenBeat(true));
