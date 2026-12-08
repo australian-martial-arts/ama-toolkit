@@ -163,7 +163,7 @@ async function send(cmd, label) {
 }
 $('#goOpen').onclick = () => send({ do: 'open', url: $('#page').value }, 'Open ' + $('#page').selectedOptions[0].textContent);
 $('#goReload').onclick = () => send({ do: 'reload' }, 'Reload');
-$('#goMsg').onclick = () => { const t = $('#msg').value.trim(); if (!t) return $('#msg').focus(); send({ do: 'message', text: t, from: 'Tate' }, 'Message').then(() => { $('#msg').value = ''; }); };
+$('#goMsg').onclick = () => { const t = $('#msg').value.trim(); if (!t) return $('#msg').focus(); send({ do: 'message', text: t }, 'Message').then(() => { $('#msg').value = ''; }); };
 $('#goOut').onclick = () => { if (confirm('Sign out the picked screens? They will need to sign in again.')) send({ do: 'signout' }, 'Sign out'); };
 $('#goLock').onclick = () => send({ do: 'lock', url: $('#page').value }, 'Lock to ' + $('#page').selectedOptions[0].textContent);
 $('#goUnlock').onclick = () => send({ do: 'unlock' }, 'Unlock');
@@ -222,7 +222,7 @@ $('#clearSel').onclick = () => { SEL.clear(); draw(); };
 
 async function pull() {
   const { data, error } = await sb.rpc('tk_screens_list');
-  if (error) { $('#gate').hidden = false; $('#app').hidden = true; $('#tray').hidden = true; $('#gate').textContent = /not allowed/.test(error.message) ? 'Only Tate can use Control.' : 'Could not load screens: ' + error.message; return; }
+  if (error) { $('#gate').hidden = false; $('#app').hidden = true; $('#tray').hidden = true; $('#gate').textContent = /not allowed/.test(error.message) ? 'Only Tate and Mark can use Control.' : 'Could not load screens: ' + error.message; return; }
   SCREENS = data || []; Object.keys(SENT).forEach(d => { const s = SCREENS.find(x => x.device_id === d); if (s && s.last && s.last.shown) delete SENT[d]; });
   $('#gate').hidden = true; $('#app').hidden = false; $('#live').hidden = false; draw(); floorDraw();
 }
@@ -230,7 +230,7 @@ async function pull() {
   const { data } = await sb.auth.getSession();
   if (!data || !data.session) { $('#gate').innerHTML = 'Sign in on the <a href="/">Toolkit</a> first, then come back here.'; return; }
   const { data: boss } = await sb.rpc('tk_is_boss');
-  if (!boss) { $('#gate').textContent = 'Only Tate can use Control.'; return; }
+  if (!boss) { $('#gate').textContent = 'Only Tate and Mark can use Control.'; return; }
   await pull(); setInterval(() => { if (!document.hidden) pull(); }, 2000);
 })();
 </script>

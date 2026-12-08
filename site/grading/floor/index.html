@@ -1478,7 +1478,7 @@ function render(){
     $('#currPanel').innerHTML = cu?COMPONENTS.map(comp=>{const items=(cu.cats||{})[comp]||[]; return items.length?`<div class="cp-sec"><div class="cp-h">${comp}</div>${items.map((it,ix)=>{const k=saidKey(belt,comp,ix),done=mc&&said.has(k); return `<div class="cp-it ${mc?'say':''} ${done?'done':''}"${mc?` data-say="${k}"`:''}>${mc?'<span class="sk"></span>':''}<span>${it}</span></div>`;}).join('')}</div>`:'';}).join(''):'<div class="cp-it" style="color:var(--ink-3)">No curriculum for this group.</div>';
     if(mc) $$('#currPanel .cp-it.say').forEach(el=>el.onclick=()=>{ saidToggle(el.dataset.say); render(); });
   }
-  { const ct=$('#ctlBtn'); if(ct){ ct.hidden=!isTate(); ct.onclick=()=>{ location.href='/control/?day='+encodeURIComponent(DAYID||''); }; } }
+  { const ct=$('#ctlBtn'); if(ct){ ct.hidden=!(isTate()||ME===MARK_EMAIL); ct.onclick=()=>{ location.href='/control/?day='+encodeURIComponent(DAYID||''); }; } }
   { const cb=$('#certBtn'); if(cb){ cb.hidden=state.role==='signin'||!STUDENTS.length; cb.onclick=()=>{ if(canSwitchView()) applyView(state.role==='certs'?mineRole():'certs'); else openCerts(); }; cb.textContent=state.role==='certs'?'‹ Back':'Certificates'; } }
   { const mb=$('#msgSarahBtn'); if(mb){ mb.hidden=!canMsgSarah(); mb.onclick=openMsgSarah; if(msgTeam()) mb.textContent='✉ Message'; } }
   refreshPresent();   // keep the Present overlay (layout + moves) in step with every state change
