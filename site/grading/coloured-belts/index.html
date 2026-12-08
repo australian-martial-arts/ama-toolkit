@@ -2752,7 +2752,7 @@ function ppCropBlob(img, box, pad = 0.4, out = 512) {
 }
 function ppThumb(grid, name, url, ok) {
   const d = document.createElement('div'); d.className = 'pp-thumb' + (ok ? '' : ' bad');
-  d.innerHTML = (ok ? `<img src="${url}" alt="">` : '<div class="pp-x">—</div>') + `<span>${esc(name || '')}</span>`;
+  d.innerHTML = (ok ? `<img src="${url}" alt="">` : '<div class="pp-x">—</div>') + `<span title="${esc(name || '')}">${esc(name || '')}</span>`;
   grid.appendChild(d);
 }
 // Grandmaster's enrolled face, cached for the session (undefined = not looked up, null = not enrolled).
@@ -2766,10 +2766,15 @@ async function getGmDesc() {
 }
 // Detect faces in one grading photo, drop Grandmaster, crop the student, store it as their profile photo.
 async function makeProfileFromImg(e, img, gmDesc) {
-  const faces = await faceapi.detectAllFaces(img).withFaceLandmarks().withFaceDescriptors();
+  // Full-size phone photos (4000px) are very slow and often fail face detection in the browser: detect on a copy at most 1024px across, then crop the original
+  const k = Math.min(1, 1024 / Math.max(img.naturalWidth, img.naturalHeight));
+  let src = img;
+  if (k < 1) { src = Object.assign(document.createElement('canvas'), { width: Math.round(img.naturalWidth * k), height: Math.round(img.naturalHeight * k) }); src.getContext('2d').drawImage(img, 0, 0, src.width, src.height); }
+  const faces = await faceapi.detectAllFaces(src, new faceapi.SsdMobilenetv1Options({ minConfidence: 0.4 })).withFaceLandmarks().withFaceDescriptors();
   const student = ppPickStudent(faces, gmDesc);
-  if (!student) return { ok: false };
-  const blob = await ppCropBlob(img, student.detection.box), path = `${e.member_key}.jpg`;
+  if (!student) return { ok: false, why: faces.length ? 'only Grandmaster found' : 'no face found' };
+  const b0 = student.detection.box, box = { x: b0.x / k, y: b0.y / k, width: b0.width / k, height: b0.height / k };
+  const blob = await ppCropBlob(img, box), path = `${e.member_key}.jpg`;
   const up = await sb.storage.from('profile-photos').upload(path, blob, { upsert: true, contentType: 'image/jpeg' });
   if (up.error) throw up.error;
   const ups = await sb.from('cb_profile_photos').upsert({ member_key: e.member_key, full_name: e.full_name, path, source_entry_id: e.entry_id, source_photo_at: e.photo_at, feed_seen_at: null, updated_at: new Date().toISOString() });
@@ -2839,18 +2844,19 @@ async function runProfilePhotos(btn, statusEl, grid) {
     (ents.data || []).forEach(e => { const p = latest.get(e.member_key); if (!p || String(e.photo_at || '') > String(p.photo_at || '')) latest.set(e.member_key, e); });
     const todo = [...latest.values()].filter(e => String(doneMap.get(e.member_key) || '') < String(e.photo_at || ''));
     if (!todo.length) { statusEl.textContent = 'Every grading photo already has an up-to-date profile photo.'; btn.disabled = false; return; }
-    let ok = 0, skip = 0, n = 0;
+    let ok = 0, skip = 0, n = 0, lastErr = '';
     for (const e of todo) {
       n++; statusEl.textContent = `Processing ${n} of ${todo.length}… (${ok} made)`;
       try {
         const { data: su } = await sb.storage.from('grading-photos').createSignedUrl(e.photo_path, 600);
         if (!su || !su.signedUrl) throw new Error('no url');
         const r = await makeProfileFromImg(e, await imgFromHttp(su.signedUrl), gmDesc);
-        if (!r.ok) { skip++; ppThumb(grid, e.full_name, null, false); continue; }
+        if (!r.ok) { skip++; ppThumb(grid, e.full_name + ' (' + r.why + ')', null, false); continue; }
         ok++; ppThumb(grid, e.full_name, URL.createObjectURL(r.blob), true);
-      } catch (_) { skip++; ppThumb(grid, e.full_name, null, false); }
+      } catch (er) { skip++; lastErr = String((er && er.message) || er); ppThumb(grid, e.full_name + ' (error)', null, false); }
+      await new Promise(res => setTimeout(res, 0));   // let the page breathe between photos
     }
-    statusEl.textContent = `Done — ${ok} profile photo${ok === 1 ? '' : 's'} made${skip ? `, ${skip} skipped (no clear face)` : ''}. The hub can pull them now.`;
+    statusEl.textContent = `Done — ${ok} profile photo${ok === 1 ? '' : 's'} made${skip ? `, ${skip} skipped` : ''}${lastErr ? ` (last error: ${lastErr})` : ''}. The hub can pull them now.`;
   } catch (e) { statusEl.textContent = errMsg(e); }
   finally { btn.disabled = false; }
 }
