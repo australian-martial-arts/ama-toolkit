@@ -167,7 +167,7 @@ $('#goMsg').onclick = () => { const t = $('#msg').value.trim(); if (!t) return $
 $('#goOut').onclick = () => { if (confirm('Sign out the picked screens? They will need to sign in again.')) send({ do: 'signout' }, 'Sign out'); };
 $('#goLock').onclick = () => send({ do: 'lock', url: $('#page').value }, 'Lock to ' + $('#page').selectedOptions[0].textContent);
 $('#goUnlock').onclick = () => send({ do: 'unlock' }, 'Unlock');
-$('#goFollow').onclick = () => send({ do: 'follow', leader: MYDEVf() }, 'Follow me').then(() => toast('They now go wherever you go on the Toolkit (not this Control page). Press Stop following to end it.', 5000));
+$('#goFollow').onclick = () => send({ do: 'follow', leader: MYDEVf() }, 'Follow me').then(() => toast('Following. Open any Toolkit page on any of your devices and they go there (this Control page is skipped). Their screen has to be awake.', 6000));
 $('#goUnfollow').onclick = () => send({ do: 'unfollow' }, 'Stop following');
 $('#goAwake').onclick = () => send({ do: 'awake', on: true }, 'Keep awake');
 $('#goSleep').onclick = () => send({ do: 'awake', on: false }, 'Let sleep');
