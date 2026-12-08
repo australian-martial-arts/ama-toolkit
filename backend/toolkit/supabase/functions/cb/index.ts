@@ -1467,7 +1467,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: st } = await db.from('cb_settings').select('congrats_text').eq('id', 1).maybeSingle();
       const photo = e.photo_path ? (e.photo_code ? SITE + 'p#' + e.photo_code : SITE + 'grading/coloured-belts/photo/#t=' + e.token) : '';
       const school = d && d.bb ? d.location : ((d && d.location) === 'Sydenham' ? 'Marrickville' : (d && d.location) || '');
-      const fill = { parent: firstWord(m.guardian_name) || 'there', first: firstWord(e.full_name), next: e.belt_to || '', school, photoline: photo ? 'Photo: ' + photo : '', photo, distinction: e.result === 'distinction' ? ' with distinction' : '' };
+      const fill = { parent: firstWord(m.guardian_name) || 'there', first: firstWord(e.full_name), next: e.belt_to || '', school, photoline: photo ? 'Photo: ' + photo : '', photo, distinction: e.result === 'distinction' ? ' with distinction' : '', emailline: email && !(d && d.bb) && (e.to_programme || (d && d.programme) || 'Taekwondo') === 'Taekwondo' ? `We've emailed you what ${firstWord(e.full_name)} needs for the next belt.` : '' };
       const text = String((st && st.congrats_text) || '').replace(/\{(\w+)\}/g, (x, k) => k in fill ? fill[k] : x).replace(/[ \t]+/g, ' ').trim();
       const out = { text };
       const cid = await contactFor({ full_name: 'AMA test', email: email || null }, phone);
