@@ -4,7 +4,7 @@
 //   open a page · reload · message (tap OK = read receipt) · sign out · follow Tate (go wherever he goes) · lock to a page ·
 //   snapshot of the screen · keep the screen awake · flash the screen
 // Lock, follow and keep-awake are remembered on this device (localStorage) until Tate turns them off.
-// Only works while signed in. Commands only ever come from Tate (checked in the database).
+// Only works while signed in. Commands only ever come from Tate or Mark (checked in the database; Mark can't reach Tate's screens).
 (function () {
   if (window.__amaRemote) return; window.__amaRemote = true;
   var sb = window.__amaSb; if (!sb) return;
@@ -56,7 +56,7 @@
       case 'open': if (okPath(c.url)) location.href = c.url; return;
       case 'signout': ls('tk_lock', null); ls('tk_follow', null); try { sb.auth.signOut({ scope: 'local' }).then(function () { location.href = '/'; }, function () { location.href = '/'; }); } catch (e) { location.href = '/'; } return;
       case 'message': show(id, String(c.text || ''), c.from || 'Tate'); return;
-      case 'follow': if (c.leader) { ls('tk_follow', String(c.leader)); followAt = 0; banner('Following Tate'); follow(); } beat(true); return;
+      case 'follow': if (c.leader) { ls('tk_follow', String(c.leader)); followAt = 0; banner('Following ' + (c.from || 'Tate')); follow(); } beat(true); return;
       case 'unfollow': ls('tk_follow', null); banner('Stopped following'); beat(true); return;
       case 'lock': if (okPath(c.url)) { ls('tk_lock', c.url); if (!lockCheck()) banner('This screen is locked to this page'); } beat(true); return;
       case 'unlock': ls('tk_lock', null); banner('Screen unlocked'); beat(true); return;
