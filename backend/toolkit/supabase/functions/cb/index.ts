@@ -3611,6 +3611,12 @@ export async function handle(req, db, env = {}, http = fetch) {
         }
         const t = body.timesheet_id ? ts.find(x => +x.Id === +body.timesheet_id) : (ts.length === 1 ? ts[0] : null);
         if (!t) return fail(ts.length ? 'More than one timesheet that day: say which (timesheet_id).' : 'No timesheet that day.');
+        if (body.area && body.location && !body.start && !body.end && body.comment == null) {   // 9 Dec 2026: move a timesheet (even an open one) to another school/area only
+          const us = (await depUnits()).filter(u => u.school === String(body.location)), w = String(body.area).toLowerCase();
+          const u = us.find(u => u.name.toLowerCase() === w) || us.find(u => u.name.toLowerCase().includes(w)); if (!u) return fail(`No "${body.area}" area at ${body.location}`);
+          const up = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify({ OperationalUnit: u.id, ...(body.roster_id != null ? { Roster: +body.roster_id || 0 } : {}) }) });
+          return json({ ok: true, employee: emp.DisplayName, before: view(t), after: view(up || {}), area: u.name, school: u.school });
+        }
         const st = body.start ? Math.round(sydMs(body.date, body.start) / 1000) : +t.StartTime, en = body.end ? Math.round(sydMs(body.date, body.end) / 1000) : +t.EndTime;
         const brk = +(t.Mealbreak ? 0 : 0), total = Math.round(((en - st) / 3600 - (+t.TotalTimeInv || 0) * 0) * 100) / 100;
         const patch: any = { StartTime: st, EndTime: en, TotalTime: total };
