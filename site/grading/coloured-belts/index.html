@@ -1167,7 +1167,7 @@ function renderDay() {
   const passed = es.filter(e => resultIs(e, 'pass'));
   const toCongrats = passed.filter(e => !sentTo('congrats', e.entry_id));
   const toRetest = es.filter(e => e.result === 'retest' && !sentTo('retest', e.entry_id));
-  const toPhoto = es.filter(e => e.photo_path && !sentTo('photo', e.entry_id));
+  const toPhoto = es.filter(e => e.photo_path && e.checked_in_at && !sentTo('photo', e.entry_id));   // only people checked in on the day (9 Dec 2026, Tate)
   const notBooked = es.filter(e => e.invited_at && !e.booked_at && !e.result);
   const booked = es.filter(e => e.booked_at && !e.result);
   const unpaid = es.filter(e => e.booked_at && !e.paid && !e.result);
