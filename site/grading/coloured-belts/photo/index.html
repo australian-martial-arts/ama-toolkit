@@ -140,6 +140,15 @@ function show(r) {
     $('#img').src = r.url; $('#img').alt = `${r.first}'s grading photo`; $('#img').hidden = false;
     $('#save').hidden = false; $('#tip').hidden = false;
   }
+  // 9 Dec 2026 (Tate): their photo is the class group photo (BJJ and other gradings without a Grandmaster photo)
+  if (r.photo && r.is_group) {
+    const prog = r.programme && r.programme !== 'Taekwondo' ? r.programme + ' ' : '';
+    document.title = `${prog}grading group photo`;
+    $('#title').textContent = `${r.first}'s ${prog}grading group photo`;
+    $('#img').alt = `${prog}grading group photo`;
+    $('#save').textContent = 'Save group photo';
+    $('#tip').textContent = 'On a phone, you can also press and hold the photo to save it. Please save it now: grading photos are removed 30 days after they\'re taken.';
+  }
   // Several photos (the black belt gradings): a gallery with select + zip download, full-size viewer
   if (r.photo && Array.isArray(r.more) && r.more.length) gallery(r);
   // Group photo for this child's belt, when one has been uploaded
