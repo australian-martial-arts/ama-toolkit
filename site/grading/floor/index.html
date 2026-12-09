@@ -1080,7 +1080,7 @@ function renderKiosk(){
 }
 // ---- Floor-staff screen: upcoming groups with counts + helper assignment ----
 // ---- Check-in screen (the staff view): every student on this grading, tap to check them in or out; you can add people from EFC
-let CV={q:'',show:'all'};
+let CV={q:'',show:'all',by:(()=>{ try{ return localStorage.getItem('cb_cv_by')||'belt'; }catch(e){ return 'belt'; } })()};   // by: belt | cone | line (9 Dec 2026, Tate)
 // checked in: a big card saying which group they're in (tap or wait to close)
 function cvGroupPop(st, grp){ document.querySelectorAll('.cv-pop').forEach(x=>x.remove());
   const gi=groupOf(st.id), g=state.groups[gi], col=g&&g.cc&&CONES[g.cc]?CONES[g.cc]:'#1a7a4c';
@@ -1092,7 +1092,14 @@ function renderCheckinView(){
   const bk=s=>BBMODE()?bbOrderKey(s.target):beltR(s.belt), bl=s=>BBMODE()?(s.target||'Black belt'):s.belt;   // belt order (black belt days: the rank they're going for), then A to Z
   const {list:POOL}=ciPool(), grs=(BBMODE()&&hasGradings())?gradingsPresent().filter(g=>g.time).sort((a,b)=>a.idx-b.idx):[];   // black belt days: only the grading you're on
   const NUMW=['One','Two','Three','Four','Five','Six'];
-  const all=POOL.slice().sort((a,b)=>bk(a)-bk(b)||a.name.localeCompare(b.name)), here=all.filter(s=>!absentIds.has(s.id)).length;
+  // group the list by belt (default), by cone, or line by line (each cone's lines, front to back)
+  const LAY=state.groups.map(g=>{ try{ return layoutFor(g); }catch(e){ return g.slots||[]; } });
+  const gOf=s=>groupOf(s.id), gix=s=>{ const i=gOf(s); return i<0?999:i; }, lnOf=s=>{ const g=state.groups[gOf(s)]; return (g&&lineNum(g,s.id))||0; }, posOf=s=>{ const i=gOf(s); return i<0?0:LAY[i].indexOf(s.id); };
+  const BY=CV.by==='cone'||CV.by==='line'?CV.by:'belt';
+  const hk=s=>BY==='belt'?bl(s):gOf(s)<0?'none':BY==='cone'?'g'+gOf(s):'g'+gOf(s)+'|'+lnOf(s);
+  const hLabel=s=>{ const g=state.groups[gOf(s)]; if(BY==='belt') return bl(s); if(!g) return 'No '+gword().toLowerCase()+' yet'; return BY==='cone'?lineName(g):lineCone(g,s.id); };
+  const hSw=s=>{ const g=state.groups[gOf(s)]; return BY==='belt'||!g?`background:${beltC(s.belt)}`:coneSt(g); };
+  const all=POOL.slice().sort(BY==='belt'?((a,b)=>bk(a)-bk(b)||a.name.localeCompare(b.name)):((a,b)=>gix(a)-gix(b)||(BY==='line'?lnOf(a)-lnOf(b):0)||posOf(a)-posOf(b)||a.name.localeCompare(b.name))), here=all.filter(s=>!absentIds.has(s.id)).length;
   const q=CV.q.trim().toLowerCase();
   const list=all.filter(s=>(CV.show==='all'||(CV.show==='here')!==absentIds.has(s.id)) && (!q||s.name.toLowerCase().includes(q)));
   const canAdd=state.baseRole==='admin'||state.baseRole==='super';
@@ -1101,14 +1108,16 @@ function renderCheckinView(){
   sv.innerHTML=`${grs.length>1?`<div class="cv-seg" id="cvGr" style="margin-bottom:10px">${grs.map(g=>`<button data-g="${g.idx}" class="${g.idx===state.grading?'on':''}">Grading ${NUMW[g.idx]||g.num} · ${esc(g.label)}</button>`).join('')}</div>`:''}<div class="cv-top"><h2>Check-in${grs.length>1&&state.grading!=null?' · Grading '+(NUMW[state.grading]||state.grading+1):''}</h2><span class="cv-n">${here} of ${all.length} here</span>
       <input class="inp" id="cvQ" type="search" placeholder="Find a name" value="${esc(CV.q)}" autocomplete="off">
       <div class="cv-seg">${[['not','Not here '+(all.length-here)],['here','Here '+here],['all','All']].map(([v,l])=>`<button data-v="${v}" class="${CV.show===v?'on':''}">${l}</button>`).join('')}</div>
+      <div class="cv-seg" id="cvBy">${[['belt','By belt'],['cone','By cone'],['line','Line by line']].map(([v,l])=>`<button data-by="${v}" class="${BY===v?'on':''}">${l}</button>`).join('')}</div>
       ${canAdd?'<button class="btn" id="cvAdd">+ Add person</button>':''}</div>
     <div class="cv-bar"><i style="width:${all.length?here/all.length*100:0}%"></i></div>
-    <div class="cv-grid">${list.map((s,i)=>{ const h=!absentIds.has(s.id), hd=(i===0||bl(list[i-1])!==bl(s)) ? `<div class="cv-h"><span class="sw" style="background:${beltC(s.belt)}"></span>${esc(bl(s))}<small>${list.filter(x=>bl(x)===bl(s)&&!absentIds.has(x.id)).length} of ${list.filter(x=>bl(x)===bl(s)).length} here</small></div>` : ''; return hd+`<button class="cv-row ${h?'here':''}" data-s="${s.id}">
+    <div class="cv-grid">${list.map((s,i)=>{ const h=!absentIds.has(s.id), hd=(i===0||hk(list[i-1])!==hk(s)) ? `<div class="cv-h"><span class="sw" style="${hSw(s)}"></span>${esc(hLabel(s))}<small>${list.filter(x=>hk(x)===hk(s)&&!absentIds.has(x.id)).length} of ${list.filter(x=>hk(x)===hk(s)).length} here</small></div>` : ''; return hd+`<button class="cv-row ${h?'here':''}" data-s="${s.id}">
         <span class="sg-dot" style="background:${beltC(s.belt)}${phS(s)}">${initials(s.name)}</span>
         <span class="cv-t"><b>${esc(s.name)}</b><small>${esc(s.belt)}${s.target?' → '+esc(String(s.target).replace(/ Belt$/,'')):''} · ${s.age?s.age+' · ':''}${esc(grpOf(s))}</small></span>
         ${s.paid?'':`<span class="cv-pay" data-pay="${s.id}" role="button" tabindex="0">Unpaid · Pay</span>`}<span class="cv-ck">${h?'✓':''}</span></button>`; }).join('') || `<div class="co-done" style="padding:14px">${q?'No one by that name on this grading.':'No one here yet.'}</div>`}</div>`;
   const qi=$('#cvQ'); qi.oninput=()=>{ CV.q=qi.value; renderCheckinView(); }; if(focused){ qi.focus(); try{ qi.setSelectionRange(pos,pos); }catch(e){} }
   $$('#staffView .cv-seg button[data-v]').forEach(b=>b.onclick=()=>{ CV.show=b.dataset.v; renderCheckinView(); });
+  $$('#cvBy [data-by]').forEach(b=>b.onclick=()=>{ CV.by=b.dataset.by; try{ localStorage.setItem('cb_cv_by',CV.by); }catch(e){} renderCheckinView(); });
   $$('#cvGr [data-g]').forEach(b=>b.onclick=()=>{ state.grading=+b.dataset.g; const li=state.groups.findIndex(g=>lineGrading(g).idx===state.grading); if(li>=0) state.active=li; renderCheckinView(); });
   $$('#staffView .cv-pay').forEach(b=>b.onclick=e=>{ e.stopPropagation(); openPay(+b.dataset.pay); });
   $$('#staffView .cv-row').forEach(b=>b.onclick=()=>{ const id=+b.dataset.s, s0=byId(id), arriving=absentIds.has(id); ciToggle(id); if(CV.q){ CV.q=''; } renderCheckinView();
