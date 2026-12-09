@@ -1836,12 +1836,12 @@ async function shrinkPhoto(file, max = 2400) {
 function renderPhotos(d, shown) {
   const v = $('#view-day');
   // same order as the floor check-in list and the certificates: belt, then name
-  const es = shown.filter(e => e.result !== 'retest').slice().sort((a, b) => ((beltOf(a.belt_from).sort || 99) - (beltOf(b.belt_from).sort || 99)) || String(a.full_name).localeCompare(String(b.full_name)));
+  const es = shown.filter(e => e.result !== 'retest' && (e.checked_in_at || e.photo_path)).slice().sort((a, b) => ((beltOf(a.belt_from).sort || 99) - (beltOf(b.belt_from).sort || 99)) || String(a.full_name).localeCompare(String(b.full_name)));
   const thumbs = {};
   const nextUp = () => es.find(e => !e.photo_path && !e.photo_removed_at);
   const draw = () => {
     const done = es.filter(e => e.photo_path).length, nx = nextUp();
-    const unsent = es.filter(e => e.photo_path && !sentTo('photo', e.entry_id));
+    const unsent = es.filter(e => e.photo_path && e.checked_in_at && !sentTo('photo', e.entry_id));
     v.innerHTML = `<div><button class="back" id="backDay">‹ ${esc(schoolLabel(d.location))}, ${esc(fmtDate(d.grading_date))}</button>
         <div class="view-head"><h2>Photos with ${esc(d.photo_with || 'the Grandmaster')}</h2><span class="sub">${done} of ${es.length} taken</span></div></div>
       <p class="hint">Tap Take photo and it saves straight away. The next student is outlined in gold. Photos are removed after 30 days.</p>
