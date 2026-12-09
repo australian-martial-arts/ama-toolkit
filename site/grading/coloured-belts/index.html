@@ -687,6 +687,7 @@ async function loadAll() {
   state.seqReady = !sq.error; state.seqSteps = sq.data || [];
   // Families the sequence leaves alone (cancelled or on hold in the hub): member_key -> reason
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Australia/Sydney' });
+  loadBbcExtra();
   state.skips = new Map((sk.error ? [] : sk.data || []).filter(r => !r.until || String(r.until) >= today).map(r => [r.member_key, r.reason || 'On hold']));
   if (!isAll() && !state.programmes.some(x => x.programme === state.programme)) state.programme = state.programmes[0].programme;
   if (isAll() && state.programmes.length < 2) state.programme = state.programmes[0].programme;
@@ -1955,7 +1956,9 @@ function printDay(d, es) {
 /* ---------------- Update EFC (checklist) ---------------- */
 /* ---------------- Black Belt Club invitations to write ---------------- */
 // One row per student (they can be in several programs), across every program
-function bbcPeople() { const seen = new Map(); state.all.students.forEach(s => { if (!seen.has(s.member_key)) seen.set(s.member_key, s); }); return [...seen.values()]; }
+function bbcPeople() { const seen = new Map(); state.all.students.forEach(s => { if (!seen.has(s.member_key)) seen.set(s.member_key, s); }); (state.bbcExtra || []).forEach(s => { if (!seen.has(s.member_key)) seen.set(s.member_key, s); }); return [...seen.values()]; }
+// 9 Dec 2026 (Tate): invites for students on the skip list (hidden from cb_students) still show on Cards to write
+async function loadBbcExtra() { try { const { data, error } = await sb.rpc('cb_bbc_skipped_invites'); if (!error) { state.bbcExtra = data || []; bbcBadge(); if (state.view === 'bbc') render(); } } catch (e) { /* older database: skip */ } }
 // Black Belt Club follow-ups: card written 14+ days ago, not joined, and no follow-up text since the card
 const FOLLOW_DAYS = 14;
 const bbcFollowedUp = s => state.messages.some(m => m.kind === 'bbc_followup' && m.member_key === s.member_key && (m.status === 'sent' || m.status === 'test') && (!s.bbc_written_at || String(m.sent_at) >= String(s.bbc_written_at)));
@@ -1966,7 +1969,7 @@ function renderBbc() {
   const v = $('#view-bbc'), todo = bbcToWrite(), follow = bbcFollowUps();
   const done = bbcPeople().filter(s => s.bbc_written_at).sort((a, b) => String(b.bbc_written_at).localeCompare(String(a.bbc_written_at))).slice(0, 40);
   const when = iso => new Date(iso).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
-  const progs = key => [...new Set(state.all.students.filter(x => x.member_key === key).map(x => progLabel(x.programme)))].join(', ');
+  const progs = key => [...new Set(state.all.students.filter(x => x.member_key === key).map(x => progLabel(x.programme)))].join(', ') || [...new Set((state.bbcExtra || []).filter(x => x.member_key === key).map(x => progLabel(x.programme || 'Taekwondo')))].join(', ') + ((state.bbcExtra || []).find(x => x.member_key === key && x.skip_reason) ? ` (${(state.bbcExtra.find(x => x.member_key === key)).skip_reason})` : '');
   v.innerHTML = `<div class="view-head"><div><h2>Cards to write</h2><p class="sub">Black Belt Club invitation cards teachers have asked for. Tick each one once it's written.</p></div></div>
     <details class="seq-wrap" id="bbcSeqWrap"><summary>Welcome sequence<span class="seq-pill" id="bbcSeqCount" hidden></span></summary><div class="seq-body" id="bbcSeq"><p class="hint" style="margin:0">Loading…</p></div></details>
     <ul class="list">${todo.length ? todo.map(s => `<li><label class="item" style="${beltVar(s.belt, s.programme)}"><input type="checkbox" data-written="${esc(s.member_key)}" ${canApprove() ? '' : 'disabled'}>
@@ -3002,7 +3005,7 @@ function liveRender() {
 }
 const quietReload = (ms = 1200) => { clearTimeout(reloadTimer); reloadTimer = setTimeout(async () => { try { await loadAll(); state.loadedAt = Date.now(); liveRender(); } catch (e) { /* try again next change */ } }, ms); };
 // Change every program row for a student (from a change here or from another device)
-function patchStudent(key, f) { state.all.students.forEach(s => { if (s.member_key === key) Object.assign(s, f); }); bbcBadge(); }
+function patchStudent(key, f) { state.all.students.forEach(s => { if (s.member_key === key) Object.assign(s, f); }); (state.bbcExtra || []).forEach(s => { if (s.member_key === key) Object.assign(s, f); }); bbcBadge(); }
 // The number on the Cards to write tab
 function bbcBadge() { const b = $('#bbcCount'); if (!b || !state.all) return; const n = bbcToWrite().length + bbcFollowUps().length; b.hidden = !n; b.textContent = n; }
 const studentFields = m => ({ full_name: m.full_name, guardian_name: m.guardian_name, phone: m.phone || m.guardian_phone || null, email: m.email || m.guardian_email || null,
