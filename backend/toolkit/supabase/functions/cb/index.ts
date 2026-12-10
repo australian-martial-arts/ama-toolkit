@@ -1357,7 +1357,8 @@ export async function handle(req, db, env = {}, http = fetch) {
       // which program the grading is for (Kung Fu, Kickboxing, Little Dragons...), so the family page says it plainly
       const progOf = e.to_programme && d.move_up ? e.to_programme : d.programme;
       const { data: pg } = progOf ? await db.from('cb_programmes').select('label').eq('programme', progOf).maybeSingle() : { data: null };
-      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, date: d.grading_date, programme: d.bb ? 'Taekwondo' : ((pg && pg.label) || progOf || null), time: etm ? String(etm).slice(0, 5) : null,
+      const info = { ok: true, first: first(e.full_name), belt_to: e.result === 'fail' ? null : e.belt_to,   // didn't pass: no "Congratulations on your ..." on the photo page
+        date: d.grading_date, programme: d.bb ? 'Taekwondo' : ((pg && pg.label) || progOf || null), time: etm ? String(etm).slice(0, 5) : null,
         school: whereOf(e, d), fee, fee_full: baseFee, discount: disc, discount_reason: disc > 0 ? (e.discount_reason || null) : null, discount_note: disc > 0 ? (e.discount_note || null) : null,
         booked: !!e.booked_at, paid: !!e.paid, paid_how: e.paid ? (e.paid_how || 'desk') : null, closed: d.closed || !!e.result, bb: !!d.bb,
         card: !!(env.STRIPE_SECRET_KEY && fee > 0), booking_failed: !!(e.paid && !e.booked_at && e.booking_error),
@@ -1415,7 +1416,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     if (body.action === 'photo') {
       const byCode = /^[A-Za-z0-9]{8,16}$/.test(String(body.code || ''));
       if (!byCode && !tokenOk(body.token)) return json({ ok: false, error: 'This link isn\'t valid. Ask the front desk for a new one.' }, 404);
-      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, full_name, belt_to, photo_path, photo_removed_at, photo_extra').eq(byCode ? 'photo_code' : 'token', byCode ? body.code : body.token).maybeSingle();
+      const { data: e } = await db.from('cb_entries').select('entry_id, day_id, full_name, belt_to, result, photo_path, photo_removed_at, photo_extra').eq(byCode ? 'photo_code' : 'token', byCode ? body.code : body.token).maybeSingle();
       if (!e) return json({ ok: false, error: 'This link isn\'t valid. Ask the front desk for a new one.' }, 404);
       const { data: d } = await db.from('cb_days').select('location, grading_date, programme').eq('day_id', e.day_id).maybeSingle();
       // Group photo for this child's belt: a 'session' photo (everyone), or a 'belt'/'range' photo whose range covers their belt. Narrowest match wins.
@@ -1434,7 +1435,8 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (gv) group = { url: gv.signedUrl, download: (gdl && gdl.signedUrl) || gv.signedUrl, filename: gname, label: match.label || null };
         }
       } catch (_) { /* group photo is a bonus; never block the main photo on it */ }
-      const info = { ok: true, first: first(e.full_name), belt_to: e.belt_to, school: d ? whereOf(e, d) : null, date: d ? d.grading_date : null, photo: false, group,
+      const info = { ok: true, first: first(e.full_name), belt_to: e.result === 'fail' ? null : e.belt_to,   // didn't pass: no "Congratulations on your ..." on the photo page
+        school: d ? whereOf(e, d) : null, date: d ? d.grading_date : null, photo: false, group,
         programme: (d && d.programme) || 'Taekwondo', is_group: /\/group-[^/]*$/.test(String(e.photo_path || '')) };   // 9 Dec 2026: their photo is a class group photo (e.g. BJJ)
       if (!e.photo_path) return json({ ...info, removed: !!e.photo_removed_at, error: e.photo_removed_at ? 'Grading photos are kept for 30 days, and this one has been removed. Please ask the front desk if you need it.' : 'The photo isn\'t ready yet. Please check again soon.' });
       const name = `${String(e.full_name || 'grading').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '')}-AMA-grading.${(String(e.photo_path).match(/\.(jpe?g|png|webp)$/i) || [, 'jpg'])[1].toLowerCase()}`;
