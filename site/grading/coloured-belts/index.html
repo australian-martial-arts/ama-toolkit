@@ -602,6 +602,7 @@ function prepFor(s) {
 }
 function vars(e, s, d, extra = {}) {
   return { parent: firstName(s && s.guardian_name) || 'there', first: firstName((s && s.full_name) || (e && e.full_name)), next: e ? toText(e) : s ? sNext(s) : '',
+    program: (x => /little dragon/i.test(x) ? 'Little Dragons' : x)(String((d && d.bb) ? 'Taekwondo' : ((e && e.to_programme && d && d.move_up ? e.to_programme : d && d.programme) || 'Taekwondo'))),
     // A black belt day has a session at every school: the student's own school (cb_entries.school, coloured-belts-25.sql) and their rank's time
     // Black belt gradings are held at the day's venue (AMA Sydenham) for every school; coloured belt Sydenham students grade at AMA Marrickville
     school: d && d.bb ? d.location : (x => x === 'Sydenham' ? 'Marrickville' : x)((d && d.location) || (s && s.location) || ''), date: d ? longDate(d.grading_date) : '',
@@ -947,7 +948,7 @@ function composeTexts(kind, people) {
   openDlg(`<form id="txForm" class="dlg">
     <div class="dlg-head"><div><h3>${KIND_NAME[kind]}</h3><p class="sub">Each family gets their own text from AMA.</p></div><button class="x" data-close>Close</button></div>
     <div class="field"><label for="txTpl">Message</label><textarea id="txTpl" rows="4">${esc(tpl)}</textarea>
-      <p class="hint">Fills in {parent} {first} {next} {school} {date} {time} {link} {photo} {photoline} {emailline} {note} {video} {prep}. The saved wording is in Settings.</p></div>
+      <p class="hint">Fills in {parent} {first} {next} {program} {school} {date} {time} {link} {photo} {photoline} {emailline} {note} {video} {prep}. The saved wording is in Settings.</p></div>
     <div class="field"><span class="label">How it reads for ${esc(people[0].s ? people[0].s.full_name : people[0].e.full_name)}</span><div class="msgprev" id="txPrev"></div><p class="hint" id="txLen"></p></div>
     <ul class="list people" id="txList">${people.map((p, i) => { const ph = p.s && p.s.phone; return `<li><label class="item" style="min-height:52px"><input type="checkbox" data-i="${i}" ${ph ? 'checked' : 'disabled'}><div class="main"><div class="name">${esc((p.s && p.s.full_name) || p.e.full_name)}</div><div class="meta">${ph ? esc(ph) : '<span class="bad-text">No mobile</span>'}</div></div>${!ph && canGrade() ? `<button type="button" class="btn sm" data-addph="${i}">Add mobile</button>` : ''}</label></li>`; }).join('')}</ul>
     <div class="dlg-actions"><button type="button" class="btn" data-close>Cancel</button><button class="btn primary" id="txGo" type="submit">Send</button></div>
@@ -2891,7 +2892,7 @@ function renderSettings() {
       </tbody></table></div>
       <div class="row"><button class="btn primary" type="submit" id="saveBelts">Save belts</button></div></form>
     <form id="msgForm" class="panel"><h3>Texts and emails</h3>
-      <p class="hint">Fills in {parent} {first} {next} {school} {date} {time} {link} {photo} {note} {video} {prep}. Staff can still change the wording before each send.</p>
+      <p class="hint">Fills in {parent} {first} {next} {program} {school} {date} {time} {link} {photo} {note} {video} {prep}. Staff can still change the wording before each send.</p>
       ${Object.keys(KIND_TPL).map(k => `<div class="field"><label for="tpl_${k}">${esc(KIND_NAME[k].replace(/ messages$/, ''))}</label><textarea id="tpl_${k}" data-col="${KIND_TPL[k]}" rows="3">${esc(st[KIND_TPL[k]] || '')}</textarea><p class="hint">${esc(KIND_HELP[k])}</p></div>`).join('')}
       <div class="field"><label for="sBring">What to bring, in booking and payment emails</label><textarea id="sBring" rows="3">${esc(st.email_bring || 'Full long-sleeve uniform\nBelt\nDrink bottle')}</textarea>
         <p class="hint">One item per line.</p></div>

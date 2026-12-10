@@ -135,6 +135,8 @@ const clock = t => { const [h, mi] = String(t).split(':').map(Number); return `$
 // The start time shown for one entry. A grading can run in blocks whose time depends on the belt/rank (belt_times:
 // belt -> "HH:MM"; black belt keys by the rank they grade to, otherwise the belt they are on now), falling back to the day's single start_time.
 export function entryTime(d, e) { const k = (d && d.bb) ? (e && e.belt_to) : (e && e.belt_from); return (d && d.belt_times && d.belt_times[k]) || (d && d.start_time) || null; }
+// The programme name for messages: 'Taekwondo - Little Dragon' reads as 'Little Dragons'
+export function progLabel(x) { const t = String(x || 'Taekwondo').trim(); return /little dragon/i.test(t) ? 'Little Dragons' : t; }
 export function fillText(tpl, v) { return String(tpl || '').replace(/\{(\w+)\}/g, (m, k) => v[k] != null ? v[k] : '').replace(/[ \t]+([.,!])/g, '$1').replace(/ {2,}/g, ' ').trim(); }
 // An adult grading themselves is their own contact: address them directly instead of as if to a parent.
 export function selfOf(m) {
@@ -468,7 +470,7 @@ export function buildGradingInvite(v) {
   const card = c => `<tr><td class="pad" style="padding:${kids.indexOf(c) ? 14 : 22}px 32px 0;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#F4F2EC;border-radius:10px;border:1px solid #E3DFD4;"><tr><td style="padding:18px 20px;">
       <div style="font-family:Oswald,'Arial Narrow',Arial,sans-serif;font-size:20px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:#14321f;">${esc(c.first)}</div>
-      <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#555;margin-top:2px;">Grading for their <b style="color:#1c1c1c;">${esc(c.beltTo)}</b></div>
+      <div style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#555;margin-top:2px;">Grading for their <b style="color:#1c1c1c;">${esc(c.beltTo)}</b>${c.programme ? ` in <b style="color:#1c1c1c;">${esc(progLabel(c.programme))}</b>` : ''}</div>
       <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:12px;font-family:Arial,Helvetica,sans-serif;">
         <tr><td style="font-size:13px;color:#666;padding:2px 0;width:70px;">When</td><td style="font-size:14px;color:#1c1c1c;font-weight:bold;padding:2px 0;">${esc(c.when)}</td></tr>
         <tr><td style="font-size:13px;color:#666;padding:2px 0;">Where</td><td style="font-size:14px;color:#1c1c1c;font-weight:bold;padding:2px 0;">AMA ${esc(c.where)}</td></tr></table>
@@ -512,7 +514,7 @@ export function buildGradingInvite(v) {
     <div style="color:#9aa39a;font-size:13px;margin-top:8px;line-height:1.5;">Questions? Call us on ${tel ? `<a href="tel:${esc(tel)}" style="color:#FFD200;text-decoration:none;">${esc(v.phone)}</a>` : esc(v.phone || 'the front desk')}<br>AMA ${esc(v.school)}</div></td></tr>
 </table></td></tr></table></body></html>`;
   const text = [`Hi ${v.parent},`, `${only ? only + ' has' : 'Your family has'} been invited to the December grading cycle at AMA.`, '',
-    ...kids.flatMap(c => [`${c.first} — grading for their ${c.beltTo}`, `  When: ${c.when}`, `  Where: AMA ${c.where}`, `  Book: ${c.bookUrl}`, ...(c.videoUrl ? [`  ${linkLabel(c.videoUrl).replace(/^Watch the /, '')} (what they're tested on): ${c.videoUrl}`] : []), '']),
+    ...kids.flatMap(c => [`${c.first} — grading for their ${c.beltTo}${c.programme ? ' in ' + progLabel(c.programme) : ''}`, `  When: ${c.when}`, `  Where: AMA ${c.where}`, `  Book: ${c.bookUrl}`, ...(c.videoUrl ? [`  ${linkLabel(c.videoUrl).replace(/^Watch the /, '')} (what they're tested on): ${c.videoUrl}`] : []), '']),
     ...(v.prepOpen ? ['Optional Colour Belt Prep Session: ' + PREP.text + ' ' + (v.prepUrl || PREP.url), ''] : []),
     'What to bring: ' + bring.join(', ') + '.', 'Please arrive 15 minutes early.', `Questions? Call ${v.phone || 'the front desk'}.`, `AMA ${v.school}`].join('\n');
   return { subject, html, text };
@@ -622,7 +624,7 @@ export function seqVars(e, d, m, o = {}) {
   const video = videoForBelt(d.programme, e.belt_from);
   const dl = addDaysYmd(d.grading_date, -(o.deadlineDays ?? 7));
   const deadline = new Date(dl + 'T00:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' }).replace(',', '');
-  return { parent: firstWord(m && m.guardian_name) || 'there', first: firstWord((m && m.full_name) || e.full_name), next: e.belt_to, school: whereOf(e, d),   // where the grading is held (a black belt day at Sydenham says Sydenham, for every school)
+  return { parent: firstWord(m && m.guardian_name) || 'there', first: firstWord((m && m.full_name) || e.full_name), next: e.belt_to, program: progLabel(d.bb ? 'Taekwondo' : (e.to_programme && d.move_up ? e.to_programme : d.programme)), school: whereOf(e, d),   // where the grading is held (a black belt day at Sydenham says Sydenham, for every school)
     date: longDay(d.grading_date), time: t ? ' at ' + t : '', time_only: t || 'to be confirmed', link: SITE + 'b#' + e.token,
     // the video is for the belt they're on now: that's the material they're tested on to move up
     video: video ? `${/little dragon/i.test(d.programme || '') ? 'Little Dragons' : String(e.belt_from || '').replace(/ Belt$/i, '') + ' Belt'} grading video (the material they're tested on): ` + video : '', video_link: video || 'ask your instructor',
@@ -1084,7 +1086,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     return Object.fromEntries(data.map(m => [m.member_key, m]));
   };
   const DAY_COLS = 'day_id, location, grading_date, start_time, belt_times, closed, programme, bb, book_by, private';
-  const ENT_COLS = 'entry_id, day_id, member_key, full_name, belt_from, belt_to, token, invited_at, booked_at, paid, paid_at, result, seq_paused_until, seq_stopped_at';
+  const ENT_COLS = 'entry_id, day_id, member_key, full_name, belt_from, belt_to, to_programme, token, invited_at, booked_at, paid, paid_at, result, seq_paused_until, seq_stopped_at';
   // Texts a staff call outcome asked for ("Send link", "No answer"): sent on the next run, whether or not the sequence is on
   const runOutbox = async (st, steps, res) => {
     const rows = await allRows(() => db.from('cb_outbox').select('out_id, entry_id, kind, sent_at').is('sent_at', null).order('out_id'));
@@ -4255,7 +4257,7 @@ export async function handle(req, db, env = {}, http = fetch) {
             const m0 = members[0].m, d0 = members[0].d, to = members.map(x => emailOf(x.m)).find(Boolean);
             const children = members.map(({ e, d }) => ({ first: firstWord(e.full_name), beltTo: e.belt_to, beltFrom: e.belt_from,
               when: longDay(d.grading_date) + (et => et ? ' at ' + clock(et) : '')(entryTime(d, e)), where: whereOf(e, d),
-              bookUrl: SITE + 'b#' + e.token, videoUrl: videoForBelt(d.programme, e.belt_from) }));
+              bookUrl: SITE + 'b#' + e.token, videoUrl: videoForBelt(d.programme, e.belt_from), programme: d.bb ? 'Taekwondo' : (e.to_programme && d.move_up ? e.to_programme : d.programme) }));
             const names = children.map(c => c.first).join(' & ');
             const mail = buildGradingInvite({ parent: firstWord(m0.guardian_name) || 'there', school: whereOf(members[0].e, d0), phone: (cs && cs.contact_phone) || '(02) 9569 1943', bring, prepOpen: prepOpen && !members.some(x => x.d.bb), prepUrl: prepUrlFor(ageOf(m0)), children });   // the Colour Belt Prep Session is for coloured belts only
             const note = `Invited to the Dec 2026 grading — SMS sent; invitation email ${to && ready ? 'sent to ' + to : to ? 'queued to ' + to : 'not sent (no email on file)'} (${names}).`;
