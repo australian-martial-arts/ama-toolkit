@@ -1965,7 +1965,10 @@ const FOLLOW_DAYS = 14;
 const bbcFollowedUp = s => state.messages.some(m => m.kind === 'bbc_followup' && m.member_key === s.member_key && (m.status === 'sent' || m.status === 'test') && (!s.bbc_written_at || String(m.sent_at) >= String(s.bbc_written_at)));
 const bbcFollowUps = () => bbcPeople().filter(s => s.bbc_written_at && !s.black_belt_club && Date.parse(s.bbc_written_at) <= Date.now() - FOLLOW_DAYS * 86400000 && !bbcFollowedUp(s))
   .sort((a, b) => String(a.bbc_written_at).localeCompare(String(b.bbc_written_at)));
-const bbcToWrite = () => bbcPeople().filter(s => s.bbc_invited_at && !s.bbc_written_at && !s.black_belt_club).sort((a, b) => String(a.bbc_invited_at).localeCompare(String(b.bbc_invited_at)));
+// 10 Dec 2026 (Tate): cards to write in belt order (lowest first), then by name
+const BBC_BELT_ORDER = ['white stripe', 'red/black', 'master', 'white', 'yellow', 'orange', 'green', 'blue', 'purple', 'brown', 'red', 'red two', 'red three'];
+const bbcBeltRank = b => { const k = String(b || '').toLowerCase().replace(/\s*belt$/, '').trim(); const i = BBC_BELT_ORDER.indexOf(k); return i < 0 ? (/dan|black/.test(k) ? 99 : 98) : i; };
+const bbcToWrite = () => bbcPeople().filter(s => s.bbc_invited_at && !s.bbc_written_at && !s.black_belt_club).sort((a, b) => bbcBeltRank(a.belt) - bbcBeltRank(b.belt) || String(a.full_name).localeCompare(String(b.full_name)));
 function renderBbc() {
   const v = $('#view-bbc'), todo = bbcToWrite(), follow = bbcFollowUps();
   const done = bbcPeople().filter(s => s.bbc_written_at).sort((a, b) => String(b.bbc_written_at).localeCompare(String(a.bbc_written_at))).slice(0, 40);
