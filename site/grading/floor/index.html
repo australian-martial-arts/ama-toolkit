@@ -986,7 +986,7 @@ function setSpots(g,n){ n=Math.max(1,Math.min(40,n)); const ids=g.slots.filter(x
   ids.slice(0,n).forEach((id,k)=>g.slots[k]=id); ids.slice(n).forEach(id=>{ if(!placeLate(id)) state.alert=byId(id); }); }
 // students in the order they stand: front row first, then left to right as the instructors at the front see them
 function floorOrder(g){ const spots=g.spots||Math.max(1,g.slots.filter(x=>x!=null).length), rows=g.rows||defRows(spots), gg={...g,spots,rows}, lay=layoutFor(gg), pos=slotPos(gg,spots,rows);
-  const out=pos.map((p,i)=>({p,s:byId(lay[i])})).filter(o=>o.s).sort((a,b)=>Math.round(a.p.y)-Math.round(b.p.y)||b.p.x-a.p.x).map(o=>o.s);
+  const out=pos.map((p,i)=>({p,s:byId(lay[i])})).filter(o=>o.s).sort(BBMODE()?((a,b)=>Math.round(a.p.y)-Math.round(b.p.y)||b.p.x-a.p.x):((a,b)=>Math.round(b.p.x)-Math.round(a.p.x)||a.p.y-b.p.y)).map(o=>o.s);   // coloured belts: line by line like the floor plan (line 1 front, line 1 back, line 2...), so partners sit together in the list
   const seen=new Set(out.map(s=>s.id)); g.slots.filter(x=>x!=null&&!seen.has(x)).map(byId).filter(Boolean).forEach(s=>out.push(s));   // anyone past the last spot goes on the end
   return out; }
 function layoutFor(g){ const a=g.slots.slice(0,g.spots); while(a.length<g.spots) a.push(null); return a; }
