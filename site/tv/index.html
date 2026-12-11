@@ -282,7 +282,7 @@
   if (!screenId) { screenId = 'tv-' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36); store.set('tvScreen', screenId); }
   // Tell the editor this TV is on and what it's showing; reload if "Refresh the TV" was pressed
   var kioskNote = '';   // what the FreeKiosk link last did, shown in the editor's status card
-  function showingNow() { var t = showingNow0(); return kioskNote ? t + ' [FreeKiosk: ' + kioskNote + ']' : t; }
+  function showingNow() { var t = showingNow0(); if (typeof FULLY !== 'undefined' && FULLY) t += fullyOff ? ' [Fully: screen turned off]' : ' [Fully]'; return kioskNote ? t + ' [FreeKiosk: ' + kioskNote + ']' : t; }
   function showingNow0() {
     if (feed && feed.blackout) return 'Blacked out';
     if (signinOpen) return 'Sign-in page';
@@ -993,8 +993,25 @@
     if (st.signin_open === 'kiosk' && !PREVIEW) return 10000;
     return 15000;
   }
+  // ---------- Fully Kiosk Browser (TVs): really turn the screen off and on, and reload when the internet comes back ----------
+  // Needs Fully PLUS with "Enable JavaScript Interface" on (Advanced Web Settings) and a URL whitelist of app.train-ama.com.
+  // Off: a blackout, a scheduled screen-off time, or quiet hours set to "A black screen". keepAlive keeps this page running,
+  // so it still checks in and turns the screen back on by itself.
+  var FULLY = null; try { FULLY = (typeof fully !== 'undefined' && fully && fully.turnScreenOff) ? fully : null; } catch (e) { FULLY = null; }
+  var fullyOff = null;
+  function fullySync() {
+    if (!FULLY || PREVIEW || !feed) return;
+    var off = !!(feed.blackout || feed.off || feed.quiet === 'black');
+    if (off === fullyOff) return; fullyOff = off;
+    try { if (off) FULLY.turnScreenOff(true); else FULLY.turnScreenOn(); } catch (e) { /* ignore */ }
+    setTimeout(checkIn, 1500);
+  }
+  if (FULLY && !PREVIEW) {
+    try { FULLY.bind('internetReconnect', 'setTimeout(function(){ if (window.__tv && window.__tv.netBack) window.__tv.netBack(); }, 3000)'); } catch (e) { /* older Fully */ }
+    setInterval(fullySync, 3000);
+  }
   (function poll() { setTimeout(function () { if (code) load(false); poll(); }, pollDelay()); })();
-  window.__tv = { feed: function () { return feed; }, battery: function (l, c) { batterySet(l, c); }, next: next, remotePoll: remotePoll, paused: function () { return paused; }, reload: function () { load(false); }, checkIn: checkIn, started: STARTED, state: function () { return { index: index, count: playlist.length, ids: playlist.map(function (s) { return s.id; }) }; } };   // for testing
+  window.__tv = { netBack: function () { freshReload(); }, feed: function () { return feed; }, battery: function (l, c) { batterySet(l, c); }, next: next, remotePoll: remotePoll, paused: function () { return paused; }, reload: function () { load(false); }, checkIn: checkIn, started: STARTED, state: function () { return { index: index, count: playlist.length, ids: playlist.map(function (s) { return s.id; }) }; } };   // for testing
   load(true);
 })();
 </script>
