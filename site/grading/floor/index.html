@@ -1456,13 +1456,15 @@ function render(){
   } else {
     const aLive=false;   // (admin uses the same full layout as Sarah's Present: real spots, anyone not here as an empty spot)
     const flip=(role==='admin'||role==='super');   // admin sees the floor from the front like Sarah's Present: front at the bottom, left and right swapped
-    const pos0=aLive ? slotPos({...g,slots:null},hereIds.length,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))) : slotPos(g,g.spots,g.rows);   // front row first, centre out; then the back row
+    // once a group has started, anyone not here loses their spot and the line closes up (coloured belts)
+    const pack=!aLive && !BBMODE() && (g.status==='current'||g.status==='past'), layP=pack ? lay.filter(x=>x!=null && !absentIds.has(x)) : lay, nP=Math.max(layP.length,1);
+    const pos0=aLive ? slotPos({...g,slots:null},hereIds.length,(BBMODE()?(g.rows||1):(g.rows>=3?3:defRows(hereIds.length)))) : pack ? slotPos({...g,slots:layP},nP,Math.min(g.rows||defRows(nP),nP)) : slotPos(g,g.spots,g.rows);   // front row first, centre out; then the back row
     const pos=flip ? pos0.map(p=>({...p,x:100-p.x,y:100-p.y})) : pos0, cw=crowding(pos);
     floor.className='floor'+(g.status==='current'?' live':g.status==='past'?' past':'')+(cw.crowd?' crowd':'');
     const mLive = (role==='master' || (role==='sarah' && BBMODE())) && g.status==='current';   // Master: the group's real spots (the red markers), anyone not here shown as an empty spot (the admin floor does the same)
     const colLbl=BBMODE()?'':(xs=>xs.map(x=>`<div class="instr" style="${flip?'top:4px':'top:auto;bottom:4px'};left:${x}%;transform:translateX(-50%);font-size:15px;font-weight:800;opacity:.85">${[...xs].sort((a,b)=>flip?a-b:b-a).indexOf(x)+1}</div>`).join(''))([...new Set(pos.map(p=>Math.round(p.x)))]);   // line numbers: 1 on the instructors' left
     floor.innerHTML=colLbl+(flip?'<div class="instr front-bot">Front · instructors (you)</div>':'<div class="instr">Front · instructors</div>')+pos.map((p,i0)=>{
-      const i=aLive ? lay.indexOf(hereIds[i0]) : i0, s=byId(aLive ? hereIds[i0] : lay[i]);
+      const i=aLive ? lay.indexOf(hereIds[i0]) : pack ? lay.indexOf(layP[i0]) : i0, s=byId(aLive ? hereIds[i0] : pack ? layP[i0] : lay[i]);
       if(!s || ((mLive || role==='admin' || role==='super') && absentIds.has(s.id))) return `<div class="spot empty" data-i="${i}" style="left:${p.x}%;top:${p.y}%"><div class="dot"></div></div>`;
       return `<div class="spot ${state.sel===s.id?'sel':''}${cw.alt(p)?' alt':''}" data-i="${i}" data-s="${s.id}" style="left:${p.x}%;top:${p.y}%">
         <div class="dot"${tipsAttr(s.belt)} style="--belt:${beltC(s.belt)};--att:${beltC(s.belt)};--ink-on:${inkOn(beltC(s.belt))}${phS(s)}">${initials(s.name)}${resBadge(s)}</div>
