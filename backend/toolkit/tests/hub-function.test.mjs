@@ -120,5 +120,21 @@ const res = await handle(new Request('https://x.test/', { method: 'POST', body: 
 const jb = await res.json();
 ok(res.status === 500 && /HUB_URL/.test(jb.error), 'a missing hub address is explained');
 
+
+console.log('\nCopying PINs to AMA OS (before the switch)');
+const copies = [];
+const withCopy = async (body, copyPin) => {
+  const res = await handle(new Request('https://x.test/', { method: 'POST', body: JSON.stringify(body) }), { db, anon, hub, findUser, copyPin });
+  return res.json();
+};
+let c = await withCopy({ mobile: '0412345678', pin: '123456' }, async b => { copies.push(b); return { ok: true }; });
+ok(c.ok && copies.length === 1 && copies[0].mobile === '0412345678' && copies[0].pin === '123456', 'a correct hub PIN is also sent to AMA OS');
+c = await withCopy({ mobile: '0412345678', pin: '000000' }, async b => { copies.push(b); return { ok: true }; });
+ok(!c.ok && copies.length === 1, 'a wrong PIN is not sent');
+c = await withCopy({ token: hubToken }, async b => { copies.push(b); return { ok: true }; });
+ok(c.ok && copies.length === 1, 'signing in again with a token sends nothing');
+c = await withCopy({ mobile: '0412345678', pin: '123456' }, async () => { throw new Error('AMA OS down'); });
+ok(c.ok && c.session, 'AMA OS being down never stops the sign-in');
+
 console.log(`\n${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
