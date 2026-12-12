@@ -12,6 +12,18 @@
 //   HUB_URL     the hub's Apps Script web app address (ends in /exec)
 //   HUB_SECRET  the hub's shared secret (HOLD.secret in the Apps Script code)
 //
+// Moving the PIN check to AMA OS (both optional; with neither set, nothing changes):
+//   PIN_COPY_URL     while the hub still checks PINs: after a correct hub PIN, the mobile and PIN are also sent here
+//                    (server to server, never from a browser) so AMA OS can keep its own scrambled copy. A failure
+//                    here never stops the sign-in.
+//   PIN_CHECK_URL    the switch: set this and every PIN and token check goes to AMA OS instead of the hub.
+//   PIN_CHECK_SECRET the shared secret for both, sent as the x-ama-secret header.
+//   AMA OS gets POST JSON and answers the same way the hub does:
+//     { kind: 'login', mobile, pin } -> { ok: true, token, name, role } | { ok: false, error: '<shown to staff>' }
+//     { kind: 'whoami', token }      -> { ok: true } | { ok: false, error: 'signin' }  (only 'signin' signs people out)
+//     { kind: 'pin_seen', mobile, pin } (PIN_COPY_URL only) -> { ok }
+//   The token is "<base64url JSON>.<signature>" and its JSON must hold m (the mobile); nothing else in it is read here.
+//
 // Requests (POST, JSON):
 //   { mobile, pin }  sign in: returns { ok, session: { access_token, refresh_token }, hub_token, name, role }
 //   { token }        sign in again with a hub token from earlier (same reply)
@@ -89,6 +101,8 @@ export async function handle(req, deps) {
       const r = await deps.hub({ kind: 'login', mobile: String(body.mobile), pin: String(body.pin) });
       if (!r || !r.ok) return json({ ok: false, error: (r && r.error) || 'Mobile or PIN not right.' });
       token = r.token; name = r.name; role = r.role;
+      // Still on the hub: let AMA OS keep its own copy of this correct PIN (never holds up the sign-in)
+      if (deps.copyPin) { try { await deps.copyPin({ mobile: String(body.mobile), pin: String(body.pin) }); } catch { /* ignore */ } }
     } else {
       // A token from earlier: confirm with the hub (signature, expiry, still Active). A token the hub has just
       // issued above needs no second trip to the hub (that made sign-in slow).
@@ -137,7 +151,18 @@ if (typeof Deno !== 'undefined') {
   const anon = createClient(url, Deno.env.get('SUPABASE_ANON_KEY'), opts);
   const HUB_URL = Deno.env.get('HUB_URL'), HUB_SECRET = Deno.env.get('HUB_SECRET');
   // Apps Script answers a POST with a redirect to the result; fetch follows it
+  const PIN_CHECK_URL = Deno.env.get('PIN_CHECK_URL'), PIN_COPY_URL = Deno.env.get('PIN_COPY_URL'), PIN_SECRET = Deno.env.get('PIN_CHECK_SECRET');
+  const amaOs = async (url, b, ms) => {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json', 'x-ama-secret': PIN_SECRET || '' }, body: JSON.stringify(b), signal: AbortSignal.timeout(ms) });
+    const t = await r.text();
+    try { return JSON.parse(t); } catch { throw new Error('AMA OS did not answer properly'); }
+  };
+  // After the switch (PIN_CHECK_URL set) AMA OS checks every PIN and token; before it, the hub does
   const hub = async b => {
+    if (PIN_CHECK_URL) {
+      if (!PIN_SECRET) throw new Error('the AMA OS secret is not set up yet (PIN_CHECK_SECRET)');
+      return amaOs(PIN_CHECK_URL, b, 15000);
+    }
     if (!HUB_URL || !HUB_SECRET) throw new Error('the hub address or secret is not set up yet (HUB_URL, HUB_SECRET)');
     const r = await fetch(HUB_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ ...b, secret: HUB_SECRET }), redirect: 'follow' });
     const t = await r.text();
@@ -153,5 +178,6 @@ if (typeof Deno !== 'undefined') {
     }
     return null;
   };
-  Deno.serve(req => handle(req, { db, anon, hub, findUser }));
+  const copyPin = PIN_COPY_URL && PIN_SECRET && !PIN_CHECK_URL ? (b => amaOs(PIN_COPY_URL, { kind: 'pin_seen', ...b }, 5000)) : null;
+  Deno.serve(req => handle(req, { db, anon, hub, findUser, copyPin }));
 }
