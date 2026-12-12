@@ -41,7 +41,7 @@ body.idle{cursor:none}
 <div id="cap">
   <div>
     <h1>Welcome to our <b>Black Belt Movie Night!</b></h1>
-    <p>Congratulations to our new black belts with Grandmaster · Black Belt Grading, 5 December 2026</p>
+    <p>Congratulations to all our black belts · Australian Martial Arts Academy</p>
   </div>
 </div>
 <div id="ctl">
@@ -73,7 +73,7 @@ body.idle{cursor:none}
     const n = rows * cols;
     while (tiles.length < n) {
       const t = document.createElement('div'); t.className = 'tile';
-      const im = document.createElement('img'); im.alt = 'New black belt with Grandmaster';
+      const im = document.createElement('img'); im.alt = 'Black belt memory'; im.referrerPolicy = 'no-referrer';
       im.onload = () => im.classList.add('on'); im.src = take();
       t.append(im); wall.append(t); tiles.push(t);
     }
@@ -83,7 +83,8 @@ body.idle{cursor:none}
     if (!tiles.length) return;
     const t = tiles[turn % tiles.length]; turn += 3;   // step through tiles out of order
     const old = t.querySelector('img'), im = document.createElement('img');
-    im.alt = 'New black belt with Grandmaster';
+    im.alt = 'Black belt memory'; im.referrerPolicy = 'no-referrer';
+    im.onerror = () => setTimeout(swap, 50);
     im.onload = () => { t.append(im); requestAnimationFrame(() => im.classList.add('on')); setTimeout(() => old.remove(), 1300); };
     im.src = take();
   }
@@ -119,6 +120,11 @@ body.idle{cursor:none}
     const { data, error } = await sb.storage.from('grading-photos').createSignedUrls(paths, 12 * 3600);
     if (error || !data) { msg.textContent = 'Could not load the photos: ' + ((error && error.message) || 'no answer'); return; }
     files = data.filter(x => x.signedUrl).map(x => x.signedUrl);
+    // plus the "Black belt memory wall" Google Drive folder (shared by link); ids are kept in movie_wall_photos
+    try {
+      const { data: d } = await sb.from('movie_wall_photos').select('drive_id');
+      (d || []).forEach(r => { if (/^[A-Za-z0-9_-]{20,}$/.test(r.drive_id)) files.push('https://lh3.googleusercontent.com/d/' + r.drive_id + '=w1200'); });
+    } catch (e) { /* the grading photos still show */ }
     if (!files.length) { msg.textContent = 'No photos found. You need the grading or results permission to see them.'; return; }
     order = files.map((f, i) => i).sort(() => Math.random() - .5);
     msg.remove(); build(); setPlay(true);
