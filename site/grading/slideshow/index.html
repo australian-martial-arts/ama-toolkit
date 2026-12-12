@@ -22,11 +22,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-u
 </head>
 <body>
 <style>
-#wall{position:fixed;inset:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:10px;padding:10px 10px 96px;background:radial-gradient(ellipse at center,#1b1712 0%,#0b0b0d 70%)}
+#wall{position:fixed;inset:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:10px;padding:10px 10px clamp(160px,27vh,290px);background:radial-gradient(ellipse at center,#1b1712 0%,#0b0b0d 70%)}
 .tile{position:relative;overflow:hidden;border-radius:10px;background:#141210}
 .tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:0;transform:scale(1.04);transition:opacity 1.2s ease,transform 7s ease-out}
 .tile img.on{opacity:1;transform:scale(1)}
-#cap{position:fixed;left:0;right:0;bottom:0;padding:14px 24px 18px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;pointer-events:none}
+#cap{position:fixed;left:0;right:0;bottom:0;padding:14px 24px 18px;display:flex;align-items:flex-end;justify-content:flex-start;gap:22px;pointer-events:none}
+#logo{height:clamp(140px,24vh,260px);width:auto;margin-bottom:-4px;filter:drop-shadow(0 6px 18px rgba(0,0,0,.6))}
 #cap h1{margin:0;font:700 clamp(22px,3.2vw,42px)/1.05 Oswald,sans-serif}
 #cap h1 b{color:var(--gold);font-weight:700}
 #cap p{margin:4px 0 0;font-size:clamp(13px,1.3vw,17px);opacity:.85}
@@ -39,7 +40,8 @@ body.idle{cursor:none}
 <div id="wall"></div>
 <div id="msg" style="position:fixed;inset:0;display:grid;place-items:center;font:500 20px Oswald,sans-serif;text-align:center;padding:24px">Loading photos…</div>
 <div id="cap">
-  <div>
+  <img id="logo" src="ama-logo.png" alt="Australian Martial Arts Academy">
+  <div style="flex:1">
     <h1>Welcome to our <b>Black Belt Movie Night!</b></h1>
     <p>Congratulations to all our black belts · Australian Martial Arts Academy</p>
   </div>
@@ -62,7 +64,7 @@ body.idle{cursor:none}
   function take() { const f = files[order[next % files.length]]; next++; return f; }
   function shape() {
     // photos are 3:4 portrait: pick rows, then fit as many columns as keep them about that shape
-    const w = innerWidth - 20, h = innerHeight - 106;
+    const w = innerWidth - 20, h = innerHeight - Math.min(Math.max(160, innerHeight * .27), 290) - 10;
     const rows = Math.max(1, Math.min(5, (h > w ? 3 : 2) + extra));
     const cols = Math.max(1, Math.round(w / ((h / rows) * 0.75)));
     return {rows, cols};
