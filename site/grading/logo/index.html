@@ -6,16 +6,21 @@
 <meta name="robots" content="noindex, nofollow">
 <title>AMA</title>
 <link rel="icon" href="/icons/ama-id-cards.png">
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
 <style>
 html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
 #wall{position:fixed;inset:-12vmin;display:grid;grid-template-columns:repeat(auto-fill,minmax(14vmin,1fr));gap:4vmin;padding:4vmin;align-content:start}
 #wall img{width:100%;height:auto;opacity:.9;animation:pulse 6s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.55;transform:scale(.92)}50%{opacity:1;transform:scale(1)}}
+#feat{position:fixed;inset:0;display:grid;place-items:center;z-index:2;pointer-events:none}
+#feat img{max-width:70vw;max-height:84vh;border:6px solid #fff;border-radius:14px;box-shadow:0 0 0 14px rgba(0,0,0,.85),0 20px 60px rgba(0,0,0,.9)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 </head>
 <body>
 <div id="wall"></div>
+<div id="feat" hidden><img id="featImg" alt=""></div>
 <script>
 {
   // Fill the screen with mini AMA logos, each pulsing at its own time
@@ -25,6 +30,31 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden;cursor:none}
     wall.innerHTML = Array.from({ length: n }, (_, i) => `<img src="ama-logo.png" alt="" style="animation-delay:-${(i * 0.73 % 6).toFixed(2)}s">`).join('');
   };
   fill(); let t; addEventListener('resize', () => { clearTimeout(t); t = setTimeout(fill, 200); });
+  // Signed-in screens: a featured photo in the middle and reload, from movie_wall_control (photos stay private)
+  try {
+    const CFG = window.TOOLKIT_CONFIG, sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY);
+    const feat = document.getElementById('feat'), img = document.getElementById('featImg');
+    let seenReload = null, seenFeat;
+    const poll = async () => {
+      try {
+        const { data: { session } } = await sb.auth.getSession();
+        if (session) {
+          const { data: c } = await sb.from('movie_wall_control').select('logo_feature, reload_at').eq('id', 1).maybeSingle();
+          if (c) {
+            if (seenReload === null) seenReload = c.reload_at || '';
+            else if ((c.reload_at || '') !== seenReload) { location.reload(); return; }
+            if ((c.logo_feature || '') !== seenFeat) {
+              seenFeat = c.logo_feature || '';
+              if (seenFeat) { const { data: u } = await sb.storage.from('grading-photos').createSignedUrl(seenFeat, 12 * 3600); if (u && u.signedUrl) { img.src = u.signedUrl; feat.hidden = false; } }
+              else feat.hidden = true;
+            }
+          }
+        }
+      } catch (e) { /* next time */ }
+      setTimeout(poll, 5000);
+    };
+    poll();
+  } catch (e) { /* logos still show */ }
   addEventListener('click', () => { try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {} });
 }
 </script>
