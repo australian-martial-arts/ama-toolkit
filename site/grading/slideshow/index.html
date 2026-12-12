@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="/icons/ama-id-cards.png">
+<script src="/config.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="/hub-signin.js"></script>
+<title>Black Belt Movie Night</title>
+<meta name="claude:search" content="A Black Belt Movie Night welcome screen and full-screen photo wall from a Taekwondo black belt grading, showing several new black belts at once receiving their certificates with the Grandmaster. Tiles fade to new photos one at a time on a dark background, with buttons for more or fewer photos, pause and full screen. Works like a digital photo frame or photo mosaic for a TV or projector.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0b0d;--ink:#f4f1ea;--gold:#e3b23c;--red:#c8102e}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#wall{position:fixed;inset:0;display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));gap:10px;padding:10px 10px 96px;background:radial-gradient(ellipse at center,#1b1712 0%,#0b0b0d 70%)}
+.tile{position:relative;overflow:hidden;border-radius:10px;background:#141210}
+.tile img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 30%;opacity:0;transform:scale(1.04);transition:opacity 1.2s ease,transform 7s ease-out}
+.tile img.on{opacity:1;transform:scale(1)}
+#cap{position:fixed;left:0;right:0;bottom:0;padding:14px 24px 18px;display:flex;align-items:flex-end;justify-content:space-between;gap:16px;pointer-events:none}
+#cap h1{margin:0;font:700 clamp(22px,3.2vw,42px)/1.05 Oswald,sans-serif}
+#cap h1 b{color:var(--gold);font-weight:700}
+#cap p{margin:4px 0 0;font-size:clamp(13px,1.3vw,17px);opacity:.85}
+#ctl{position:fixed;top:16px;right:16px;display:flex;gap:8px;transition:opacity .4s}
+#ctl button{width:48px;height:48px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:var(--ink);font-size:20px;cursor:pointer}
+#ctl button:focus-visible{outline:3px solid var(--gold)}
+body.idle #ctl{opacity:0}
+body.idle{cursor:none}
+</style>
+<div id="wall"></div>
+<div id="msg" style="position:fixed;inset:0;display:grid;place-items:center;font:500 20px Oswald,sans-serif;text-align:center;padding:24px">Loading photos…</div>
+<div id="cap">
+  <div>
+    <h1>Welcome to our <b>Black Belt Movie Night!</b></h1>
+    <p>Congratulations to our new black belts with Grandmaster · Black Belt Grading, 5 December 2026</p>
+  </div>
+</div>
+<div id="ctl">
+  <button id="less" aria-label="Fewer photos">−</button>
+  <button id="more" aria-label="More photos">+</button>
+  <button id="play" aria-label="Pause">❚❚</button>
+  <button id="fs" aria-label="Full screen">⤢</button>
+</div>
+<script>
+{
+  const N = 80, EVERY = 2500;   // one tile changes every 2.5 seconds
+  let files = [];
+  const wall = document.getElementById('wall'), playBtn = document.getElementById('play');
+  // shuffled order, so neighbours aren't the same burst
+  let order = [];
+  let next = 0, tiles = [], playing = true, timer, extra = 0, turn = 0;
+
+  function take() { const f = files[order[next % files.length]]; next++; return f; }
+  function shape() {
+    // photos are 3:4 portrait: pick rows, then fit as many columns as keep them about that shape
+    const w = innerWidth - 20, h = innerHeight - 106;
+    const rows = Math.max(1, Math.min(5, (h > w ? 3 : 2) + extra));
+    const cols = Math.max(1, Math.round(w / ((h / rows) * 0.75)));
+    return {rows, cols};
+  }
+  function build() {
+    const {rows, cols} = shape();
+    wall.style.setProperty('--rows', rows); wall.style.setProperty('--cols', cols);
+    const n = rows * cols;
+    while (tiles.length < n) {
+      const t = document.createElement('div'); t.className = 'tile';
+      const im = document.createElement('img'); im.alt = 'New black belt with Grandmaster';
+      im.onload = () => im.classList.add('on'); im.src = take();
+      t.append(im); wall.append(t); tiles.push(t);
+    }
+    while (tiles.length > n) tiles.pop().remove();
+  }
+  function swap() {
+    if (!tiles.length) return;
+    const t = tiles[turn % tiles.length]; turn += 3;   // step through tiles out of order
+    const old = t.querySelector('img'), im = document.createElement('img');
+    im.alt = 'New black belt with Grandmaster';
+    im.onload = () => { t.append(im); requestAnimationFrame(() => im.classList.add('on')); setTimeout(() => old.remove(), 1300); };
+    im.src = take();
+  }
+  function setPlay(v) {
+    playing = v; clearInterval(timer); if (v) timer = setInterval(swap, EVERY);
+    playBtn.textContent = v ? '❚❚' : '▶'; playBtn.setAttribute('aria-label', v ? 'Pause' : 'Play');
+  }
+  document.getElementById('more').onclick = () => { if (extra < 3) { extra++; build(); } };
+  document.getElementById('less').onclick = () => { if (extra > -1) { extra--; build(); } };
+  playBtn.onclick = () => setPlay(!playing);
+  document.getElementById('fs').onclick = () => {
+    try { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen().catch(() => {}); } catch (e) {}
+  };
+  addEventListener('keydown', e => {
+    if (e.key === ' ') { e.preventDefault(); setPlay(!playing); }
+    else if (e.key === '+' || e.key === '=') document.getElementById('more').click();
+    else if (e.key === '-') document.getElementById('less').click();
+    else if (e.key === 'ArrowRight') swap();
+    else if (e.key === 'f' || e.key === 'F') document.getElementById('fs').click();
+  });
+  let idle;
+  const wake = () => { document.body.classList.remove('idle'); clearTimeout(idle); idle = setTimeout(() => document.body.classList.add('idle'), 3000); };
+  ['mousemove', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, wake, {passive: true}));
+  let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(build, 200); });
+  wake();
+  // Photos live in the private grading-photos store; staff sign in on the Toolkit to see them
+  const CFG = window.TOOLKIT_CONFIG, sb = supabase.createClient(CFG.SUPABASE_URL, CFG.SUPABASE_KEY), msg = document.getElementById('msg');
+  (async () => {
+    try { if (window.AmaHub && AmaHub.recheck) await AmaHub.recheck({ sb, url: CFG.SUPABASE_URL, key: CFG.SUPABASE_KEY }); } catch (e) {}
+    const { data: { session } } = await sb.auth.getSession();
+    if (!session) { msg.innerHTML = 'Sign in on the <a style="color:#e3b23c" href="/">AMA Toolkit</a> first, then come back here.'; return; }
+    const paths = Array.from({length: N}, (_, i) => 'slideshow/bb-2026-12-05/' + String(i + 1).padStart(2, '0') + '.jpg');
+    const { data, error } = await sb.storage.from('grading-photos').createSignedUrls(paths, 12 * 3600);
+    if (error || !data) { msg.textContent = 'Could not load the photos: ' + ((error && error.message) || 'no answer'); return; }
+    files = data.filter(x => x.signedUrl).map(x => x.signedUrl);
+    if (!files.length) { msg.textContent = 'No photos found. You need the grading or results permission to see them.'; return; }
+    order = files.map((f, i) => i).sort(() => Math.random() - .5);
+    msg.remove(); build(); setPlay(true);
+    setTimeout(() => location.reload(), 11 * 3600 * 1000);   // links last 12 hours
+  })();
+}
+</script>
+</body>
+</html>
