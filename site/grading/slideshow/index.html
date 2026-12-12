@@ -37,6 +37,7 @@ body.idle #ctl{opacity:0}
 body.idle{cursor:none}
 </style>
 <div id="wall"></div>
+<div id="feat" hidden style="position:fixed;inset:0;z-index:5;background:#000;display:grid;place-items:center"><img id="featImg" alt="" style="max-width:100vw;max-height:100vh;width:auto;height:auto;object-fit:contain"></div>
 <div id="msg" style="position:fixed;inset:0;display:grid;place-items:center;font:500 20px Oswald,sans-serif;text-align:center;padding:24px">Loading photos…</div>
 <div id="cap">
   <div>
@@ -128,6 +129,27 @@ body.idle{cursor:none}
     if (!files.length) { msg.textContent = 'No photos found. You need the grading or results permission to see them.'; return; }
     order = files.map((f, i) => i).sort(() => Math.random() - .5);
     msg.remove(); build(); setPlay(true);
+    // Remote control from the Toolkit (movie_wall_control): a featured photo full screen, and reload
+    let seenReload = null, seenFeat;
+    const feat = document.getElementById('feat'), featImg = document.getElementById('featImg');
+    const poll = async () => {
+      try {
+        const { data: c } = await sb.from('movie_wall_control').select('feature, reload_at').eq('id', 1).maybeSingle();
+        if (c) {
+          if (seenReload === null) seenReload = c.reload_at || '';
+          else if ((c.reload_at || '') !== seenReload) { location.reload(); return; }
+          if ((c.feature || '') !== seenFeat) {
+            seenFeat = c.feature || '';
+            if (seenFeat) {
+              const { data: u } = await sb.storage.from('grading-photos').createSignedUrl(seenFeat, 12 * 3600);
+              if (u && u.signedUrl) { featImg.src = u.signedUrl; feat.hidden = false; setPlay(false); }
+            } else { feat.hidden = true; setPlay(true); }
+          }
+        }
+      } catch (e) { /* try again next time */ }
+      setTimeout(poll, 5000);
+    };
+    poll();
     setTimeout(() => location.reload(), 11 * 3600 * 1000);   // links last 12 hours
   })();
 }
