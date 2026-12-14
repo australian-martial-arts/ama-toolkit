@@ -3733,7 +3733,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: due } = await q;
       const todo = (due || []).filter((r: any) => (r.location || r.school) && (r.location || r.school) !== 'Marrickville');
       if (!todo.length) return json({ ok: true, due: 0 });
-      const AWARD_USUAL: Record<string, string> = { West: 'bianca', Concord: 'maddie', Sylvania: 'phu' };   // who normally does admin there (Sydenham changes: roster only)
+      const AWARD_USUAL: Record<string, string[]> = { West: ['bianca'], Concord: ['maddie', 'madeleine', 'madison'], Sylvania: ['phu', 'fu'] };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
       // Roster from Matside (published shifts); phones from Matside's private member details
       const { data: locs } = await db.from('rs_locations').select('id, name').eq('archived', false);
@@ -3751,7 +3751,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         // who's on at that location that day: the Admin area first, then the usual person, then the Senior Instructor
         const on = dayShifts[d].filter((x: any) => locIds.includes(x.location_id) && x.rs_members && x.rs_members.status !== 'archived')
           .map((x: any) => ({ member_id: x.member_id, name: String(x.rs_members.display_name || ''), area: String((x.rs_areas && x.rs_areas.name) || '') + ' ' + String(x.notes || ''), st: mins(sydHM(x.start_at)), en: mins(sydHM(x.end_at)) }));
-        const usual = AWARD_USUAL[loc], isUsual = (n: string) => !!usual && norm(n).split(' ')[0] === usual;
+        const usual = AWARD_USUAL[loc], isUsual = (n: string) => !!usual && usual.includes(norm(n).split(' ')[0]);
         const cm = mins(at), best = (xs: any[]) => xs.find(a => a.st <= cm && a.en >= cm) || xs.sort((a, b) => Math.abs(a.st - cm) - Math.abs(b.st - cm))[0];
         let pick = best(on.filter(a => ADMIN.test(a.area))) || best(on.filter(a => isUsual(a.name))) || best(on.filter(a => /senior/i.test(a.area)));
         if (!pick && !on.length && usual) {   // roster not out yet: the usual person
