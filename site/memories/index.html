@@ -107,6 +107,11 @@
       <p class="note" id="note" hidden></p>
     </div>
     <p class="note">They go straight to AMA. You can come back and add more any time.</p>
+    <div class="card center" id="reviewCard" hidden style="margin-top:22px">
+      <h2>Review us</h2>
+      <p class="sub">After all these years, a quick Google review really helps our academy. It only takes a moment.</p>
+      <a class="btn" id="reviewBtn" target="_blank" rel="noopener" style="text-decoration:none">Leave us a review</a>
+    </div>
   </div>
 </main>
 
@@ -139,6 +144,18 @@ const dayText = ymd => { const d = new Date(ymd + 'T00:00:00Z'); return `${DAYS[
 const timeText = hm => { const [h, m] = hm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}${h >= 12 ? 'pm' : 'am'}`; };
 const classLine = c => `<div class="when">${esc(dayText(c.date))}, ${esc(timeText(c.time))}</div><div class="what">${esc(c.name)}${c.location ? ' · ' + esc(c.location) : ''}</div>`;
 let CL = null, LOC = null;
+// Google review links per school (same as the grading photo page)
+const REVIEW_LINKS = {
+  Marrickville: 'https://g.page/r/CVe8ytsPTIsuEBM/review',
+  Concord: 'https://g.page/r/CYAnwHEezBMtEBM/review',
+  Sydenham: 'https://g.page/r/CfLtq48dV0P0EBM/review',
+  Sylvania: 'https://g.page/r/CQ-4tijFwp3yEBM/review',
+  West: 'https://g.page/r/CeX3sDrkmtFFEBM/review'
+};
+function showReview(school) {
+  const rl = REVIEW_LINKS[school] || REVIEW_LINKS.Marrickville;
+  $('#reviewBtn').href = rl; $('#reviewCard').hidden = false;
+}
 
 async function loadClasses() {
   $('#bookCard').hidden = false;
@@ -146,7 +163,8 @@ async function loadClasses() {
     const r = await fetch(`${FN}?classes=${encodeURIComponent(token)}`);
     CL = await r.json();
     if (!r.ok) throw new Error(CL.error || 'Could not load classes');
-  } catch (e) { $('#bookBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  } catch (e) { $('#bookBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; showReview(); return; }
+  showReview(CL.school);
   CL.booking ? showBooked() : showSuggest();
 }
 
