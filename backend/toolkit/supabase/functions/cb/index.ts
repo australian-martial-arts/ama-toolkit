@@ -3722,9 +3722,9 @@ export async function handle(req, db, env = {}, http = fetch) {
       } catch (er) { return fail(String(er.message || er)); }
     }
 
-    // ---- Service awards: text the admin rostered at the class's location to bring the award (from Marrickville).
+    // ---- Service awards: text the admin rostered (Matside) at the class's location to bring the award (from Marrickville).
     // Runs from the database each hour. For each booked presentation at a location other than Marrickville, on the class day
-    // or the day before, find who's in an Admin / front desk area there that day in Deputy (the shift covering the class first)
+    // or the day before, find who's in an Admin area there that day in Matside (the shift covering the class first)
     // and text them once. { dry_run?, token? } ----
     if (body.action === 'award_admin_texts') {
       const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 35 * 3600e3).toISOString().slice(0, 10);
@@ -3735,33 +3735,43 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (!todo.length) return json({ ok: true, due: 0 });
       const AWARD_USUAL: Record<string, string> = { West: 'bianca', Concord: 'maddie', Sylvania: 'phu' };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
-      const units = await depUnits(), emps = await depEmps(), out: any[] = [];
-      const dayShifts: Record<string, any[]> = {};
+      // Roster from Matside (published shifts); phones from Matside's private member details
+      const { data: locs } = await db.from('rs_locations').select('id, name').eq('archived', false);
+      const out: any[] = [], dayShifts: Record<string, any[]> = {};
+      const sydHM = (iso: string) => sydSec(Math.floor(Date.parse(iso) / 1000)).hm;
       for (const r of todo) {
         const loc = r.location || r.school, d = String(r.class_date), at = String(r.class_time).slice(0, 5);
-        if (!dayShifts[d]) { const from = Math.round(sydMs(d, '00:00') / 1000);
-          dayShifts[d] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: from }, s2: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 500 }) }); }
+        if (!dayShifts[d]) {
+          const from = new Date(sydMs(d, '00:00')).toISOString(), to = new Date(sydMs(d, '00:00') + 864e5).toISOString();
+          const { data: sh } = await db.from('rs_shifts').select('location_id, member_id, start_at, end_at, notes, rs_areas(name), rs_members(display_name, status)')
+            .gte('start_at', from).lt('start_at', to).not('published_at', 'is', null).not('member_id', 'is', null);
+          dayShifts[d] = sh || [];
+        }
+        const locIds = (locs || []).filter((l: any) => String(l.name).toLowerCase() === SCHOOL(loc).toLowerCase()).map((l: any) => l.id);
         // who's on at that location that day: the Admin area first, then the usual person, then the Senior Instructor
-        const on = dayShifts[d].map((x: any) => ({ x, u: units.find(u => u.id === +x.OperationalUnit) || {} as any }))
-          .filter(({ x, u }) => u.school === loc && x.Employee)
-          .map(({ x, u }) => ({ emp: emps.find(e => +e.Id === +x.Employee), area: String(u.name || '') + ' ' + String(x.Comment || ''), st: mins(sydSec(+x.StartTime).hm), en: mins(sydSec(+x.EndTime).hm) })).filter(a => a.emp);
-        const usual = AWARD_USUAL[loc], isUsual = (e: any) => !!usual && norm(e.FirstName || e.DisplayName).split(' ')[0] === usual;
+        const on = dayShifts[d].filter((x: any) => locIds.includes(x.location_id) && x.rs_members && x.rs_members.status !== 'archived')
+          .map((x: any) => ({ member_id: x.member_id, name: String(x.rs_members.display_name || ''), area: String((x.rs_areas && x.rs_areas.name) || '') + ' ' + String(x.notes || ''), st: mins(sydHM(x.start_at)), en: mins(sydHM(x.end_at)) }));
+        const usual = AWARD_USUAL[loc], isUsual = (n: string) => !!usual && norm(n).split(' ')[0] === usual;
         const cm = mins(at), best = (xs: any[]) => xs.find(a => a.st <= cm && a.en >= cm) || xs.sort((a, b) => Math.abs(a.st - cm) - Math.abs(b.st - cm))[0];
-        let pick = best(on.filter(a => ADMIN.test(a.area))) || best(on.filter(a => isUsual(a.emp))) || best(on.filter(a => /senior/i.test(a.area)));
-        if (!pick && !on.length && usual) { const u1 = emps.filter(isUsual); if (u1.length === 1) pick = { emp: u1[0], st: 0, en: 0 }; }   // roster not out yet: the usual person
+        let pick = best(on.filter(a => ADMIN.test(a.area))) || best(on.filter(a => isUsual(a.name))) || best(on.filter(a => /senior/i.test(a.area)));
+        if (!pick && !on.length && usual) {   // roster not out yet: the usual person
+          const { data: ms } = await db.from('rs_members').select('id, display_name').neq('status', 'archived');
+          const u1 = (ms || []).filter((m: any) => isUsual(m.display_name)); if (u1.length === 1) pick = { member_id: u1[0].id, name: u1[0].display_name, st: 0, en: 0 };
+        }
         const who = String(r.person_name || 'A student'), place = SCHOOL(loc);
         const day = new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
         if (!pick) { out.push({ token: r.token, location: place, date: d, sent: false, why: on.length ? 'nobody in Admin or Senior Instructor there that day' : 'no roster there that day yet' }); continue; }
-        const c = pick.emp.ContactObject || {}, mob = c.Phone1 || c.Phone2 || c.Mobile || null, first = String(pick.emp.FirstName || pick.emp.DisplayName || '').split(' ')[0];
+        const { data: pv } = await db.from('rs_member_private').select('phone').eq('member_id', pick.member_id).maybeSingle();
+        const mob = pv && pv.phone || null, first = String(pick.name || '').split(' ')[0];
         const text = `Hi ${first}, ${who} is receiving their ${r.years}-year service award at the ${t12(at)} ${r.class_name} at ${place} on ${day}. Please bring their award from Marrickville. Thanks!`;
-        const item: any = { token: r.token, to: pick.emp.DisplayName, location: place, date: d, text };
-        if (!mob) { out.push({ ...item, sent: false, why: 'no mobile in Deputy' }); continue; }
+        const item: any = { token: r.token, to: pick.name, location: place, date: d, text };
+        if (!mob) { out.push({ ...item, sent: false, why: 'no mobile in Matside' }); continue; }
         if (body.dry_run) { out.push({ ...item, sent: false, dry_run: true }); continue; }
         try {
-          const phone = phoneE164(String(mob)); const cid = await contactFor({ full_name: pick.emp.DisplayName, guardian_name: null, email: null }, phone);
+          const phone = phoneE164(String(mob)); const cid = await contactFor({ full_name: pick.name, guardian_name: null, email: null }, phone);
           if (!cid) throw new Error('could not find or add them in GoHighLevel');
           await sendSms(cid, text);
-          await db.from('lsa_presentations').update({ admin_texted_at: new Date().toISOString(), admin_texted_to: pick.emp.DisplayName }).eq('token', r.token);
+          await db.from('lsa_presentations').update({ admin_texted_at: new Date().toISOString(), admin_texted_to: pick.name }).eq('token', r.token);
           out.push({ ...item, sent: true });
         } catch (er) { out.push({ ...item, sent: false, why: String(er && er.message || er) }); }
       }
