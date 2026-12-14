@@ -108,6 +108,16 @@ Deno.serve(async (req) => {
     return json({ ok: true, op: 'ping', by: who, schools: out });
   }
 
+  // read-only: raw GET of an EFC path at one school, for checking data shapes. Admin or cron only. ?school=&path=/members/<id>
+  if (op === 'efcget') {
+    const schoolName = (url.searchParams.get('school') || '').trim(), locId = EFC_LOCATIONS[schoolName] || '';
+    const key = Deno.env.get('EFC_API_KEY_' + String(schoolName || '').toUpperCase());
+    const path = (url.searchParams.get('path') || '').trim();
+    if (!locId || !key || !/^\/[\w\-\/?=&.]*$/.test(path)) return json({ error: 'need school and path' }, 400);
+    const r = await efcGet(key, path.startsWith('/locations/') ? path : `/locations/${locId}${path}`);
+    return json({ ok: r.status === 200, status: r.status, body: r.body });
+  }
+
   if (op === 'calendar') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const from = (url.searchParams.get('from') || '').trim();
