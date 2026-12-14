@@ -3733,6 +3733,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: due } = await q;
       const todo = (due || []).filter((r: any) => (r.location || r.school) && (r.location || r.school) !== 'Marrickville');
       if (!todo.length) return json({ ok: true, due: 0 });
+      const AWARD_USUAL: Record<string, string> = { West: 'bianca', Concord: 'maddie', Sylvania: 'phu' };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
       const units = await depUnits(), emps = await depEmps(), out: any[] = [];
       const dayShifts: Record<string, any[]> = {};
@@ -3740,13 +3741,17 @@ export async function handle(req, db, env = {}, http = fetch) {
         const loc = r.location || r.school, d = String(r.class_date), at = String(r.class_time).slice(0, 5);
         if (!dayShifts[d]) { const from = Math.round(sydMs(d, '00:00') / 1000);
           dayShifts[d] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: from }, s2: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 500 }) }); }
-        const admins = dayShifts[d].map((x: any) => ({ x, u: units.find(u => u.id === +x.OperationalUnit) || {} as any }))
-          .filter(({ x, u }) => u.school === loc && x.Employee && ADMIN.test((u.name || '') + ' ' + (x.Comment || '')))
-          .map(({ x }) => ({ emp: emps.find(e => +e.Id === +x.Employee), st: mins(sydSec(+x.StartTime).hm), en: mins(sydSec(+x.EndTime).hm) })).filter(a => a.emp);
-        const cm = mins(at), pick = admins.find(a => a.st <= cm && a.en >= cm) || admins.sort((a, b) => Math.abs(a.st - cm) - Math.abs(b.st - cm))[0];
+        // who's on at that location that day: the Admin area first, then the usual person, then the Senior Instructor
+        const on = dayShifts[d].map((x: any) => ({ x, u: units.find(u => u.id === +x.OperationalUnit) || {} as any }))
+          .filter(({ x, u }) => u.school === loc && x.Employee)
+          .map(({ x, u }) => ({ emp: emps.find(e => +e.Id === +x.Employee), area: String(u.name || '') + ' ' + String(x.Comment || ''), st: mins(sydSec(+x.StartTime).hm), en: mins(sydSec(+x.EndTime).hm) })).filter(a => a.emp);
+        const usual = AWARD_USUAL[loc], isUsual = (e: any) => !!usual && norm(e.FirstName || e.DisplayName).split(' ')[0] === usual;
+        const cm = mins(at), best = (xs: any[]) => xs.find(a => a.st <= cm && a.en >= cm) || xs.sort((a, b) => Math.abs(a.st - cm) - Math.abs(b.st - cm))[0];
+        let pick = best(on.filter(a => ADMIN.test(a.area))) || best(on.filter(a => isUsual(a.emp))) || best(on.filter(a => /senior/i.test(a.area)));
+        if (!pick && !on.length && usual) { const u1 = emps.filter(isUsual); if (u1.length === 1) pick = { emp: u1[0], st: 0, en: 0 }; }   // roster not out yet: the usual person
         const who = String(r.person_name || 'A student'), place = SCHOOL(loc);
         const day = new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
-        if (!pick) { out.push({ token: r.token, location: place, date: d, sent: false, why: 'no admin rostered in Deputy yet' }); continue; }
+        if (!pick) { out.push({ token: r.token, location: place, date: d, sent: false, why: on.length ? 'nobody in Admin or Senior Instructor there that day' : 'no roster there that day yet' }); continue; }
         const c = pick.emp.ContactObject || {}, mob = c.Phone1 || c.Phone2 || c.Mobile || null, first = String(pick.emp.FirstName || pick.emp.DisplayName || '').split(' ')[0];
         const text = `Hi ${first}, ${who} is receiving their ${r.years}-year service award at the ${t12(at)} ${r.class_name} at ${place} on ${day}. Please bring their award from Marrickville. Thanks!`;
         const item: any = { token: r.token, to: pick.emp.DisplayName, location: place, date: d, text };
@@ -3771,6 +3776,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const classes = (Array.isArray(body.classes) ? body.classes : []).map(x => String(x).slice(0, 60)).slice(0, 6), why = String(body.why || '').slice(0, 140);
       if (!['Marrickville', 'Sydenham', 'Concord', 'Sylvania', 'West'].includes(loc)) return fail('Which school?');
       const nowP = sydSec(Math.floor(Date.now() / 1000)), today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), hm = nowP.hm;
+      const AWARD_USUAL: Record<string, string> = { West: 'bianca', Concord: 'maddie', Sylvania: 'phu' };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); }, nowM = mins(hm);
       let who: any[] = [];
       try {
