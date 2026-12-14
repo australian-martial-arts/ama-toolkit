@@ -231,23 +231,38 @@ async function profile(p) {
     bbcSub: /black belt club|\bbbc\b/.test(activeSubs), mcSub: /master'?s club/.test(activeSubs) };
 }
 
+// Some EFC classes have no programme set: work it out from the class name
+function progOf(c) {
+  const p = low(c.programme), n = low(c.name); if (p) return p;
+  if (/kung\s*fu/.test(n)) return 'kung fu';
+  if (/kick\s*box/.test(n)) return 'kick boxing';
+  if (/bjj|jiu/.test(n)) return /kid/.test(n) ? 'bjj kids' : 'bjj';
+  if (/trick/.test(n)) return 'tricking';
+  if (/mini\s*dragon/.test(n)) return 'taekwondo - mini dragon';
+  if (/little\s*dragon/.test(n)) return 'taekwondo - little dragon';
+  if (/black belt club/.test(n)) return 'black belt club';
+  if (/master'?s club/.test(n)) return "master's club";
+  return 'taekwondo';
+}
+
 function canDo(c, pr) {
-  const name = low(c.name), prog = low(c.programme);
+  const name = low(c.name), prog = progOf(c);
   if (/grading/.test(name)) return false;                                   // staff check these in
   if (/women/.test(name) && pr.male) return false;
   const prep = name.match(/(\d+)(?:st|nd|rd|th)\s*dan\s*prep/);
   if (prep && pr.dan < +prep[1]) return false;
   if (/black belt club/.test(prog) || /black belt club/.test(name)) return pr.progs.has('black belt club') || pr.groups.has('black belt club') || pr.bbcSub;
   if (/master'?s club/.test(prog) || /master'?s club/.test(name)) return pr.progs.has("master's club") || pr.groups.has("master's club") || pr.mcSub;
-  if (prog && !pr.progs.has(prog)) return false;                            // only programmes they're enrolled in
+  if (!pr.progs.has(prog) && !(prog === 'bjj kids' && pr.progs.has('bjj'))) return false;   // only programmes they're enrolled in
   if (/^taekwondo/.test(prog)) {
     let rest = name; const need = [];
     for (const [re, g] of TKD_WORDS) if (re.test(rest)) { need.push(g); rest = rest.replace(re, ' '); }
-    if (/family/.test(name)) for (const g of c.groups || []) need.push(low(g));   // family classes: the groups EFC lists on the class
-    return !need.length || need.some(g => pr.groups.has(g));                 // plain "Taekwondo" classes: anyone enrolled
+    if (!need.length) for (const g of c.groups || []) need.push(low(g));   // no group word (Family, Low Impact): the groups EFC lists on the class
+    return !need.length || need.some(g => pr.groups.has(g));                 // no groups at all: anyone enrolled
   }
   if (/kung\s*fu/.test(prog)) {
-    const need = ['cubs', 'tigers', 'falcons'].filter(g => name.includes(g.slice(0, -1)));
+    let need = ['cubs', 'tigers', 'falcons'].filter(g => name.includes(g.slice(0, -1)));
+    if (!need.length) need = (c.groups || []).map(low);                     // e.g. "Kung Fu Kids": the groups EFC lists on the class
     return !need.length || need.some(g => pr.groups.has(g));
   }
   return true;                                                              // every other programme: enrolled is enough
@@ -306,8 +321,9 @@ async function handleClasses(tokenStr) {
   let suggestion = null;
   if (norm) {
     const same = c => dow(c.date) === norm.day && low(c.name) === low(norm.name);
-    suggestion = classes.find(c => same(c) && c.time === norm.time && (!norm.location || c.location === norm.location))
-      || classes.find(c => same(c) && c.time === norm.time) || classes.find(same) || null;
+    const home = norm.location || p.school;   // EFC bookings don't say which location, so prefer their home school
+    suggestion = classes.find(c => same(c) && c.time === norm.time && c.location === home)
+      || classes.find(c => same(c) && c.location === home) || classes.find(c => same(c) && c.time === norm.time) || classes.find(same) || null;
   }
   return json({ ...base, classes, suggestion, locations: [...new Set(classes.map(c => c.location))].sort() });
 }
