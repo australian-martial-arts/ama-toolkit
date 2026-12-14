@@ -3776,7 +3776,6 @@ export async function handle(req, db, env = {}, http = fetch) {
       const classes = (Array.isArray(body.classes) ? body.classes : []).map(x => String(x).slice(0, 60)).slice(0, 6), why = String(body.why || '').slice(0, 140);
       if (!['Marrickville', 'Sydenham', 'Concord', 'Sylvania', 'West'].includes(loc)) return fail('Which school?');
       const nowP = sydSec(Math.floor(Date.now() / 1000)), today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), hm = nowP.hm;
-      const AWARD_USUAL: Record<string, string> = { West: 'bianca', Concord: 'maddie', Sylvania: 'phu' };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); }, nowM = mins(hm);
       let who: any[] = [];
       try {
