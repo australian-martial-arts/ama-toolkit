@@ -302,6 +302,14 @@ function normalClass(past) {
   return { day, time, name, location: at.sort((a, b) => at.filter(x => x === b).length - at.filter(x => x === a).length)[0] || null };
 }
 
+// One award presentation per day at each location, except Marrickville (which can have several).
+// Returns the date|location pairs already taken by someone else.
+const MULTI_OK = new Set(['Marrickville']);
+async function takenDays(tokenStr) {
+  const { data } = await db.from('lsa_presentations').select('class_date, location, school').neq('token', tokenStr).neq('status', 'cancelled').gte('class_date', sydToday());
+  return new Set((data || []).map(r => r.class_date + '|' + (r.location || r.school)).filter(k => !MULTI_OK.has(k.split('|')[1])));
+}
+
 async function handleClasses(tokenStr) {
   const p = await personFor(tokenStr);
   const { data: booking } = await db.from('lsa_presentations').select('class_date, class_time, class_name, location, status').eq('token', p.token).maybeSingle();
@@ -310,12 +318,12 @@ async function handleClasses(tokenStr) {
   const from = addDays(sydToday(), 1), to = addDays(from, 27);
   const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
   const memberId = String(p.member_key || '').replace(/^efc:/, '');
-  const [cls, past, pr, mine] = await Promise.all([upcoming(from, to), key && memberId ? history(p.school, key, memberId).catch(() => []) : [],
-    profile(p).catch(() => null), bookedIds(p, from, to).catch(() => new Set())]);
+  const [cls, past, pr, mine, taken] = await Promise.all([upcoming(from, to), key && memberId ? history(p.school, key, memberId).catch(() => []) : [],
+    profile(p).catch(() => null), bookedIds(p, from, to).catch(() => new Set()), takenDays(p.token)]);
   // No EFC enrolment on file (e.g. staff): fall back to the kinds of class they've signed into
   const known = pr && (pr.progs.size || pr.groups.size);
   const did = new Set(past.map(x => low(x.name)));
-  const classes = cls.filter(c => !SKIP.test(c.name)).filter(c => c.ids.some(id => mine.has(id)) || (known ? canDo(c, pr) : (did.size ? did.has(low(c.name)) : !/grading/i.test(c.name))))
+  const classes = cls.filter(c => !SKIP.test(c.name) && !taken.has(c.date + '|' + c.location)).filter(c => c.ids.some(id => mine.has(id)) || (known ? canDo(c, pr) : (did.size ? did.has(low(c.name)) : !/grading/i.test(c.name))))
     .map(({ ids, groups, programme, ...c }) => c);
   const norm = normalClass(past);
   let suggestion = null;
@@ -340,6 +348,7 @@ async function handleBook(b) {
   const day = await upcoming(date, date);
   const c = day.find(x => x.time === time && low(x.name) === low(pick.name) && (!pick.location || x.location === pick.location));
   if (!c || date <= sydToday()) return fail('That class is no longer available. Please pick another.');
+  if ((await takenDays(p.token)).has(c.date + '|' + c.location)) return fail('That day is already taken for an award at ' + c.location + '. Please pick another day.');
   const rec = { token: p.token, member_key: p.member_key, person_name: p.person_name, years: p.years, round: p.round, school: p.school,
     class_date: c.date, class_time: c.time, class_name: c.name, location: c.location, efc_session_id: c.id, was_suggested: !!b.suggested, status: 'booked', updated_at: new Date().toISOString() };
   const { error } = await db.from('lsa_presentations').upsert(rec, { onConflict: 'token' });
