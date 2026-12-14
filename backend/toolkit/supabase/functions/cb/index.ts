@@ -2849,7 +2849,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'award_admin_texts' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3398,7 +3398,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     //       cb_roster_settings only (Tate and Mark). Deputy: DEPUTY_HOST (built in) and the DEPUTY_TOKEN secret. =====
     const rosterApprover = async () => { const { data: rs } = await db.from('cb_roster_settings').select('approvers').eq('id', 1).maybeSingle();
       return !!(me && rs && (rs.approvers || []).some((e: string) => String(e).toLowerCase() === me)); };
-    const isRosterAction = ['roster_notify', 'roster_deputy', 'deputy_usual', 'avail_send', 'roster_costs', 'deputy_connect_url', 'deputy_connect', 'deputy_status', 'roster_deputy_remove', 'pay_rates', 'deputy_shift', 'deputy_day', 'deputy_timesheet', 'deputy_clock_in'].includes(body.action);
+    const isRosterAction = ['roster_notify', 'roster_deputy', 'deputy_usual', 'avail_send', 'roster_costs', 'deputy_connect_url', 'deputy_connect', 'deputy_status', 'roster_deputy_remove', 'pay_rates', 'deputy_shift', 'deputy_day', 'deputy_timesheet', 'deputy_clock_in', 'award_admin_texts'].includes(body.action);
     // reading usual shifts from Deputy can also run from the database (x-cb-cron), e.g. a nightly refresh
     const cronOk = cronSync;   // deputy_usual and pay_rates (read-only) can run from the database
     if (isRosterAction && !cronOk && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
@@ -3720,6 +3720,47 @@ export async function handle(req, db, env = {}, http = fetch) {
           .filter(r => !body.location || r.school === body.location).sort((a, b) => String(a.school).localeCompare(String(b.school)) || a.start.localeCompare(b.start));
         return json({ ok: true, shifts: rows });
       } catch (er) { return fail(String(er.message || er)); }
+    }
+
+    // ---- Service awards: text the admin rostered at the class's location to bring the award (from Marrickville).
+    // Runs from the database each hour. For each booked presentation at a location other than Marrickville, on the class day
+    // or the day before, find who's in an Admin / front desk area there that day in Deputy (the shift covering the class first)
+    // and text them once. { dry_run?, token? } ----
+    if (body.action === 'award_admin_texts') {
+      const today = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), tomorrow = new Date(Date.now() + 35 * 3600e3).toISOString().slice(0, 10);
+      let q = db.from('lsa_presentations').select('*').eq('status', 'booked').is('admin_texted_at', null).in('class_date', [today, tomorrow]);
+      if (body.token) q = db.from('lsa_presentations').select('*').eq('token', String(body.token));
+      const { data: due } = await q;
+      const todo = (due || []).filter((r: any) => (r.location || r.school) && (r.location || r.school) !== 'Marrickville');
+      if (!todo.length) return json({ ok: true, due: 0 });
+      const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
+      const units = await depUnits(), emps = await depEmps(), out: any[] = [];
+      const dayShifts: Record<string, any[]> = {};
+      for (const r of todo) {
+        const loc = r.location || r.school, d = String(r.class_date), at = String(r.class_time).slice(0, 5);
+        if (!dayShifts[d]) { const from = Math.round(sydMs(d, '00:00') / 1000);
+          dayShifts[d] = await dep('resource/Roster/QUERY', { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'StartTime', type: 'ge', data: from }, s2: { field: 'StartTime', type: 'lt', data: from + 86400 } }, max: 500 }) }); }
+        const admins = dayShifts[d].map((x: any) => ({ x, u: units.find(u => u.id === +x.OperationalUnit) || {} as any }))
+          .filter(({ x, u }) => u.school === loc && x.Employee && ADMIN.test((u.name || '') + ' ' + (x.Comment || '')))
+          .map(({ x }) => ({ emp: emps.find(e => +e.Id === +x.Employee), st: mins(sydSec(+x.StartTime).hm), en: mins(sydSec(+x.EndTime).hm) })).filter(a => a.emp);
+        const cm = mins(at), pick = admins.find(a => a.st <= cm && a.en >= cm) || admins.sort((a, b) => Math.abs(a.st - cm) - Math.abs(b.st - cm))[0];
+        const who = String(r.person_name || 'A student'), place = SCHOOL(loc);
+        const day = new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+        if (!pick) { out.push({ token: r.token, location: place, date: d, sent: false, why: 'no admin rostered in Deputy yet' }); continue; }
+        const c = pick.emp.ContactObject || {}, mob = c.Phone1 || c.Phone2 || c.Mobile || null, first = String(pick.emp.FirstName || pick.emp.DisplayName || '').split(' ')[0];
+        const text = `Hi ${first}, ${who} is receiving their ${r.years}-year service award at the ${t12(at)} ${r.class_name} at ${place} on ${day}. Please bring their award from Marrickville. Thanks!`;
+        const item: any = { token: r.token, to: pick.emp.DisplayName, location: place, date: d, text };
+        if (!mob) { out.push({ ...item, sent: false, why: 'no mobile in Deputy' }); continue; }
+        if (body.dry_run) { out.push({ ...item, sent: false, dry_run: true }); continue; }
+        try {
+          const phone = phoneE164(String(mob)); const cid = await contactFor({ full_name: pick.emp.DisplayName, guardian_name: null, email: null }, phone);
+          if (!cid) throw new Error('could not find or add them in GoHighLevel');
+          await sendSms(cid, text);
+          await db.from('lsa_presentations').update({ admin_texted_at: new Date().toISOString(), admin_texted_to: pick.emp.DisplayName }).eq('token', r.token);
+          out.push({ ...item, sent: true });
+        } catch (er) { out.push({ ...item, sent: false, why: String(er && er.message || er) }); }
+      }
+      return json({ ok: true, due: todo.length, results: out });
     }
 
     // ---- Class check-in: a student was turned away (over their limit). Push-notify the admin on shift at that school.
