@@ -601,9 +601,9 @@ async function loadPersonMem(key, years, m) {
   if (!tok) { body.innerHTML = '<p class="hint">No upload link yet. Mark them <b>Ordered</b> (or use the Order list) to make one, then you can text it from here.</p>'; return; }
   const link = 'https://app.train-ama.com/memories/#' + tok.token;
   const sentLine = tok.sms_sent_at ? `Texted ${dayText(new Date(tok.sms_sent_at))}.` : 'Not texted yet.';
-  const { data: pres } = await sb.from('lsa_presentations').select('class_date, class_time, class_name, status').eq('token', tok.token).maybeSingle();
+  const { data: pres } = await sb.from('lsa_presentations').select('class_date, class_time, class_name, location, status').eq('token', tok.token).maybeSingle();
   const presLine = pres && pres.status !== 'cancelled'
-    ? `Presentation class: ${dayText(new Date(pres.class_date + 'T00:00:00Z'))}, ${String(pres.class_time).slice(0, 5)} ${pres.class_name}.`
+    ? `Presentation class: ${dayText(new Date(pres.class_date + 'T00:00:00Z'))}, ${String(pres.class_time).slice(0, 5)} ${pres.class_name}${pres.location ? ' at ' + pres.location : ''}.`
     : 'No presentation class booked yet.';
   if (!$('#pMemBody')) return;
   body.innerHTML = `<p class="hint" style="margin-bottom:8px">${esc(sentLine)} ${tok.years} years, December ${tok.round}.</p>

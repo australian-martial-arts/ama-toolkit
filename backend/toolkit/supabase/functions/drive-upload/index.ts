@@ -159,7 +159,7 @@ async function handleStart(req) {
 // POST {token, book:{date,time,name,id}}   save their pick into lsa_presentations (AMA OS reads it)
 const EFC_BASE = 'https://api.efcaquila.net/version/1';
 const EFC_LOCATIONS = { Marrickville: 'f39cf2f5-a3e0-47bc-97cc-bc05c9b2bc58', Sydenham: '5af07764-95bc-4caf-b889-ba846e409dc5', West: 'eafda575-a10e-4656-a045-8e20201aad40', Concord: '7ca1c142-be41-4d02-b5eb-13534b23043b', Sylvania: 'a5a5ab24-e85d-4e14-ac16-1d9c189ff0dd' };
-const SKIP = /grading|private|prep class|trial|camp|holiday|party|seminar|workshop|test/i;
+const SKIP = /grading|private/i;   // never offered; also kept out of their usual-class history
 const sydToday = () => new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10);
 const addDays = (ymd, n) => new Date(Date.parse(ymd + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const dow = ymd => new Date(ymd + 'T00:00:00Z').getUTCDay();
@@ -180,18 +180,85 @@ async function personFor(tokenStr) {
   return { ...t, school };
 }
 
-// Upcoming classes at their school, one per name + day + time (EFC lists each room separately)
-async function upcoming(school, key, from, to) {
-  const r = await efcGet(key, `/locations/${EFC_LOCATIONS[school]}/calendar/sessions?dateFrom=${from}&dateTo=${to}`);
+// Upcoming classes at every location. Each EFC account's calendar can cover several locations, so read
+// all five and keep one per name + day + time + location (EFC lists each room separately).
+const locName = s => String((s.location && s.location.name) || '').replace(/^Australian Martial Arts\s*-\s*/i, '').trim();
+async function upcoming(from, to, onlySchool) {
+  const schools = onlySchool ? [onlySchool] : Object.keys(EFC_LOCATIONS);
+  const lists = await Promise.all(schools.map(async sc => {
+    const key = Deno.env.get('EFC_API_KEY_' + sc.toUpperCase()); if (!key) return [];
+    const r = await efcGet(key, `/locations/${EFC_LOCATIONS[sc]}/calendar/sessions?dateFrom=${from}&dateTo=${to}`);
+    return recs(r.body).map(x => ({ ...x, _school: sc }));
+  }));
   const seen = new Map();
-  for (const s of recs(r.body)) {
+  for (const s of lists.flat()) {
     const name = String(s.name || (s.bookable && s.bookable.name) || '').trim();
     const date = String(s.date || '').slice(0, 10), time = String(s.startTime || '').slice(0, 5);
-    if (!name || !date || !time || SKIP.test(name)) continue;
-    const k = date + time + name.toLowerCase();
-    if (!seen.has(k)) seen.set(k, { id: s.id, date, time, name });
+    if (!name || !date || !time || s.inviteOnly) continue;
+    const loc = locName(s) || s._school;
+    const k = date + time + name.toLowerCase() + loc;
+    const prev = seen.get(k);
+    const groups = (s.groups || []).map(g => String(g.name || '').trim());
+    if (prev) { prev.ids.push(s.id); for (const g of groups) if (!prev.groups.includes(g)) prev.groups.push(g); continue; }
+    seen.set(k, { id: s.id, ids: [s.id], date, time, name, location: loc, programme: String((s.programme && s.programme.name) || '').trim(), groups });
   }
-  return [...seen.values()].sort((a, b) => (a.date + a.time).localeCompare(b.date + b.time));
+  return [...seen.values()].sort((a, b) => (a.date + a.time + a.location).localeCompare(b.date + b.time + b.location));
+}
+
+// ---------- Who can do which class ----------
+const DAN = { first: 1, second: 2, third: 3, fourth: 4, fifth: 5, sixth: 6, seventh: 7, eighth: 8, ninth: 9 };
+const danOf = belt => { const m = String(belt || '').toLowerCase().match(/(\d+)(?:st|nd|rd|th)\s*dan|\b(first|second|third|fourth|fifth|sixth|seventh|eighth|ninth)\s+dan/); return m ? (+m[1] || DAN[m[2]]) : 0; };
+// Taekwondo group words in class names, longest first so "Little Dragons" isn't read as "Dragons"
+const TKD_WORDS = [[/mini\s*dragon/i, 'mini dragons'], [/little\s*dragon/i, 'little dragons'], [/dragon/i, 'dragons'], [/ninja/i, 'ninjas'], [/teen/i, 'teens'], [/adult/i, 'adults']];
+const low = x => String(x || '').toLowerCase().trim();
+
+// Everything we need about the person: programmes and grade (EFC assessments, synced nightly), groups and gender (EFC member, live),
+// club subscriptions, and what they're already booked into.
+async function profile(p) {
+  const memberId = String(p.member_key || '').replace(/^efc:/, '');
+  const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
+  const [{ data: gr }, { data: clubs }, mem, subs] = await Promise.all([
+    db.from('efc_grades').select('programme, belt').eq('member_key', p.member_key),
+    db.from('efc_club_members').select('programme').eq('member_key', p.member_key),
+    key && memberId ? efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}`) : { body: null },
+    key && memberId ? efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}/subscriptions`) : { body: null }
+  ]);
+  const m = mem.body || {};
+  const progs = new Set([...(gr || []).map(g => low(g.programme)), ...(clubs || []).map(c => low(c.programme))].filter(Boolean));
+  const groups = new Set((m.groups || []).map(g => low(g.name)));
+  const activeSubs = recs(subs.body).filter(x => !x.cancelled && (!x.endDate || x.endDate >= sydToday())).map(x => low(x.description)).join(' | ');
+  return { progs, groups, male: low(m.gender) === 'male', dan: Math.max(0, ...(gr || []).map(g => danOf(g.belt))),
+    bbcSub: /black belt club|\bbbc\b/.test(activeSubs), mcSub: /master'?s club/.test(activeSubs) };
+}
+
+function canDo(c, pr) {
+  const name = low(c.name), prog = low(c.programme);
+  if (/grading/.test(name)) return false;                                   // staff check these in
+  if (/women/.test(name) && pr.male) return false;
+  const prep = name.match(/(\d+)(?:st|nd|rd|th)\s*dan\s*prep/);
+  if (prep && pr.dan < +prep[1]) return false;
+  if (/black belt club/.test(prog) || /black belt club/.test(name)) return pr.progs.has('black belt club') || pr.groups.has('black belt club') || pr.bbcSub;
+  if (/master'?s club/.test(prog) || /master'?s club/.test(name)) return pr.progs.has("master's club") || pr.groups.has("master's club") || pr.mcSub;
+  if (prog && !pr.progs.has(prog)) return false;                            // only programmes they're enrolled in
+  if (/^taekwondo/.test(prog)) {
+    let rest = name; const need = [];
+    for (const [re, g] of TKD_WORDS) if (re.test(rest)) { need.push(g); rest = rest.replace(re, ' '); }
+    if (/family/.test(name)) for (const g of c.groups || []) need.push(low(g));   // family classes: the groups EFC lists on the class
+    return !need.length || need.some(g => pr.groups.has(g));                 // plain "Taekwondo" classes: anyone enrolled
+  }
+  if (/kung\s*fu/.test(prog)) {
+    const need = ['cubs', 'tigers', 'falcons'].filter(g => name.includes(g.slice(0, -1)));
+    return !need.length || need.some(g => pr.groups.has(g));
+  }
+  return true;                                                              // every other programme: enrolled is enough
+}
+
+// Classes they're already booked into at their home school (always shown)
+async function bookedIds(p, from, to) {
+  const memberId = String(p.member_key || '').replace(/^efc:/, ''), key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
+  if (!key || !memberId) return new Set();
+  const b = await efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}/bookings?startDate=${from}&endDate=${to}&pageSize=200`);
+  return new Set(recs(b.body).map(x => String((x.session && x.session.id) || x.sessionId || x.calendarSessionId || '')).filter(Boolean));
 }
 
 // What they normally come to, from the last 120 days of sign-ins
@@ -203,7 +270,7 @@ async function history(school, key, memberId) {
     if (Array.isArray(b.body) || !rs.length || !(b.body.totalRecords > out.length)) break;
   }
   return out.filter(bk => String(bk.date || '').slice(0, 10) <= to && !SKIP.test(bkName(bk)) && (bk.attended || (bk.checkIn && bk.checkIn.status === 'present')))
-    .map(bk => ({ date: String(bk.date).slice(0, 10), time: String(bk.startTime || '').slice(0, 5), name: bkName(bk).trim() }));
+    .map(bk => ({ date: String(bk.date).slice(0, 10), time: String(bk.startTime || '').slice(0, 5), name: bkName(bk).trim(), location: locName(bk) }));
 }
 
 // Their normal day is the weekday they come most; if they do more than one class that day, the last one
@@ -216,27 +283,33 @@ function normalClass(past) {
   for (const p of onDay) { const k = p.time + '|' + p.name; count[k] = (count[k] || 0) + 1; }
   const regular = Object.entries(count).filter(([, n]) => n >= Math.min(2, byDay[day].size)).map(([k]) => k).sort();
   const [time, name] = (regular[regular.length - 1] || Object.keys(count).sort().pop()).split('|');
-  return { day, time, name };
+  const at = onDay.filter(p => p.time === time && p.name === name).map(p => p.location).filter(Boolean);
+  return { day, time, name, location: at.sort((a, b) => at.filter(x => x === b).length - at.filter(x => x === a).length)[0] || null };
 }
 
 async function handleClasses(tokenStr) {
   const p = await personFor(tokenStr);
-  const { data: booking } = await db.from('lsa_presentations').select('class_date, class_time, class_name, status').eq('token', p.token).maybeSingle();
+  const { data: booking } = await db.from('lsa_presentations').select('class_date, class_time, class_name, location, status').eq('token', p.token).maybeSingle();
   const base = { person_name: p.person_name, years: p.years, school: p.school,
-    booking: booking && booking.status !== 'cancelled' ? { date: booking.class_date, time: String(booking.class_time).slice(0, 5), name: booking.class_name } : null };
-  if (!p.school) return json({ ...base, classes: [], suggestion: null, note: 'no school' });
-  const key = Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
-  if (!key) return json({ ...base, classes: [], suggestion: null, note: 'no key' });
+    booking: booking && booking.status !== 'cancelled' ? { date: booking.class_date, time: String(booking.class_time).slice(0, 5), name: booking.class_name, location: booking.location || p.school } : null };
   const from = addDays(sydToday(), 1), to = addDays(from, 27);
+  const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
   const memberId = String(p.member_key || '').replace(/^efc:/, '');
-  const [cls, past] = await Promise.all([upcoming(p.school, key, from, to), memberId ? history(p.school, key, memberId).catch(() => []) : []]);
-  const mine = new Set(past.map(x => x.name.toLowerCase()));
-  const classes = mine.size ? cls.filter(c => mine.has(c.name.toLowerCase())) : cls;
+  const [cls, past, pr, mine] = await Promise.all([upcoming(from, to), key && memberId ? history(p.school, key, memberId).catch(() => []) : [],
+    profile(p).catch(() => null), bookedIds(p, from, to).catch(() => new Set())]);
+  // No EFC enrolment on file (e.g. staff): fall back to the kinds of class they've signed into
+  const known = pr && (pr.progs.size || pr.groups.size);
+  const did = new Set(past.map(x => low(x.name)));
+  const classes = cls.filter(c => !SKIP.test(c.name)).filter(c => c.ids.some(id => mine.has(id)) || (known ? canDo(c, pr) : (did.size ? did.has(low(c.name)) : !/grading/i.test(c.name))))
+    .map(({ ids, groups, programme, ...c }) => c);
   const norm = normalClass(past);
   let suggestion = null;
-  if (norm) suggestion = classes.find(c => dow(c.date) === norm.day && c.time === norm.time && c.name.toLowerCase() === norm.name.toLowerCase())
-    || classes.find(c => dow(c.date) === norm.day && c.name.toLowerCase() === norm.name.toLowerCase()) || null;
-  return json({ ...base, classes, suggestion, all: !mine.size });
+  if (norm) {
+    const same = c => dow(c.date) === norm.day && low(c.name) === low(norm.name);
+    suggestion = classes.find(c => same(c) && c.time === norm.time && (!norm.location || c.location === norm.location))
+      || classes.find(c => same(c) && c.time === norm.time) || classes.find(same) || null;
+  }
+  return json({ ...base, classes, suggestion, locations: [...new Set(classes.map(c => c.location))].sort() });
 }
 
 async function handleBook(b) {
@@ -247,13 +320,12 @@ async function handleBook(b) {
     return json({ ok: true, cancelled: true });
   }
   const date = String(pick.date || ''), time = String(pick.time || '');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time) || !p.school) return fail('Pick a class first.');
-  const key = Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
-  const day = await upcoming(p.school, key, date, date);
-  const c = day.find(x => x.time === time && x.name.toLowerCase() === String(pick.name || '').toLowerCase());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d{2}:\d{2}$/.test(time)) return fail('Pick a class first.');
+  const day = await upcoming(date, date);
+  const c = day.find(x => x.time === time && low(x.name) === low(pick.name) && (!pick.location || x.location === pick.location));
   if (!c || date <= sydToday()) return fail('That class is no longer available. Please pick another.');
   const rec = { token: p.token, member_key: p.member_key, person_name: p.person_name, years: p.years, round: p.round, school: p.school,
-    class_date: c.date, class_time: c.time, class_name: c.name, efc_session_id: c.id, was_suggested: !!b.suggested, status: 'booked', updated_at: new Date().toISOString() };
+    class_date: c.date, class_time: c.time, class_name: c.name, location: c.location, efc_session_id: c.id, was_suggested: !!b.suggested, status: 'booked', updated_at: new Date().toISOString() };
   const { error } = await db.from('lsa_presentations').upsert(rec, { onConflict: 'token' });
   if (error) throw new Error('Could not save: ' + error.message);
   return json({ ok: true, booking: { date: c.date, time: c.time, name: c.name } });
