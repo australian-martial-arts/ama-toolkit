@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#0f1713">
-<title>Share your memories</title>
+<title>Your AMA service award</title>
 <link rel="icon" href="../icons/ama-id-cards.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -56,6 +56,22 @@
   .center { text-align: center; }
   .big-ok { font-size: 44px; }
   [hidden] { display: none !important; }
+  h2 { font-family: "Barlow Semi Condensed", "Arial Narrow", Arial, sans-serif; font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 14px; font-size: 15px; }
+  .card + .card, .card + h2, .sect { margin-top: 22px; }
+  .pick { border: 1px solid var(--line); border-radius: 13px; padding: 14px 16px; background: var(--bg); }
+  .pick .when { font-weight: 700; font-size: 19px; }
+  .pick .what { color: var(--muted); }
+  .booked { border-color: var(--green); }
+  .tag { display: inline-block; font-size: 12px; font-weight: 700; color: var(--green); text-transform: none; margin-bottom: 4px; }
+  .btn.ghost { background: transparent; color: var(--fg); border: 1px solid var(--line); }
+  .days { display: flex; flex-direction: column; gap: 14px; margin-top: 14px; max-height: 420px; overflow: auto; }
+  .day h3 { font-size: 14px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+  .slots { display: flex; flex-wrap: wrap; gap: 8px; }
+  .slot { border: 1px solid var(--line); background: var(--bg); color: var(--fg); border-radius: 10px; padding: 8px 12px; font: inherit; font-size: 15px; cursor: pointer; text-align: left; }
+  .slot b { display: block; }
+  .slot:hover { border-color: var(--accent); }
+  .err { color: var(--red); font-size: 14px; margin-top: 10px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 </head>
@@ -73,6 +89,13 @@
   <div id="app" hidden>
     <h1 id="title">Share your memories</h1>
     <p class="lede" id="lede"></p>
+    <div class="card" id="bookCard" hidden>
+      <h2>Pick your presentation class</h2>
+      <p class="sub" id="bookSub">We'll present your award in class. Choose the class you'd like it to be in.</p>
+      <div id="bookBody"><p class="sub">Loading classes…</p></div>
+    </div>
+    <h2 class="sect">Share your memories</h2>
+    <p class="sub">Your favourite photos and videos from your time with us.</p>
     <div class="card">
       <label class="drop" id="drop" for="pick">
         <strong>Add photos or videos</strong>
@@ -104,7 +127,77 @@ async function start() {
   $('#loading').hidden = true; $('#app').hidden = false;
   const name = (who.person_name || '').split(' ')[0] || 'there';
   $('#title').textContent = `${who.years} years at AMA`;
-  $('#lede').innerHTML = `Congratulations ${esc(name)}! To celebrate your ${esc(who.years)}-year milestone, we'd love to see your favourite photos and videos from your time with us.`;
+  $('#lede').innerHTML = `Congratulations ${esc(name)}! To celebrate your ${esc(who.years)}-year milestone, pick the class you'd like to receive your award in, and share your favourite photos and videos from your time with us.`;
+  loadClasses();
+}
+
+// ---------- Book the class the award is presented in ----------
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dayText = ymd => { const d = new Date(ymd + 'T00:00:00Z'); return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`; };
+const timeText = hm => { const [h, m] = hm.split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')}${h >= 12 ? 'pm' : 'am'}`; };
+const classLine = c => `<div class="when">${esc(dayText(c.date))}, ${esc(timeText(c.time))}</div><div class="what">${esc(c.name)}</div>`;
+let CL = null;
+
+async function loadClasses() {
+  $('#bookCard').hidden = false;
+  try {
+    const r = await fetch(`${FN}?classes=${encodeURIComponent(token)}`);
+    CL = await r.json();
+    if (!r.ok) throw new Error(CL.error || 'Could not load classes');
+  } catch (e) { $('#bookBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; return; }
+  CL.booking ? showBooked() : showSuggest();
+}
+
+function showBooked() {
+  $('#bookBody').innerHTML = `<div class="pick booked"><span class="tag">Booked</span>${classLine(CL.booking)}</div>
+    <p class="sub" style="margin-top:12px">See you there. We'll present your award in this class.</p>
+    <button class="btn ghost" id="chg">Change class</button>`;
+  $('#chg').onclick = () => showAll();
+}
+
+function showSuggest() {
+  const s = CL.suggestion;
+  if (!s) return showAll(true);
+  $('#bookBody').innerHTML = `<div class="pick"><span class="tag">Your usual class</span>${classLine(s)}</div>
+    <button class="btn" id="bk">Book this class</button>
+    <button class="btn ghost" id="oth">Choose another class</button><p class="err" id="bErr" hidden></p>`;
+  $('#bk').onclick = () => book(s, true);
+  $('#oth').onclick = () => showAll();
+}
+
+function showAll(noSuggest) {
+  const list = CL.classes || [];
+  if (!list.length) { $('#bookBody').innerHTML = `<p class="sub">There are no classes open to book right now. We'll be in touch to arrange your presentation.</p>`; return; }
+  const by = {};
+  for (const c of list) (by[c.date] = by[c.date] || []).push(c);
+  $('#bookBody').innerHTML = `${noSuggest ? '' : `<button class="btn ghost" id="back" style="margin-top:0">Back to my usual class</button>`}
+    <div class="days">${Object.keys(by).map(d => `<div class="day"><h3>${esc(dayText(d))}</h3><div class="slots">${by[d].map((c, i) =>
+      `<button class="slot" data-d="${esc(d)}" data-i="${i}"><b>${esc(timeText(c.time))}</b>${esc(c.name)}</button>`).join('')}</div></div>`).join('')}</div>
+    <p class="err" id="bErr" hidden></p>`;
+  if ($('#back')) $('#back').onclick = () => CL.booking ? showBooked() : showSuggest();
+  if (!CL.suggestion && $('#back')) $('#back').remove();
+  document.querySelectorAll('.slot').forEach(b => b.onclick = () => {
+    const c = by[b.dataset.d][+b.dataset.i];
+    $('#bookBody').innerHTML = `<div class="pick">${classLine(c)}</div><button class="btn" id="bk">Book this class</button>
+      <button class="btn ghost" id="oth">Choose a different class</button><p class="err" id="bErr" hidden></p>`;
+    $('#bk').onclick = () => book(c, false);
+    $('#oth').onclick = () => showAll(noSuggest);
+  });
+}
+
+async function book(c, suggested) {
+  const btn = $('#bk'); if (btn) { btn.disabled = true; btn.textContent = 'Booking…'; }
+  try {
+    const r = await fetch(FN, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ token, suggested, book: { date: c.date, time: c.time, name: c.name, id: c.id } }) });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Could not book');
+    CL.booking = j.booking; showBooked();
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = 'Book this class'; }
+    const er = $('#bErr'); if (er) { er.hidden = false; er.textContent = e.message; }
+  }
 }
 
 function showBad(msg) { $('#loading').hidden = true; $('#bad').hidden = false; if (msg) $('#badMsg').textContent = msg; }
