@@ -217,8 +217,9 @@ export function awardReplyWhen(msg: string, now = new Date()) {
   }
   const location = awardLoc(s);
   const part = /\bmorning\b|\bam class\b/.test(s) ? 'am' : /\bafternoon\b|\barvo\b/.test(s) ? 'pm' : /\bevening\b|\bnight\b|\btonight\b/.test(s) ? 'eve' : null;
+  const words = s.replace(/[^a-z ]/g, ' ').split(/\s+/).filter(x => x.length >= 4).map(x => x.replace(/s$/, ''));
   if (!date && !time) return null;
-  return { date, time, location, part };
+  return { date, time, location, part, words };
 }
 // A location named in a reply ("syd", "marrickville", "auburn"...)
 export function awardLoc(msg: string) {
@@ -232,6 +233,14 @@ export function awardMatch(classes: any[], w: { date: string | null, time: strin
   const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   let pool = classes.slice();
   if (w.date) pool = pool.filter(c => c.date === w.date);
+  // a class named in the reply ("adult class", "black belt club"): keep the classes whose name it matches
+  const GENERIC = new Set(['clas', 'class', 'club', 'martial', 'art', 'arts', 'only', 'family', 'session']);
+  if ((w as any).words && (w as any).words.length) {
+    const ws = new Set((w as any).words);
+    const hit = pool.filter(c => String(c.name).toLowerCase().replace(/[^a-z ]/g, ' ').split(/\s+/).filter(x => x.length >= 4).map(x => x.replace(/s$/, '')).some(x => !GENERIC.has(x) && ws.has(x)));
+    // with a time given, only narrow by name when the named class is at that time
+    if (hit.length && (!w.time || hit.some(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10))) pool = hit;
+  }
   if (w.part && !w.time) { const inPart = (c: any) => w.part === 'am' ? mins(c.time) < 720 : w.part === 'pm' ? mins(c.time) >= 720 && mins(c.time) < 1020 : mins(c.time) >= 1020; const p = pool.filter(inPart); if (p.length) pool = p; }
   else if (w.time) { const first = pool.filter(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10)[0]; pool = first ? pool.filter(c => c.date === first.date) : []; }
   const day = pool.slice();
