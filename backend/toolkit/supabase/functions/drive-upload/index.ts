@@ -85,6 +85,59 @@ async function ensureFolder(token, name) {
   return made.id;
 }
 
+// One folder per person, even when several files start uploading at once: the first upload claims the link
+// and makes (or finds) the folder; the others wait for it. The folder id is kept on their link.
+async function personFolder(token, tokenStr, name, known) {
+  if (known) return known;
+  const { data: won } = await db.from('lsa_memory_tokens').update({ drive_folder_claim: new Date().toISOString() })
+    .eq('token', tokenStr).is('drive_folder_id', null)
+    .or(`drive_folder_claim.is.null,drive_folder_claim.lt.${new Date(Date.now() - 30e3).toISOString()}`).select('token');
+  if (won && won.length) {
+    const id = await ensureFolder(token, name);
+    await db.from('lsa_memory_tokens').update({ drive_folder_id: id }).eq('token', tokenStr);
+    return id;
+  }
+  for (let i = 0; i < 40; i++) {   // another upload is making it: wait up to ~20s
+    await new Promise(r => setTimeout(r, 500));
+    const { data } = await db.from('lsa_memory_tokens').select('drive_folder_id').eq('token', tokenStr).maybeSingle();
+    if (data && data.drive_folder_id) return data.drive_folder_id;
+  }
+  return await ensureFolder(token, name);
+}
+
+// Tidy up: folders with the same name in the uploads folder are merged into the oldest one (files moved, empties binned).
+// POST { merge: true } with the x-cb-cron header. { dry: true } only reports.
+async function handleMerge(dry) {
+  const token = await accessToken(), parentId = env('SHARED_DRIVE_ID');
+  const list = async q => { const out = []; let pt = '';
+    do { const r = await fetch(`${DRIVE}/files?corpora=allDrives&${driveArgs}&pageSize=1000&q=${encodeURIComponent(q)}&fields=nextPageToken,files(id,name,createdTime)${pt ? '&pageToken=' + pt : ''}`, { headers: { Authorization: `Bearer ${token}` } });
+      const d = await r.json(); if (!r.ok) throw new Error('Drive list failed: ' + (d.error?.message || r.status)); out.push(...(d.files || [])); pt = d.nextPageToken || ''; } while (pt);
+    return out; };
+  const folders = await list(`mimeType = '${FOLDER_MIME}' and trashed = false and '${parentId}' in parents`);
+  const groups = {};
+  for (const f of folders) (groups[f.name] = groups[f.name] || []).push(f);
+  const report = [];
+  for (const [name, fs] of Object.entries(groups)) {
+    if (fs.length < 2) continue;
+    fs.sort((a, b) => a.createdTime.localeCompare(b.createdTime));
+    const keep = fs[0]; let moved = 0, binned = 0;
+    for (const f of fs.slice(1)) {
+      const files = await list(`'${f.id}' in parents and trashed = false`);
+      for (const x of files) {
+        if (!dry) { const r = await fetch(`${DRIVE}/files/${x.id}?${driveArgs}&addParents=${keep.id}&removeParents=${f.id}&fields=id`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}` } }); if (!r.ok) continue; }
+        moved++;
+      }
+      if (!dry) { const r = await fetch(`${DRIVE}/files/${f.id}?${driveArgs}`, { method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ trashed: true }) }); if (r.ok) binned++; } else binned++;
+    }
+    report.push({ name, folders: fs.length, moved, binned, keep: keep.id });
+    if (!dry) {   // point their link at the folder we kept
+      const m = name.match(/^(.*) - (\d+) years$/);
+      if (m) await db.from('lsa_memory_tokens').update({ drive_folder_id: keep.id }).eq('person_name', m[1]).eq('years', +m[2]);
+    }
+  }
+  return json({ ok: true, dry: !!dry, merged: report });
+}
+
 const cleanName = s => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
 
 // Prove the whole chain works: auth, folder, upload.
@@ -124,7 +177,7 @@ async function handleStart(req) {
   const origin = req.headers.get('origin') || 'https://app.train-ama.com';
   const tokenStr = String(b.token || '').trim();
   if (!tokenStr) return fail('This upload link is missing its code.', 403);
-  const { data: row, error } = await db.from('lsa_memory_tokens').select('person_name, years, upload_count').eq('token', tokenStr).maybeSingle();
+  const { data: row, error } = await db.from('lsa_memory_tokens').select('person_name, years, upload_count, drive_folder_id').eq('token', tokenStr).maybeSingle();
   if (error) throw new Error('Link check failed: ' + error.message);
   if (!row) return fail('This upload link is not valid or has expired.', 403);
 
@@ -133,7 +186,7 @@ async function handleStart(req) {
   const person = cleanName(`${row.person_name} - ${row.years} years`);
 
   const token = await accessToken();
-  const folderId = await ensureFolder(token, person);
+  const folderId = await personFolder(token, tokenStr, person, row.drive_folder_id);
   const init = await fetch(`${UPLOAD}/files?uploadType=resumable&${driveArgs}`, {
     method: 'POST',
     headers: {
@@ -377,6 +430,11 @@ Deno.serve(async req => {
     if (req.method === 'POST') {
       const b = await req.clone().json().catch(() => ({}));
       if (b && (b.book || b.cancel)) return await handleBook(b);
+      if (b && b.merge) {
+        const { data: ok } = await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' });
+        if (ok !== true) return fail('Not allowed.', 403);
+        return await handleMerge(!!b.dry);
+      }
       return await handleStart(req);
     }
     return fail('Use GET ?who=<token>, GET ?test=1, or POST {token, filename, contentType}.', 405);
