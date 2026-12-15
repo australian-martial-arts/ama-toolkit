@@ -535,6 +535,7 @@ function openPerson(key, years) {
         <div class="field"><label for="pStart">Started at AMA</label><input type="date" id="pStart" value="${esc(m.start_override || '')}"><span class="hint">Leave blank to use ${manual ? 'nothing' : 'EFC'}.</span></div>
         <div class="field"><label for="pBreak">Time away (months)</label><input type="number" id="pBreak" min="0" max="600" step="1" value="${Number(m.break_months) || 0}"></div>
       </div>
+      <div class="field"><label><input type="checkbox" id="pNoMsg" ${m.no_messages ? 'checked' : ''}> No messages</label><span class="hint">Never send them award texts or automations.</span></div>
       <div class="field"><label for="pFlag">Double check</label><input type="text" id="pFlag" value="${esc(m.check_flag || '')}" placeholder="Why it needs checking, e.g. not enrolled in EFC" autocomplete="off"><span class="hint">Leave blank once it's been checked.</span></div>
       <div class="field"><label for="pNote">Note</label><textarea id="pNote" rows="2" placeholder="e.g. away 2019 to 2020">${esc(m.note || '')}</textarea></div>
       <div class="dlg-actions">${manual ? '<button class="btn danger" id="pRemove">Remove</button>' : ''}<button class="btn primary" id="pSave">Save</button></div>
@@ -568,7 +569,7 @@ function openPerson(key, years) {
   });
   if ($('#pSave')) $('#pSave').onclick = async () => {
     const br = Math.max(0, Math.min(600, parseInt($('#pBreak').value, 10) || 0));
-    const rec = { start_override: $('#pStart').value || null, break_months: br, note: $('#pNote').value.trim() || null, check_flag: $('#pFlag').value.trim() || null };
+    const rec = { start_override: $('#pStart').value || null, break_months: br, note: $('#pNote').value.trim() || null, check_flag: $('#pFlag').value.trim() || null, no_messages: !!($('#pNoMsg') && $('#pNoMsg').checked) };
     if (manual && !rec.start_override) return toast('Someone added by hand needs a start date');
     $('#pSave').disabled = true;
     const { error } = await sb.from('lsa_members').update(rec).eq('member_key', key);
