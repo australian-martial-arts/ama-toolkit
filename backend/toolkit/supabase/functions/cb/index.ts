@@ -2403,25 +2403,25 @@ export async function handle(req, db, env = {}, http = fetch) {
               } catch (er) { unsure.push({ t, why: String(er), day: m.day }); }
             } else unsure.push({ t, day: m.day, why: m.why });
           }
-          const { data: em } = await db.from('efc_members').select('guardian_name').in('member_key', who.map(t => t.member_key)).not('guardian_name', 'is', null).limit(1);
+          let { data: em } = await db.from('efc_members').select('guardian_name').in('member_key', who.map(t => t.member_key)).not('guardian_name', 'is', null).limit(1);
+          if (!em || !em.length) ({ data: em } = await db.from('efc_members').select('guardian_name').ilike('full_name', String(who[0].person_name).replace(/[%_]/g, '')).not('guardian_name', 'is', null).limit(1));
           const hi = (em && em[0] && firstOf(String(em[0].guardian_name).split('/')[0])) || (who.length === 1 ? firstOf(who[0].person_name) : '');
-          const dayTxt = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+          const dayTxt = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
           const t12x = (t: string) => { const [h, mm] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (h < 12 ? 'am' : 'pm'); };
           const lines: string[] = [];
           if (booked.length) {
             const c = booked[0].c, names = booked.map(b => firstOf(b.t.person_name)).join(' and ');
-            lines.push(`Thanks${hi ? ' ' + hi : ''}! ${names} ${booked.length > 1 ? 'are' : 'is'} booked in to receive ${booked.length > 1 ? 'their awards' : 'the award'} at the ${t12x(c.time)} ${c.name} at ${c.location} on ${dayTxt(c.date)}. We can't wait to celebrate!`);
-            lines.push(`To change it, use the same link: https://app.train-ama.com/memories/#${booked[0].t.token}`);
+            lines.push(`Thanks${hi ? ' ' + hi : ''}! ${names} ${booked.length > 1 ? 'are' : 'is'} booked for ${dayTxt(c.date)}, ${t12x(c.time)} at ${c.location}. Change it here: https://app.train-ama.com/memories/#${booked[0].t.token}`);
           }
           const asks = unsure.filter(u => u.ask);
           if (asks.length) {   // one question for the family, numbered
             const o = asks[0].ask, c0 = o[0];
-            lines.push(`${booked.length ? '' : (hi ? 'Thanks ' + hi + '! ' : 'Thanks! ')}Which location for the ${t12x(c0.time)} class on ${dayTxt(c0.date)}?\n${o.map((c: any, i: number) => `${i + 1} ${c.location}`).join('\n')}\nReply with the number.`);
+            lines.push(`${booked.length ? '' : (hi ? 'Thanks ' + hi + '! ' : 'Thanks! ')}Which location on ${dayTxt(c0.date)}, ${t12x(c0.time)}?\n${o.map((c: any, i: number) => `${i + 1} ${c.location}`).join('\n')}\nReply with the number.`);
           }
           for (const u of unsure.filter(u => !u.ask)) {
             const n = firstOf(u.t.person_name), link = 'https://app.train-ama.com/memories/#' + u.t.token;
-            if (u.day && u.day.length) lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hich class on ${dayTxt(u.day[0].date)}? ${u.day.slice(0, 5).map((c: any) => `${t12x(c.time)} ${c.name} (${c.location})`).join(', ')}. Reply with the time, or pick here: ${link}`);
-            else lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}e couldn't find a class for ${n} at that time. Please pick one here: ${link}`);
+            if (u.day && u.day.length) lines.push(`${booked.length ? n + ': w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hat time on ${dayTxt(u.day[0].date)}? ${[...new Set(u.day.map((c: any) => t12x(c.time)))].slice(0, 5).join(', ')}. Or pick here: ${link}`);
+            else lines.push(`${booked.length ? n + ': n' : (hi ? 'Thanks ' + hi + '! N' : 'Thanks! N')}o class for ${n} then. Pick one here: ${link}`);
           }
           if (lines.length && (booked.length || asks.length || unsure.some(u => u.day && u.day.length) || unsure.length === who.length)) {
             try { const cid = await contactFor({ guardian_name: hi || null, full_name: who[0].person_name, email: null }, phoneE164(body.phone)); if (cid) await sendSms(cid, lines.join('\n\n')); } catch (_) { /* ignore */ }
