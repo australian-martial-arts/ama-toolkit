@@ -216,8 +216,9 @@ export function awardReplyWhen(msg: string, now = new Date()) {
     if (h <= 23 && mins < 60) time = String(h).padStart(2, '0') + ':' + String(mins).padStart(2, '0');
   }
   const location = awardLoc(s);
+  const part = /\bmorning\b|\bam class\b/.test(s) ? 'am' : /\bafternoon\b|\barvo\b/.test(s) ? 'pm' : /\bevening\b|\bnight\b|\btonight\b/.test(s) ? 'eve' : null;
   if (!date && !time) return null;
-  return { date, time, location };
+  return { date, time, location, part };
 }
 // A location named in a reply ("syd", "marrickville", "auburn"...)
 export function awardLoc(msg: string) {
@@ -227,10 +228,11 @@ export function awardLoc(msg: string) {
   return null;
 }
 // Pick the class a reply means from their own list. one: the class to book; day: that day's classes when it's not clear.
-export function awardMatch(classes: any[], w: { date: string | null, time: string | null, location?: string | null }, home: string | null) {
+export function awardMatch(classes: any[], w: { date: string | null, time: string | null, location?: string | null, part?: string | null }, home: string | null) {
   const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   let pool = classes.slice();
   if (w.date) pool = pool.filter(c => c.date === w.date);
+  if (w.part && !w.time) { const inPart = (c: any) => w.part === 'am' ? mins(c.time) < 720 : w.part === 'pm' ? mins(c.time) >= 720 && mins(c.time) < 1020 : mins(c.time) >= 1020; const p = pool.filter(inPart); if (p.length) pool = p; }
   else if (w.time) { const first = pool.filter(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10)[0]; pool = first ? pool.filter(c => c.date === first.date) : []; }
   const day = pool.slice();
   if (!pool.length) return { one: null, day: [], why: 'no class that day' };
@@ -2421,9 +2423,9 @@ export async function handle(req, db, env = {}, http = fetch) {
           for (const u of unsure.filter(u => !u.ask)) {
             const n = firstOf(u.t.person_name), link = 'https://app.train-ama.com/memories/#' + u.t.token;
             if (u.day && u.day.length) lines.push(`${booked.length ? n + ': w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hat time on ${dayTxt(u.day[0].date)}? ${[...new Set(u.day.map((c: any) => t12x(c.time)))].slice(0, 5).join(', ')}. Or pick here: ${link}`);
-            else lines.push(`${booked.length ? n + ': n' : (hi ? 'Thanks ' + hi + '! N' : 'Thanks! N')}o class for ${n} then. Pick one here: ${link}`);
+            // no class found: say nothing, staff will see the reply in GoHighLevel
           }
-          if (lines.length && (booked.length || asks.length || unsure.some(u => u.day && u.day.length) || unsure.length === who.length)) {
+          if (lines.length && (booked.length || asks.length || unsure.some(u => u.day && u.day.length))) {
             try { const cid = await contactFor({ guardian_name: hi || null, full_name: who[0].person_name, email: null }, phoneE164(body.phone)); if (cid) await sendSms(cid, lines.join('\n\n')); } catch (_) { /* ignore */ }
           }
           try { await db.from('activity_log').insert({ app: 'awards', action: 'award_reply', risk: 'low', actor_name: 'SMS reply', summary: `Award reply "${msg.slice(0, 120)}": booked ${booked.map(b => b.t.person_name + ' ' + b.c.date + ' ' + b.c.time + ' ' + b.c.location).join('; ') || 'nothing'}`, target: p9 }); } catch (_) { /* log only */ }
