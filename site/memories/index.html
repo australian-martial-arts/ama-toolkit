@@ -207,7 +207,7 @@ function showAll(noSuggest) {
   const by = {};
   for (const c of list) (by[c.date] = by[c.date] || []).push(c);
   $('#bookBody').innerHTML = `${noSuggest ? '' : `<button class="btn ghost" id="back" style="margin-top:0">Back to my usual class</button>`}
-    ${chips}${list.length ? '' : '<p class="sub" style="margin-top:14px">No classes for you here in the next 4 weeks. Try another location.</p>'}
+    ${chips}${list.length ? '' : '<p class="sub" style="margin-top:14px">No classes for you here in the next 10 weeks. Try another location.</p>'}
     <div class="days">${Object.keys(by).map(d => `<div class="day"><h3>${esc(dayText(d))}</h3><div class="slots">${by[d].map((c, i) =>
       `<button class="slot" data-d="${esc(d)}" data-i="${i}"><b>${esc(timeText(c.time))}</b>${esc(c.name)}</button>`).join('')}</div></div>`).join('')}</div>
     <p class="err" id="bErr" hidden></p>`;

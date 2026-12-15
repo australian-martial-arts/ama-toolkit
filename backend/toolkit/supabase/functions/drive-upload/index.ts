@@ -155,7 +155,7 @@ async function handleStart(req) {
 }
 
 // ---------- Award presentation: book the class they'll receive their award in ----------
-// GET  ?classes=<token>             their suggested class + every upcoming class they can do (next 4 weeks)
+// GET  ?classes=<token>             their suggested class + every upcoming class they can do (next 10 weeks)
 // POST {token, book:{date,time,name,id}}   save their pick into lsa_presentations (AMA OS reads it)
 const EFC_BASE = 'https://api.efcaquila.net/version/1';
 const EFC_LOCATIONS = { Marrickville: 'f39cf2f5-a3e0-47bc-97cc-bc05c9b2bc58', Sydenham: '5af07764-95bc-4caf-b889-ba846e409dc5', West: 'eafda575-a10e-4656-a045-8e20201aad40', Concord: '7ca1c142-be41-4d02-b5eb-13534b23043b', Sylvania: 'a5a5ab24-e85d-4e14-ac16-1d9c189ff0dd' };
@@ -319,7 +319,7 @@ async function handleClasses(tokenStr) {
   const { data: booking } = await db.from('lsa_presentations').select('class_date, class_time, class_name, location, status').eq('token', p.token).maybeSingle();
   const base = { person_name: p.person_name, years: p.years, school: p.school,
     booking: booking && booking.status !== 'cancelled' ? { date: booking.class_date, time: String(booking.class_time).slice(0, 5), name: booking.class_name, location: booking.location || p.school } : null };
-  const from = sydToday(), to = addDays(from, 28);
+  const from = sydToday(), to = addDays(from, 70);   // 10 weeks ahead (people book around holidays)
   const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
   const memberId = String(p.efc_key || '').startsWith('efc:') ? String(p.efc_key).slice(4) : '';
   const [cls, past, pr, mine] = await Promise.all([upcoming(from, to), key && memberId ? history(p.school, key, memberId).catch(() => []) : [],
