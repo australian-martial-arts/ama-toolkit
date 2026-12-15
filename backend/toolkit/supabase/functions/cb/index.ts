@@ -257,6 +257,8 @@ export function awardMatch(classes: any[], w: { date: string | null, time: strin
   if (pool.length > 1 && !w.time) return { one: null, day, why: 'more than one class that day' };
   if (pool.length > 1) { const names = new Set(pool.map(c => c.name.toLowerCase())); if (names.size > 1) return { one: null, day, why: 'more than one class at that time' }; }
   if (!pool.length) return { one: null, day, why: 'no class at that time' };
+  // never book them somewhere they don't train unless they named that location (e.g. their own location is full or same-day)
+  if (home && !w.location && pool[0].location !== home) return { one: null, day: [], why: 'only at ' + pool[0].location + ', they train at ' + home };
   return { one: pool[0], day, why: null };
 }
 
