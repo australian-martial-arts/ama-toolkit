@@ -34,7 +34,7 @@ function env(n) { const v = Deno.env.get(n); if (!v) throw new Error(`Missing se
 function ghlToken() { const v = Deno.env.get('GHL_TOKEN') || Deno.env.get('GHL_API_TOKEN'); if (!v) throw new Error('Missing secret GHL_TOKEN'); return v; }
 
 const smsText = (first, years, link) =>
-  `Hi ${first}, congratulations on ${years} years at Australian Martial Arts! To celebrate, we'd love your favourite photos and videos from your time with us - upload them here: ${link}`;
+  `Hi ${first}, congratulations on ${years} years at Australian Martial Arts! We'd love to present your award in class. Pick the class that suits you here, and share your favourite photos and videos from your time with us: ${link}`;
 
 // ---- GoHighLevel ----
 async function ghl(path, method, version, body) {
