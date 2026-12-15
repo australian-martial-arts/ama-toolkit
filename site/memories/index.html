@@ -73,6 +73,8 @@
   .slot:hover { border-color: var(--accent); }
   .slot.on { border-color: var(--accent); background: rgba(245,197,24,.12); font-weight: 700; }
   .err { color: var(--red); font-size: 14px; margin-top: 10px; }
+  .review { border-color: var(--accent); margin-bottom: 18px; }
+  .review h2 { font-size: 24px; }
 </style>
 <link rel="stylesheet" href="/theme.css">
 </head>
@@ -89,6 +91,12 @@
 
   <div id="app" hidden>
     <h1 id="title">Share your memories</h1>
+    <div class="card center review" id="reviewCard" hidden>
+      <h2 id="reviewHead">Thank you for your support</h2>
+      <p class="sub" id="reviewText"></p>
+      <a class="btn" id="reviewBtn" target="_blank" rel="noopener" style="text-decoration:none">Leave a quick review</a>
+      <p class="note" style="margin:10px 0 0">It takes about a minute. Then pick your class below.</p>
+    </div>
     <p class="lede" id="lede"></p>
     <div class="card" id="bookCard" hidden>
       <h2>Pick your presentation class</h2>
@@ -107,11 +115,6 @@
       <p class="note" id="note" hidden></p>
     </div>
     <p class="note">They go straight to AMA. You can come back and add more any time.</p>
-    <div class="card center" id="reviewCard" hidden style="margin-top:22px">
-      <h2>Review us</h2>
-      <p class="sub">After all these years, a quick Google review really helps our academy. It only takes a moment.</p>
-      <a class="btn" id="reviewBtn" target="_blank" rel="noopener" style="text-decoration:none">Leave us a review</a>
-    </div>
   </div>
 </main>
 
@@ -133,6 +136,7 @@ async function start() {
   $('#loading').hidden = true; $('#app').hidden = false;
   const name = (who.person_name || '').split(' ')[0] || 'there';
   $('#title').textContent = `${who.years} years at AMA`;
+  reviewIntro(who.years, String(name || '').split(' ')[0]);
   $('#lede').innerHTML = `Congratulations ${esc(name)}! To celebrate your ${esc(who.years)}-year milestone, pick the class you'd like to receive your award in, and share your favourite photos and videos from your time with us.`;
   loadClasses();
 }
@@ -155,6 +159,13 @@ const REVIEW_LINKS = {
 function showReview(school) {
   const rl = REVIEW_LINKS[school] || REVIEW_LINKS.Marrickville;
   $('#reviewBtn').href = rl; $('#reviewCard').hidden = false;
+}
+// Shown first: thank them for their years, then ask for a review
+function reviewIntro(years, first) {
+  $('#reviewHead').textContent = `Thank you for ${years} years of support`;
+  $('#reviewText').textContent = `${first ? first + ', ' : ''}${years} years of showing up, training hard and being part of our AMA family means a lot to all of us. `
+    + `If you have a minute, a Google review from you would go a really long way. It's how new families find us and decide to give us a go, and nobody can say it better than someone who's been here ${years} years.`;
+  showReview();
 }
 
 async function loadClasses() {

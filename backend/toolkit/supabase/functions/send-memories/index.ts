@@ -65,6 +65,12 @@ async function sendSms(contactId, message) {
 // Send one person's link. Returns {ok} or {ok:false, why}. markSent=false for test sends,
 // so testing to your own phone doesn't mark a real person's link as already sent.
 async function sendOne(row, phoneOverride, markSent = true) {
+  // People marked "No messages" on the Awards page never get an award text (a test send to a staff phone still works)
+  if (!phoneOverride) {
+    const { data: t } = await db.from('lsa_memory_tokens').select('member_key').eq('token', row.token).maybeSingle();
+    const { data: m } = t ? await db.from('lsa_members').select('no_messages').eq('member_key', t.member_key).maybeSingle() : { data: null };
+    if (m && m.no_messages) return { ok: false, why: 'marked No messages' };
+  }
   const first = String(row.person_name || '').split(' ')[0] || 'there';
   const link = MEM_BASE + row.token;
   let contactId;
