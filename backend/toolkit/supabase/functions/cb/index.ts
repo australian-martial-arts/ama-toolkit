@@ -215,11 +215,19 @@ export function awardReplyWhen(msg: string, now = new Date()) {
     if (/^p/.test(ap) && h < 12) h += 12; else if (/^a/.test(ap) && h === 12) h = 0; else if (!ap && h >= 1 && h <= 7) h += 12;   // classes run ~9am-8pm
     if (h <= 23 && mins < 60) time = String(h).padStart(2, '0') + ':' + String(mins).padStart(2, '0');
   }
+  const location = awardLoc(s);
   if (!date && !time) return null;
-  return { date, time };
+  return { date, time, location };
+}
+// A location named in a reply ("syd", "marrickville", "auburn"...)
+export function awardLoc(msg: string) {
+  const s = ' ' + String(msg || '').toLowerCase() + ' ';
+  const LOCS: [RegExp, string][] = [[/\bmarr?ick|\bmville\b/, 'Marrickville'], [/\bsyd(enham)?\b|\bsydneham\b/, 'Sydenham'], [/\bconc(ord)?\b/, 'Concord'], [/\bauburn\b|\bwest\b/, 'Auburn'], [/\bsylv(ania)?\b/, 'Sylvania']];
+  for (const [re, l] of LOCS) if (re.test(s)) return l;
+  return null;
 }
 // Pick the class a reply means from their own list. one: the class to book; day: that day's classes when it's not clear.
-export function awardMatch(classes: any[], w: { date: string | null, time: string | null }, home: string | null) {
+export function awardMatch(classes: any[], w: { date: string | null, time: string | null, location?: string | null }, home: string | null) {
   const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
   let pool = classes.slice();
   if (w.date) pool = pool.filter(c => c.date === w.date);
@@ -227,6 +235,13 @@ export function awardMatch(classes: any[], w: { date: string | null, time: strin
   const day = pool.slice();
   if (!pool.length) return { one: null, day: [], why: 'no class that day' };
   if (w.time) { const exact = pool.filter(c => c.time === w.time); pool = exact.length ? exact : pool.filter(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10); }
+  if (w.location) { const l = pool.filter(c => c.location === w.location); if (l.length) pool = l; }
+  // the same class at more than one location: take where they train if it's one of them, otherwise ask which
+  if (w.time && new Set(pool.map(c => c.location)).size > 1) {
+    const h = home ? pool.filter(c => c.location === home) : [];
+    if (h.length) pool = h;
+    else { const byLoc = new Map(); for (const c of pool) if (!byLoc.has(c.location)) byLoc.set(c.location, c); return { one: null, day, ask: [...byLoc.values()], why: 'which location' }; }
+  }
   if (pool.length > 1 && home) { const h = pool.filter(c => c.location === home); if (h.length) pool = h; }
   if (pool.length > 1 && !w.time) return { one: null, day, why: 'more than one class that day' };
   if (pool.length > 1) { const names = new Set(pool.map(c => c.name.toLowerCase())); if (names.size > 1) return { one: null, day, why: 'more than one class at that time' }; }
@@ -2350,7 +2365,22 @@ export async function handle(req, db, env = {}, http = fetch) {
       if (p9.length === 9 && !viaEmail) {
         const since = new Date(Date.now() - 45 * 864e5).toISOString();
         const { data: atoks } = await db.from('lsa_memory_tokens').select('token, member_key, person_name, years').eq('sms_phone9', p9).gte('sms_sent_at', since);
-        const picked = awardReplyWhen(msg);
+        let picked: any = awardReplyWhen(msg);
+        // An answer to "which location?" (1, 2, 3 or a location name): book from the options we texted
+        let pendingPick: Record<string, any> = {};
+        if ((atoks || []).length) {
+          const { data: pend } = await db.from('lsa_memory_tokens').select('token, reply_pending').eq('sms_phone9', p9).not('reply_pending', 'is', null);
+          const live = (pend || []).filter((x: any) => x.reply_pending && Date.parse(x.reply_pending.at) > Date.now() - 3 * 864e5);
+          if (live.length) {
+            const n = (msg.match(/^\s*(\d)\b/) || [])[1], named = { location: awardLoc(msg) };
+            for (const x of live) {
+              const opts = x.reply_pending.options || [];
+              const o = n ? opts[+n - 1] : opts.find((c: any) => named && named.location && c.location === named.location);
+              if (o) pendingPick[x.token] = o;
+            }
+            if (Object.keys(pendingPick).length && !(picked && picked.date)) picked = { pending: true };
+          }
+        }
         if ((atoks || []).length && picked) {
           const DU = env.SUPABASE_URL + '/functions/v1/drive-upload';
           const firstOf = (n: string) => String(n || '').trim().split(/\s+/)[0];
@@ -2362,7 +2392,9 @@ export async function handle(req, db, env = {}, http = fetch) {
             let cl: any = null;
             try { const r = await http(DU + '?classes=' + encodeURIComponent(t.token)); cl = await r.json(); } catch (_) { /* below */ }
             if (!cl || !Array.isArray(cl.classes)) { unsure.push({ t, why: 'no classes' }); continue; }
-            const m = awardMatch(cl.classes, picked, cl.school);
+            const m: any = picked.pending ? (pendingPick[t.token] ? { one: pendingPick[t.token] } : { one: null, day: [], why: 'no answer for them' }) : awardMatch(cl.classes, picked, cl.trains_at || cl.school);
+            if (m.ask) { await db.from('lsa_memory_tokens').update({ reply_pending: { at: new Date().toISOString(), options: m.ask } }).eq('token', t.token); unsure.push({ t, ask: m.ask }); continue; }
+            if (m.one) await db.from('lsa_memory_tokens').update({ reply_pending: null }).eq('token', t.token);
             if (m.one) {
               try {
                 const r = await http(DU, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, book: m.one }) });
@@ -2381,16 +2413,21 @@ export async function handle(req, db, env = {}, http = fetch) {
             lines.push(`Thanks${hi ? ' ' + hi : ''}! ${names} ${booked.length > 1 ? 'are' : 'is'} booked in to receive ${booked.length > 1 ? 'their awards' : 'the award'} at the ${t12x(c.time)} ${c.name} at ${c.location} on ${dayTxt(c.date)}. We can't wait to celebrate!`);
             lines.push(`To change it, use the same link: https://app.train-ama.com/memories/#${booked[0].t.token}`);
           }
-          for (const u of unsure) {
+          const asks = unsure.filter(u => u.ask);
+          if (asks.length) {   // one question for the family, numbered
+            const o = asks[0].ask, c0 = o[0];
+            lines.push(`${booked.length ? '' : (hi ? 'Thanks ' + hi + '! ' : 'Thanks! ')}Which location for the ${t12x(c0.time)} class on ${dayTxt(c0.date)}?\n${o.map((c: any, i: number) => `${i + 1} ${c.location}`).join('\n')}\nReply with the number.`);
+          }
+          for (const u of unsure.filter(u => !u.ask)) {
             const n = firstOf(u.t.person_name), link = 'https://app.train-ama.com/memories/#' + u.t.token;
             if (u.day && u.day.length) lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hich class on ${dayTxt(u.day[0].date)}? ${u.day.slice(0, 5).map((c: any) => `${t12x(c.time)} ${c.name} (${c.location})`).join(', ')}. Reply with the time, or pick here: ${link}`);
             else lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}e couldn't find a class for ${n} at that time. Please pick one here: ${link}`);
           }
-          if (lines.length && (booked.length || unsure.some(u => u.day && u.day.length) || unsure.length === who.length)) {
+          if (lines.length && (booked.length || asks.length || unsure.some(u => u.day && u.day.length) || unsure.length === who.length)) {
             try { const cid = await contactFor({ guardian_name: hi || null, full_name: who[0].person_name, email: null }, phoneE164(body.phone)); if (cid) await sendSms(cid, lines.join('\n\n')); } catch (_) { /* ignore */ }
           }
           try { await db.from('activity_log').insert({ app: 'awards', action: 'award_reply', risk: 'low', actor_name: 'SMS reply', summary: `Award reply "${msg.slice(0, 120)}": booked ${booked.map(b => b.t.person_name + ' ' + b.c.date + ' ' + b.c.time + ' ' + b.c.location).join('; ') || 'nothing'}`, target: p9 }); } catch (_) { /* log only */ }
-          return json({ ok: true, award: true, booked: booked.map(b => ({ name: b.t.person_name, ...b.c })), unsure: unsure.map(u => ({ name: u.t.person_name, why: u.why || null, options: (u.day || []).length })) });
+          return json({ ok: true, award: true, booked: booked.map(b => ({ name: b.t.person_name, ...b.c })), unsure: unsure.map(u => ({ name: u.t.person_name, why: u.why || null, ask: u.ask ? u.ask.map((c: any) => c.location) : null, options: (u.day || []).length })) });
         }
       }
       // ---- 4th Dan+ celebration dinner RSVP (dinner-rsvp-1): a guest replies YES/NO to the invite. A clear yes/no is
@@ -3835,7 +3872,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       const { data: due } = await q;
       const todo = (due || []).filter((r: any) => (r.location || r.school) && (r.location || r.school) !== 'Marrickville');
       if (!todo.length) return json({ ok: true, due: 0 });
-      const AWARD_USUAL: Record<string, string[]> = { West: ['bianca'], Concord: ['maddie', 'madeleine', 'madison'], Sylvania: ['phu', 'fu'] };   // who normally does admin there (Sydenham changes: roster only)
+      const AWARD_USUAL: Record<string, string[]> = { West: ['bianca'], Auburn: ['bianca'], Concord: ['maddie', 'madeleine', 'madison'], Sylvania: ['phu', 'fu'] };   // who normally does admin there (Sydenham changes: roster only)
       const ADMIN = /admin|front desk|check.?in|reception/i, mins = (t: string) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + (m || 0); };
       // Roster from Matside (published shifts); phones from Matside's private member details
       const { data: locs } = await db.from('rs_locations').select('id, name').eq('archived', false);

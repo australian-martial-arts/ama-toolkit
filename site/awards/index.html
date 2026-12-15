@@ -428,7 +428,7 @@ function orderList(all) {
   // People flagged to double check are listed separately and aren't marked as ordered with the rest
   const todo = all.filter(x => !x.m.check_flag), held = all.filter(x => x.m.check_flag);
   const r = state.round, groups = byAward(todo);
-  const line = x => `${x.m.full_name}${x.m.location ? ` (${x.m.location})` : ''}`;
+  const line = x => `${x.m.full_name}${x.m.location ? ` (${SCHOOL_LABEL[x.m.location] || x.m.location})` : ''}`;
   const text = [`AMA long service awards, December ${r}`, ''].concat(...groups.map(([y, xs]) => [`${y} years (${xs.length})`, ...xs.map(line), '']),
     held.length ? [`Double check first (${held.length})`, ...held.sort((a, b) => a.years - b.years || a.m.full_name.localeCompare(b.m.full_name)).map(x => `${line(x)}, ${x.years} years`)] : []).join('\n').trim();
   openDlg(`<div class="dlg">

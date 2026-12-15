@@ -73,7 +73,7 @@ async function sendOne(row, phoneOverride, markSent = true) {
   }
   const first = String(row.person_name || '').split(' ')[0] || 'there';
   const link = MEM_BASE + row.token;
-  let contactId;
+  let contactId, phoneUsed = null;
   if (phoneOverride) {
     contactId = await contactByPhone(phoneOverride);
     if (!contactId) return { ok: false, why: 'could not create a GHL contact for that number' };
@@ -81,10 +81,10 @@ async function sendOne(row, phoneOverride, markSent = true) {
     const m = await contactsByName(row.person_name);
     if (!m.length) return { ok: false, why: 'no GHL contact with a phone matched this name' };
     if (m.length > 1) return { ok: false, why: `${m.length} GHL contacts match this name` };
-    contactId = m[0].id;
+    contactId = m[0].id; phoneUsed = m[0].phone;
   }
   await sendSms(contactId, smsText(first, row.years, link));
-  if (markSent) await db.from('lsa_memory_tokens').update({ sms_sent_at: new Date().toISOString(), sms_status: 'sent' }).eq('token', row.token);
+  if (markSent) await db.from('lsa_memory_tokens').update({ sms_sent_at: new Date().toISOString(), sms_status: 'sent', sms_phone9: phoneUsed ? String(phoneUsed).replace(/\D/g, '').slice(-9) : null }).eq('token', row.token);
   return { ok: true };
 }
 
