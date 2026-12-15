@@ -2386,9 +2386,10 @@ export async function handle(req, db, env = {}, http = fetch) {
           const live = (pend || []).filter((x: any) => x.reply_pending && Date.parse(x.reply_pending.at) > Date.now() - 3 * 864e5);
           if (live.length) {
             const n = (msg.match(/^\s*(\d)\b/) || [])[1], named = { location: awardLoc(msg) };
+            const yes = /^\s*(yes|yep|yeah|yea|ok|okay|sure|y|sounds good|perfect|great)\b/i.test(msg);
             for (const x of live) {
               const opts = x.reply_pending.options || [];
-              const o = n ? opts[+n - 1] : opts.find((c: any) => named && named.location && c.location === named.location);
+              const o = n ? opts[+n - 1] : (yes && opts.length === 1) ? opts[0] : opts.find((c: any) => named && named.location && c.location === named.location);
               if (o) pendingPick[x.token] = o;
             }
             if (Object.keys(pendingPick).length && !(picked && picked.date)) picked = { pending: true };
@@ -2407,6 +2408,17 @@ export async function handle(req, db, env = {}, http = fetch) {
             if (!cl || !Array.isArray(cl.classes)) { unsure.push({ t, why: 'no classes' }); continue; }
             const m: any = picked.pending ? (pendingPick[t.token] ? { one: pendingPick[t.token] } : { one: null, day: [], why: 'no answer for them' }) : awardMatch(cl.classes, picked, cl.trains_at || cl.school);
             if (m.ask) { await db.from('lsa_memory_tokens').update({ reply_pending: { at: new Date().toISOString(), options: m.ask } }).eq('token', t.token); unsure.push({ t, ask: m.ask }); continue; }
+            // Asked for today at a location that needs a day's notice (the award comes over from Marrickville): say so and offer the next one
+            const todayYmd = new Date(Date.now() + 11 * 3600e3).toISOString().slice(0, 10), home = cl.trains_at || cl.school;
+            if (!m.one && !picked.pending && picked.date === todayYmd && home && home !== 'Marrickville' && (!picked.location || picked.location === home)) {
+              const wdT = new Date(todayYmd + 'T00:00:00Z').getUTCDay(), at = (c: any) => c.location === home;
+              const sameTime = (c: any) => picked.time ? c.time === picked.time : true;
+              const next = cl.classes.find((c: any) => at(c) && c.date > todayYmd && sameTime(c) && new Date(c.date + 'T00:00:00Z').getUTCDay() === wdT)
+                || cl.classes.find((c: any) => at(c) && c.date > todayYmd && sameTime(c)) || null;
+              if (next) await db.from('lsa_memory_tokens').update({ reply_pending: { at: new Date().toISOString(), options: [next] } }).eq('token', t.token);
+              unsure.push({ t, notice: { home, next } });
+              continue;
+            }
             if (m.one) await db.from('lsa_memory_tokens').update({ reply_pending: null }).eq('token', t.token);
             if (m.one) {
               try {
@@ -2426,17 +2438,24 @@ export async function handle(req, db, env = {}, http = fetch) {
             const c = booked[0].c, names = booked.map(b => firstOf(b.t.person_name)).join(' and ');
             lines.push(`Thanks${hi ? ' ' + hi : ''}! ${names} ${booked.length > 1 ? 'are' : 'is'} booked for ${dayTxt(c.date)}, ${t12x(c.time)} at ${c.location}. Change it here: https://app.train-ama.com/memories/#${booked[0].t.token}`);
           }
+          const notices = unsure.filter(u => u.notice);
+          if (notices.length) {   // one message for the family
+            const { home, next } = notices[0].notice, names = notices.map(u => firstOf(u.t.person_name)).join(' and ');
+            const link = 'https://app.train-ama.com/memories/#' + notices[0].t.token;
+            lines.push(`${booked.length ? '' : (hi ? 'Thanks ' + hi + '! ' : 'Thanks! ')}${home} needs a day's notice so we can bring the award over.` +
+              (next ? ` Next one is ${dayTxt(next.date)}, ${t12x(next.time)} at ${home}. Reply YES to book ${names}, or pick here: ${link}` : ` Pick another day here: ${link}`));
+          }
           const asks = unsure.filter(u => u.ask);
           if (asks.length) {   // one question for the family, numbered
             const o = asks[0].ask, c0 = o[0];
             lines.push(`${booked.length ? '' : (hi ? 'Thanks ' + hi + '! ' : 'Thanks! ')}Which location on ${dayTxt(c0.date)}, ${t12x(c0.time)}?\n${o.map((c: any, i: number) => `${i + 1} ${c.location}`).join('\n')}\nReply with the number.`);
           }
-          for (const u of unsure.filter(u => !u.ask)) {
+          for (const u of unsure.filter(u => !u.ask && !u.notice)) {
             const n = firstOf(u.t.person_name), link = 'https://app.train-ama.com/memories/#' + u.t.token;
             if (u.day && u.day.length) lines.push(`${booked.length ? n + ': w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hat time on ${dayTxt(u.day[0].date)}? ${[...new Set(u.day.map((c: any) => t12x(c.time)))].slice(0, 5).join(', ')}. Or pick here: ${link}`);
             // no class found: say nothing, staff will see the reply in GoHighLevel
           }
-          if (lines.length && (booked.length || asks.length || unsure.some(u => u.day && u.day.length))) {
+          if (lines.length && (booked.length || asks.length || notices.length || unsure.some(u => u.day && u.day.length))) {
             try { const cid = await contactFor({ guardian_name: hi || null, full_name: who[0].person_name, email: null }, phoneE164(body.phone)); if (cid) await sendSms(cid, lines.join('\n\n')); } catch (_) { /* ignore */ }
           }
           try { await db.from('activity_log').insert({ app: 'awards', action: 'award_reply', risk: 'low', actor_name: 'SMS reply', summary: `Award reply "${msg.slice(0, 120)}": booked ${booked.map(b => b.t.person_name + ' ' + b.c.date + ' ' + b.c.time + ' ' + b.c.location).join('; ') || 'nothing'}`, target: p9 }); } catch (_) { /* log only */ }
