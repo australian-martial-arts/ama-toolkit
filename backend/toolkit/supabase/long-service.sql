@@ -157,3 +157,18 @@ revoke all on function public.lsa_load(jsonb) from public, anon, authenticated;
 grant select, insert, update, delete on public.lsa_members, public.lsa_awards to authenticated;
 grant select, update on public.lsa_settings to authenticated;
 grant select on public.lsa_runs to authenticated;
+
+-- 15 Dec 2026: preferred name (e.g. Simon-Raphael instead of EFC's Simon). The weekly lsa_load never touches it.
+-- Setting it also renames their memory links and presentation bookings.
+alter table public.lsa_members add column if not exists preferred_name text;
+alter table public.lsa_members add column if not exists no_messages boolean not null default false;
+create or replace function public.lsa_preferred_name_sync() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if new.preferred_name is distinct from old.preferred_name then
+    update lsa_memory_tokens set person_name = coalesce(nullif(trim(new.preferred_name), ''), new.full_name) where member_key = new.member_key;
+    update lsa_presentations set person_name = coalesce(nullif(trim(new.preferred_name), ''), new.full_name) where member_key = new.member_key;
+  end if;
+  return new;
+end $$;
+drop trigger if exists lsa_preferred_name_sync on public.lsa_members;
+create trigger lsa_preferred_name_sync after update of preferred_name on public.lsa_members for each row execute function public.lsa_preferred_name_sync();
