@@ -182,6 +182,58 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const fail = (msg, status = 400) => json({ error: msg }, status);
 
 // Australian numbers to international form: 0412 345 678 -> +61412345678
+
+// ---- Service award replies: read a day and time out of a text ("This sat 10.40 works!", "Friday 4:40pm", "19/12 at 5") ----
+export function awardReplyWhen(msg: string, now = new Date()) {
+  const s = ' ' + String(msg || '').toLowerCase().replace(/[’']/g, '') + ' ';
+  const today = new Date(now.getTime() + 11 * 3600e3).toISOString().slice(0, 10);
+  const add = (d: string, n: number) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+  const wd = (d: string) => new Date(d + 'T00:00:00Z').getUTCDay();
+  let date: string | null = null, weekday: number | null = null;
+  const DAYS: [RegExp, number][] = [[/\bsun(day)?\b/, 0], [/\bmon(day)?\b/, 1], [/\btue(s|sday)?\b/, 2], [/\bwed(nesday)?\b/, 3], [/\bthu(r|rs|rsday)?\b/, 4], [/\bfri(day)?\b/, 5], [/\bsat(urday)?\b/, 6]];
+  for (const [re, n] of DAYS) if (re.test(s)) { weekday = n; break; }
+  if (/\btoday\b|\btonight\b/.test(s)) date = today;
+  else if (/\btomorrow\b|\btmrw\b|\btmr\b/.test(s)) date = add(today, 1);
+  const MON = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  let m = s.match(/\b(\d{1,2})(?:st|nd|rd|th)?\s*(?:of\s+)?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/) || null;
+  let dd = 0, mo = -1;
+  if (m) { dd = +m[1]; mo = MON.indexOf(m[2]); }
+  else if ((m = s.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})(?:st|nd|rd|th)?\b/))) { dd = +m[2]; mo = MON.indexOf(m[1]); }
+  else if ((m = s.match(/\b(\d{1,2})\/(\d{1,2})(?:\/\d{2,4})?\b/))) { dd = +m[1]; mo = +m[2] - 1; }
+  else if ((m = s.match(/\b(\d{1,2})(st|nd|rd|th)\b/))) { dd = +m[1]; mo = -2; }
+  if (dd >= 1 && dd <= 31) {
+    const y = +today.slice(0, 4), cm = +today.slice(5, 7) - 1;
+    const tryM = mo === -2 ? [cm, cm + 1] : mo >= 0 ? [mo] : [];
+    for (const mm of tryM) { for (const yy of [y, y + 1]) { const d = new Date(Date.UTC(yy, mm, dd)).toISOString().slice(0, 10); if (d >= today && +d.slice(8, 10) === dd) { date = d; break; } } if (date) break; }
+  }
+  if (!date && weekday != null) { let d = today; for (let i = 0; i < 7; i++) { if (wd(d) === weekday && !(i === 0 && /\bnext\b/.test(s))) break; d = add(d, 1); } if (/\bnext week\b/.test(s)) d = add(d, 7); date = d; }
+  // time: needs minutes or am/pm, so a date like "19" isn't read as a time
+  let time: string | null = null;
+  const t = s.match(/\b(\d{1,2})[:.](\d{2})\s*(am|pm|a\.m|p\.m)?/) || s.match(/\b(\d{1,2})\s*(am|pm)\b/) || s.match(/\b(?:at|@)\s*(\d{1,2})\b(?![\/\d])/);
+  if (t) {
+    let h = +t[1]; const mins = t[2] && /^\d{2}$/.test(t[2]) ? +t[2] : 0, ap = (t[3] || (t[2] && !/^\d/.test(t[2]) ? t[2] : '') || '').replace('.', '');
+    if (/^p/.test(ap) && h < 12) h += 12; else if (/^a/.test(ap) && h === 12) h = 0; else if (!ap && h >= 1 && h <= 7) h += 12;   // classes run ~9am-8pm
+    if (h <= 23 && mins < 60) time = String(h).padStart(2, '0') + ':' + String(mins).padStart(2, '0');
+  }
+  if (!date && !time) return null;
+  return { date, time };
+}
+// Pick the class a reply means from their own list. one: the class to book; day: that day's classes when it's not clear.
+export function awardMatch(classes: any[], w: { date: string | null, time: string | null }, home: string | null) {
+  const mins = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+  let pool = classes.slice();
+  if (w.date) pool = pool.filter(c => c.date === w.date);
+  else if (w.time) { const first = pool.filter(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10)[0]; pool = first ? pool.filter(c => c.date === first.date) : []; }
+  const day = pool.slice();
+  if (!pool.length) return { one: null, day: [], why: 'no class that day' };
+  if (w.time) { const exact = pool.filter(c => c.time === w.time); pool = exact.length ? exact : pool.filter(c => Math.abs(mins(c.time) - mins(w.time!)) <= 10); }
+  if (pool.length > 1 && home) { const h = pool.filter(c => c.location === home); if (h.length) pool = h; }
+  if (pool.length > 1 && !w.time) return { one: null, day, why: 'more than one class that day' };
+  if (pool.length > 1) { const names = new Set(pool.map(c => c.name.toLowerCase())); if (names.size > 1) return { one: null, day, why: 'more than one class at that time' }; }
+  if (!pool.length) return { one: null, day, why: 'no class at that time' };
+  return { one: pool[0], day, why: null };
+}
+
 export function phoneE164(p) {
   let s = String(p || '').replace(/[^\d+]/g, '');
   if (!s) return null;
@@ -2289,6 +2341,56 @@ export async function handle(req, db, env = {}, http = fetch) {
           for (const x of bbd) parts.push(x.sent == null ? `Black belt grading marked finished, but the Black Belt Oath emails didn't go. Check the Toolkit.` : `Black belt grading marked finished. Black Belt Oath links emailed to ${x.sent}${x.failed ? `, ${x.failed} couldn't be sent (check the Toolkit)` : ''}.`);
           await replyAdmin(`Done — AMA ${school}: ${parts.join(' ')}`);
           return json({ ok: true, grading: 'finished', finished: n, days: done });
+        }
+      }
+      // ---- Service award replies: a family answers the award text with a day/time ("This sat 10.40 works!").
+      //      If the number got an award link in the last 45 days, read the day and time, book the matching class they can do
+      //      (same list as their link, via drive-upload) and text back. A day with no clear class: text back that day's
+      //      classes. No day or time in the message: fall through to the normal reply logic. ----
+      if (p9.length === 9 && !viaEmail) {
+        const since = new Date(Date.now() - 45 * 864e5).toISOString();
+        const { data: atoks } = await db.from('lsa_memory_tokens').select('token, member_key, person_name, years').eq('sms_phone9', p9).gte('sms_sent_at', since);
+        const picked = awardReplyWhen(msg);
+        if ((atoks || []).length && picked) {
+          const DU = env.SUPABASE_URL + '/functions/v1/drive-upload';
+          const firstOf = (n: string) => String(n || '').trim().split(/\s+/)[0];
+          // siblings on one number: the ones the reply names, else all of them
+          const named = atoks!.filter(t => new RegExp('\\b' + firstOf(t.person_name).replace(/[^A-Za-z]/g, '') + '\\b', 'i').test(msg));
+          const who = named.length ? named : atoks!;
+          const booked: any[] = [], unsure: any[] = [];
+          for (const t of who) {
+            let cl: any = null;
+            try { const r = await http(DU + '?classes=' + encodeURIComponent(t.token)); cl = await r.json(); } catch (_) { /* below */ }
+            if (!cl || !Array.isArray(cl.classes)) { unsure.push({ t, why: 'no classes' }); continue; }
+            const m = awardMatch(cl.classes, picked, cl.school);
+            if (m.one) {
+              try {
+                const r = await http(DU, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token: t.token, book: m.one }) });
+                const j = await r.json().catch(() => ({}));
+                if (r.ok && j.ok) booked.push({ t, c: m.one }); else unsure.push({ t, why: j.error || 'not booked', day: m.day });
+              } catch (er) { unsure.push({ t, why: String(er), day: m.day }); }
+            } else unsure.push({ t, day: m.day, why: m.why });
+          }
+          const { data: em } = await db.from('efc_members').select('guardian_name').in('member_key', who.map(t => t.member_key)).not('guardian_name', 'is', null).limit(1);
+          const hi = (em && em[0] && firstOf(String(em[0].guardian_name).split('/')[0])) || (who.length === 1 ? firstOf(who[0].person_name) : '');
+          const dayTxt = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+          const t12x = (t: string) => { const [h, mm] = t.split(':').map(Number); return ((h + 11) % 12 + 1) + ':' + String(mm).padStart(2, '0') + (h < 12 ? 'am' : 'pm'); };
+          const lines: string[] = [];
+          if (booked.length) {
+            const c = booked[0].c, names = booked.map(b => firstOf(b.t.person_name)).join(' and ');
+            lines.push(`Thanks${hi ? ' ' + hi : ''}! ${names} ${booked.length > 1 ? 'are' : 'is'} booked in to receive ${booked.length > 1 ? 'their awards' : 'the award'} at the ${t12x(c.time)} ${c.name} at ${c.location} on ${dayTxt(c.date)}. We can't wait to celebrate!`);
+            lines.push(`To change it, use the same link: https://app.train-ama.com/memories/#${booked[0].t.token}`);
+          }
+          for (const u of unsure) {
+            const n = firstOf(u.t.person_name), link = 'https://app.train-ama.com/memories/#' + u.t.token;
+            if (u.day && u.day.length) lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}hich class on ${dayTxt(u.day[0].date)}? ${u.day.slice(0, 5).map((c: any) => `${t12x(c.time)} ${c.name} (${c.location})`).join(', ')}. Reply with the time, or pick here: ${link}`);
+            else lines.push(`${booked.length ? 'For ' + n + ', w' : (hi ? 'Thanks ' + hi + '! W' : 'Thanks! W')}e couldn't find a class for ${n} at that time. Please pick one here: ${link}`);
+          }
+          if (lines.length && (booked.length || unsure.some(u => u.day && u.day.length) || unsure.length === who.length)) {
+            try { const cid = await contactFor({ guardian_name: hi || null, full_name: who[0].person_name, email: null }, phoneE164(body.phone)); if (cid) await sendSms(cid, lines.join('\n\n')); } catch (_) { /* ignore */ }
+          }
+          try { await db.from('activity_log').insert({ app: 'awards', action: 'award_reply', risk: 'low', actor_name: 'SMS reply', summary: `Award reply "${msg.slice(0, 120)}": booked ${booked.map(b => b.t.person_name + ' ' + b.c.date + ' ' + b.c.time + ' ' + b.c.location).join('; ') || 'nothing'}`, target: p9 }); } catch (_) { /* log only */ }
+          return json({ ok: true, award: true, booked: booked.map(b => ({ name: b.t.person_name, ...b.c })), unsure: unsure.map(u => ({ name: u.t.person_name, why: u.why || null, options: (u.day || []).length })) });
         }
       }
       // ---- 4th Dan+ celebration dinner RSVP (dinner-rsvp-1): a guest replies YES/NO to the invite. A clear yes/no is
