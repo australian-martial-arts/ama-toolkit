@@ -154,7 +154,8 @@ const REVIEW_LINKS = {
   Concord: 'https://g.page/r/CYAnwHEezBMtEBM/review',
   Sydenham: 'https://g.page/r/CfLtq48dV0P0EBM/review',
   Sylvania: 'https://g.page/r/CQ-4tijFwp3yEBM/review',
-  West: 'https://g.page/r/CeX3sDrkmtFFEBM/review'
+  West: 'https://g.page/r/CeX3sDrkmtFFEBM/review',
+  Auburn: 'https://g.page/r/CeX3sDrkmtFFEBM/review'
 };
 function showReview(school) {
   const rl = REVIEW_LINKS[school] || REVIEW_LINKS.Marrickville;
@@ -175,7 +176,7 @@ async function loadClasses() {
     CL = await r.json();
     if (!r.ok) throw new Error(CL.error || 'Could not load classes');
   } catch (e) { $('#bookBody').innerHTML = `<p class="err">${esc(e.message)}</p>`; showReview(); return; }
-  showReview(CL.school);
+  showReview(CL.trains_at || CL.school);
   CL.booking ? showBooked() : showSuggest();
 }
 
@@ -198,7 +199,7 @@ function showSuggest() {
 
 function showAll(noSuggest) {
   const locs = CL.locations || [];
-  if (!LOC) LOC = locs.includes(CL.school) ? CL.school : 'all';
+  if (!LOC) LOC = locs.includes(CL.trains_at) ? CL.trains_at : locs.includes(CL.school) ? CL.school : 'all';   // open on where they train
   const list = (CL.classes || []).filter(c => LOC === 'all' || c.location === LOC);
   const chips = locs.length > 1 ? `<div class="slots" style="margin-top:14px">${['all', ...locs].map(l =>
     `<button class="slot loc${l === LOC ? ' on' : ''}" data-l="${esc(l)}">${l === 'all' ? 'All locations' : esc(l)}</button>`).join('')}</div>` : '';

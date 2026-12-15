@@ -175,14 +175,21 @@ async function personFor(tokenStr) {
   if (!tokenStr) throw Object.assign(new Error('Missing link code.'), { status: 400 });
   const { data: t } = await db.from('lsa_memory_tokens').select('token, member_key, person_name, years, round').eq('token', tokenStr).maybeSingle();
   if (!t) throw Object.assign(new Error('This link is not valid or has expired.'), { status: 404 });
-  const { data: m } = await db.from('lsa_members').select('location').eq('member_key', t.member_key).maybeSingle();
-  const school = m && m.location && EFC_LOCATIONS[m.location] ? m.location : null;
-  return { ...t, school };
+  const { data: m } = await db.from('lsa_members').select('location, full_name').eq('member_key', t.member_key).maybeSingle();
+  let efcKey = t.member_key, school = m && m.location && EFC_LOCATIONS[m.location] ? m.location : null;
+  // Added by hand on the Awards page: use their EFC record when exactly one has the same name
+  if (!String(t.member_key).startsWith('efc:')) {
+    const nm = (m && m.full_name) || t.person_name;
+    const { data: em } = await db.from('efc_members').select('member_key, location').ilike('full_name', String(nm || '').replace(/[%_]/g, ''));
+    if (em && em.length === 1) { efcKey = em[0].member_key; if (!school && em[0].location && EFC_LOCATIONS[em[0].location]) school = em[0].location; }
+  }
+  return { ...t, efc_key: efcKey, school };
 }
 
 // Upcoming classes at every location. Each EFC account's calendar can cover several locations, so read
 // all five and keep one per name + day + time + location (EFC lists each room separately).
-const locName = s => String((s.location && s.location.name) || '').replace(/^Australian Martial Arts\s*-\s*/i, '').trim();
+const shown = l => (l === 'West' ? 'Auburn' : l);   // members know West as Auburn
+const locName = s => shown(String((s.location && s.location.name) || '').replace(/^Australian Martial Arts\s*-\s*/i, '').trim());
 async function upcoming(from, to, onlySchool) {
   const schools = onlySchool ? [onlySchool] : Object.keys(EFC_LOCATIONS);
   const lists = await Promise.all(schools.map(async sc => {
@@ -195,12 +202,12 @@ async function upcoming(from, to, onlySchool) {
     const name = String(s.name || (s.bookable && s.bookable.name) || '').trim();
     const date = String(s.date || '').slice(0, 10), time = String(s.startTime || '').slice(0, 5);
     if (!name || !date || !time || s.inviteOnly) continue;
-    const loc = locName(s) || s._school;
+    const loc = locName(s) || shown(s._school);
     const k = date + time + name.toLowerCase() + loc;
     const prev = seen.get(k);
     const groups = (s.groups || []).map(g => String(g.name || '').trim());
-    if (prev) { prev.ids.push(s.id); for (const g of groups) if (!prev.groups.includes(g)) prev.groups.push(g); continue; }
-    seen.set(k, { id: s.id, ids: [s.id], date, time, name, location: loc, programme: String((s.programme && s.programme.name) || '').trim(), groups });
+    if (prev) { prev.ids.push(s.id); if (!prev.accts.includes(s._school)) prev.accts.push(s._school); for (const g of groups) if (!prev.groups.includes(g)) prev.groups.push(g); continue; }
+    seen.set(k, { id: s.id, ids: [s.id], accts: [s._school], date, time, name, location: loc, programme: String((s.programme && s.programme.name) || '').trim(), groups });
   }
   return [...seen.values()].sort((a, b) => (a.date + a.time + a.location).localeCompare(b.date + b.time + b.location));
 }
@@ -215,11 +222,11 @@ const low = x => String(x || '').toLowerCase().trim();
 // Everything we need about the person: programmes and grade (EFC assessments, synced nightly), groups and gender (EFC member, live),
 // club subscriptions, and what they're already booked into.
 async function profile(p) {
-  const memberId = String(p.member_key || '').replace(/^efc:/, '');
+  const memberId = String(p.efc_key || '').startsWith('efc:') ? String(p.efc_key).slice(4) : '';
   const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
   const [{ data: gr }, { data: clubs }, mem, subs] = await Promise.all([
-    db.from('efc_grades').select('programme, belt').eq('member_key', p.member_key),
-    db.from('efc_club_members').select('programme').eq('member_key', p.member_key),
+    db.from('efc_grades').select('programme, belt').eq('member_key', p.efc_key),
+    db.from('efc_club_members').select('programme').eq('member_key', p.efc_key),
     key && memberId ? efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}`) : { body: null },
     key && memberId ? efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}/subscriptions`) : { body: null }
   ]);
@@ -270,7 +277,7 @@ function canDo(c, pr) {
 
 // Classes they're already booked into at their home school (always shown)
 async function bookedIds(p, from, to) {
-  const memberId = String(p.member_key || '').replace(/^efc:/, ''), key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
+  const memberId = String(p.efc_key || '').startsWith('efc:') ? String(p.efc_key).slice(4) : '', key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
   if (!key || !memberId) return new Set();
   const b = await efcGet(key, `/locations/${EFC_LOCATIONS[p.school]}/members/${memberId}/bookings?startDate=${from}&endDate=${to}&pageSize=200`);
   return new Set(recs(b.body).map(x => String((x.session && x.session.id) || x.sessionId || x.calendarSessionId || '')).filter(Boolean));
@@ -314,7 +321,7 @@ async function handleClasses(tokenStr) {
     booking: booking && booking.status !== 'cancelled' ? { date: booking.class_date, time: String(booking.class_time).slice(0, 5), name: booking.class_name, location: booking.location || p.school } : null };
   const from = sydToday(), to = addDays(from, 28);
   const key = p.school && Deno.env.get('EFC_API_KEY_' + p.school.toUpperCase());
-  const memberId = String(p.member_key || '').replace(/^efc:/, '');
+  const memberId = String(p.efc_key || '').startsWith('efc:') ? String(p.efc_key).slice(4) : '';
   const [cls, past, pr, mine] = await Promise.all([upcoming(from, to), key && memberId ? history(p.school, key, memberId).catch(() => []) : [],
     profile(p).catch(() => null), bookedIds(p, from, to).catch(() => new Set())]);
   // No EFC enrolment on file (e.g. staff): fall back to the kinds of class they've signed into
@@ -322,15 +329,23 @@ async function handleClasses(tokenStr) {
   const did = new Set(past.map(x => low(x.name)));
   const classes = cls.filter(c => !SKIP.test(c.name) && bookable(c)).filter(c => c.ids.some(id => mine.has(id)) || (known ? canDo(c, pr) : (did.size ? did.has(low(c.name)) : !/grading/i.test(c.name))))
     .map(({ ids, groups, programme, ...c }) => c);
+  // Where they actually train: EFC sign-ins don't say which location, so match each class they came to (name, weekday, time)
+  // to the location(s) on their EFC account that run it; count only the ones that point to one place.
+  const tally = {};
+  for (const x of past) {
+    const locs = new Set(cls.filter(c => c.accts.includes(p.school) && low(c.name) === low(x.name) && c.time === x.time && dow(c.date) === dow(x.date)).map(c => c.location));
+    if (locs.size === 1) { const l = [...locs][0]; tally[l] = (tally[l] || 0) + 1; x.location = l; }
+  }
+  const trainsAt = Object.keys(tally).sort((a, b) => tally[b] - tally[a])[0] || (p.school ? shown(p.school) : null);
   const norm = normalClass(past);
   let suggestion = null;
   if (norm) {
     const same = c => dow(c.date) === norm.day && low(c.name) === low(norm.name);
-    const home = norm.location || p.school;   // EFC bookings don't say which location, so prefer their home school
+    const home = norm.location || trainsAt;   // where they usually do that class, else where they mostly train
     suggestion = classes.find(c => same(c) && c.time === norm.time && c.location === home)
       || classes.find(c => same(c) && c.location === home) || classes.find(c => same(c) && c.time === norm.time) || classes.find(same) || null;
   }
-  return json({ ...base, classes, suggestion, locations: [...new Set(classes.map(c => c.location))].sort() });
+  return json({ ...base, school: p.school ? shown(p.school) : null, trains_at: trainsAt, classes: classes.map(({ accts, ...c }) => c), suggestion: suggestion && (({ accts, ...c }) => c)(suggestion), locations: [...new Set(classes.map(c => c.location))].sort() });
 }
 
 async function handleBook(b) {
