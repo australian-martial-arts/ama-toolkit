@@ -292,7 +292,8 @@ async function load() {
     const [members, awards, st, run] = await Promise.all([
       pageAll('lsa_members', '*', 'member_key'), pageAll('lsa_awards', '*', 'member_key'),
       sb.from('lsa_settings').select('*').eq('id', 1).maybeSingle(), sb.from('lsa_runs').select('*').order('ran_at', { ascending: false }).limit(1)]);
-    state.members = members;
+    // Preferred name (set on the Awards page) wins over the EFC name everywhere on this page, links included
+    state.members = members.map(m => ({ ...m, efc_name: m.full_name, full_name: (m.preferred_name || '').trim() || m.full_name }));
     state.awards = Object.fromEntries(awards.map(a => [a.member_key + '|' + a.years, a]));
     if (st.data) state.leeway = st.data.leeway_months;
     state.lastRun = run.data && run.data[0] || null;
@@ -537,6 +538,7 @@ function openPerson(key, years) {
       </div>
       <div class="field"><label><input type="checkbox" id="pNoMsg" ${m.no_messages ? 'checked' : ''}> No messages</label><span class="hint">Never send them award texts or automations.</span></div>
       <div class="field"><label for="pFlag">Double check</label><input type="text" id="pFlag" value="${esc(m.check_flag || '')}" placeholder="Why it needs checking, e.g. not enrolled in EFC" autocomplete="off"><span class="hint">Leave blank once it's been checked.</span></div>
+      <div class="field"><label for="pPref">Preferred name</label><input type="text" id="pPref" value="${esc(m.preferred_name || '')}" placeholder="${esc(m.efc_name || m.full_name)}" autocomplete="off"><span class="hint">Used on their award, link and texts instead of the EFC name. Leave blank to use ${esc(m.efc_name || m.full_name)}.</span></div>
       <div class="field"><label for="pNote">Note</label><textarea id="pNote" rows="2" placeholder="e.g. away 2019 to 2020">${esc(m.note || '')}</textarea></div>
       <div class="dlg-actions">${manual ? '<button class="btn danger" id="pRemove">Remove</button>' : ''}<button class="btn primary" id="pSave">Save</button></div>
     </div>
@@ -569,12 +571,12 @@ function openPerson(key, years) {
   });
   if ($('#pSave')) $('#pSave').onclick = async () => {
     const br = Math.max(0, Math.min(600, parseInt($('#pBreak').value, 10) || 0));
-    const rec = { start_override: $('#pStart').value || null, break_months: br, note: $('#pNote').value.trim() || null, check_flag: $('#pFlag').value.trim() || null, no_messages: !!($('#pNoMsg') && $('#pNoMsg').checked) };
+    const rec = { start_override: $('#pStart').value || null, break_months: br, note: $('#pNote').value.trim() || null, check_flag: $('#pFlag').value.trim() || null, no_messages: !!($('#pNoMsg') && $('#pNoMsg').checked), preferred_name: ($('#pPref') && $('#pPref').value.trim()) || null };
     if (manual && !rec.start_override) return toast('Someone added by hand needs a start date');
     $('#pSave').disabled = true;
     const { error } = await sb.from('lsa_members').update(rec).eq('member_key', key);
     if (error) { $('#pSave').disabled = false; return toast('Not saved: ' + error.message, 6000); }
-    Object.assign(m, rec); dlg.close(); draw(); toast('Saved');
+    Object.assign(m, rec); m.full_name = rec.preferred_name || m.efc_name || m.full_name; dlg.close(); draw(); toast('Saved');
   };
   if ($('#pClear')) $('#pClear').onclick = async () => {
     $('#pClear').disabled = true;
