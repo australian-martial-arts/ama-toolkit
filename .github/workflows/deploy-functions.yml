@@ -29,7 +29,7 @@ jobs:
         run: |
           set -o pipefail
           case "$FN" in
-            nurture) DIR=backend/black-belt-gradings ;;
+            nurture|polo) DIR=backend/black-belt-gradings ;;
             notify) DIR=backend/id-cards ;;
             *) DIR=backend/toolkit ;;
           esac

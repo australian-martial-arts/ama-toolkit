@@ -107,7 +107,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     // ---- Families ----
     let body = {}; try { body = JSON.parse(raw || '{}'); } catch (e) { /* not JSON */ }
     if (!tokenOk(body.token)) return fail('This link isn\'t right. Ask your instructor for a new one.', 404);
-    const { data: o } = await db.from('prep_polo_orders').select('order_id, student_id, year, rank, size, qty, items, price, amount, status, stripe_session, stripe_payment, paid_at, paid_how, uniform, uniform_size, uniform_price, parent_id').eq('token', body.token).maybeSingle();
+    const { data: o } = await db.from('prep_polo_orders').select('order_id, student_id, year, rank, size, qty, items, price, amount, status, stripe_session, stripe_payment, paid_at, paid_how, uniform, uniform_size, uniform_price, parent_id, discount').eq('token', body.token).maybeSingle();
     if (!o || o.status === 'cancelled') return fail('This link isn\'t right. Ask your instructor for a new one.', 404);
     const { data: st } = await db.from('prep_polo_settings').select('*').eq('id', 1).maybeSingle();
     const { data: s } = await db.from('prep_students').select('full_name, contact_email').eq('student_id', o.student_id).maybeSingle();
@@ -116,7 +116,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const info = () => ({ ok: true, first: String((s && s.full_name) || '').trim().split(/\s+/)[0] || '', year: o.year, rank: o.rank, size: o.size, qty: o.qty, items: Array.isArray(o.items) && o.items.length ? o.items : (o.size ? [{ size: o.size, qty: o.qty || 1 }] : []), extra: !!o.parent_id,
       status: o.status, price: OPEN.includes(o.status) ? price : Number(o.price ?? price), amount: o.amount != null ? Number(o.amount) : null,
       sizes: (st && st.sizes) || [], open: !!(st && st.is_open),
-      combo: OPEN.includes(o.status) ? combo : (o.uniform ? Number(o.uniform_price ?? combo) : null), uniform_sizes: (st && st.uniform_sizes) || [], uniform: !!o.uniform, uniform_size: o.uniform_size || null, note: (st && st.note) || null, card: !!env.STRIPE_SECRET_KEY, paid_how: o.paid_how || null, receipt: o.receipt || null });
+      combo: OPEN.includes(o.status) ? combo : (o.uniform ? Number(o.uniform_price ?? combo) : null), uniform_sizes: (st && st.uniform_sizes) || [], uniform: !!o.uniform, uniform_size: o.uniform_size || null, note: (st && st.note) || null, discount: Number(o.discount) > 0 ? Number(o.discount) : 0, card: !!env.STRIPE_SECRET_KEY, paid_how: o.paid_how || null, receipt: o.receipt || null });
 
     if (body.action === 'info') {
       // Back from Stripe (or the webhook hasn't come yet): ask Stripe whether it was paid
@@ -168,6 +168,16 @@ export async function handle(req, db, env = {}, http = fetch) {
 
     const { error: ue } = await db.from('prep_polo_orders').update({ size: itemsLabel(items), qty: total, items, price, uniform, uniform_size: usize, uniform_price: uniform ? combo : null, status: 'pending' }).eq('order_id', o.order_id);
     if (ue) throw ue;
+    // A discount on this order (staff set it on their link): free when it covers the whole order, otherwise a one-off Stripe coupon
+    const subtotal = uniform ? combo + price * (total - 1) : price * total;
+    const off = Math.min(Number(o.discount) > 0 ? Number(o.discount) : 0, subtotal);
+    if (off > 0 && off >= subtotal) {
+      await db.from('prep_polo_orders').update({ status: 'paid', paid_at: new Date().toISOString(), paid_how: 'discount', amount: 0 }).eq('order_id', o.order_id);
+      o.status = 'paid'; o.paid_how = 'discount'; o.amount = 0; o.size = itemsLabel(items); o.qty = total; o.items = items;
+      return json({ ...info(), ok: true, free: true });
+    }
+    let coupon = null;
+    if (off > 0) coupon = (await stripe('/coupons', { method: 'POST', body: form({ amount_off: Math.round(off * 100), currency: 'aud', duration: 'once', max_redemptions: 1, name: `$${off} off polo` }) })).id;
     const site = env.POLO_SITE || SITE;
     const email = s && s.contact_email && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s.contact_email) ? s.contact_email : null;
     // One Stripe line per size; with the combo, one polo of the main size goes in the combo line
@@ -184,7 +194,7 @@ export async function handle(req, db, env = {}, http = fetch) {
       mode: 'payment', client_reference_id: o.order_id, metadata: { order_id: o.order_id, student_id: o.student_id, year: o.year, size: itemsLabel(items).slice(0, 400), ...(uniform ? { uniform_size: usize } : {}) },
       payment_intent_data: { metadata: { order_id: o.order_id, student_id: o.student_id }, ...(email ? { receipt_email: email } : {}),
         description: uniform ? `AMA ${o.year} Masters Club uniform (${usize}) + black belt polo (${size})${total > 1 ? ` + ${total - 1} extra polo${total > 2 ? 's' : ''}${items.length > 1 ? ` (${itemsLabel(items)} in all)` : ''}` : ''}` : `AMA ${o.year} black belt polo x${total} (${itemsLabel(items)})` },
-      line_items: lineItems(),
+      line_items: lineItems(), ...(coupon ? { discounts: { 0: { coupon } } } : {}),
       ...(email ? { customer_email: email } : {}),
       success_url: `${site}?paid=1#t=${body.token}`, cancel_url: `${site}#t=${body.token}` }) });
     await db.from('prep_polo_orders').update({ stripe_session: sess.id }).eq('order_id', o.order_id);
