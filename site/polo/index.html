@@ -197,7 +197,7 @@ const ICON = {
   size: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 8h18v8H3z"/><path d="M7 8v3M11 8v4M15 8v3M19 8v4"/></svg>',
   fee: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h3"/></svg>'
 };
-const HOW = { stripe: 'by card', card: 'by card', cash: 'in cash', eftpos: 'by EFTPOS', transfer: 'by bank transfer' };
+const HOW = { stripe: 'by card', card: 'by card', cash: 'in cash', eftpos: 'by EFTPOS', transfer: 'by bank transfer', discount: '(covered by a discount)' };
 let O = null, size = null, uniform = false, usize = null, extras = [];   // extras: more polos in other sizes, [{ size, qty }]
 const MAXALL = 10;
 const allQty = () => Number($('#qty').value) + extras.reduce((n, x) => n + x.qty, 0);
@@ -211,16 +211,19 @@ async function call(body) {
 }
 const show = id => ['loading', 'bad', 'done', 'waiting', 'form'].forEach(x => $('#' + x).hidden = x !== id);
 // Polos at the polo price, or the combo (one Masters Club uniform + one polo) plus any extra polos at the polo price
-const sum = q => uniform && O.combo != null ? O.combo + O.price * (q - 1) : O.price * q;
+const gross = q => uniform && O.combo != null ? O.combo + O.price * (q - 1) : O.price * q;
+const sum = q => Math.max(0, gross(q) - ((O && O.discount) || 0));   // a discount staff set on this link
 function total() {
   const q = allQty();
-  const how = uniform && O.combo != null ? `Uniform + polo ${money(O.combo)}${q > 1 ? `, ${q - 1} extra polo${q > 2 ? 's' : ''} ${money(O.price)} each` : ''}` : q > 1 ? `${q} polos, ${money(O.price)} each` : '';
+  let how = uniform && O.combo != null ? `Uniform + polo ${money(O.combo)}${q > 1 ? `, ${q - 1} extra polo${q > 2 ? 's' : ''} ${money(O.price)} each` : ''}` : q > 1 ? `${q} polos, ${money(O.price)} each` : '';
+  if (O && O.discount) how = (how ? how + ', ' : '') + `${money(Math.min(O.discount, gross(q)))} off`;
   $('#total').innerHTML = O && O.price ? `<strong>${money(sum(q))}</strong>${how ? `<small>${esc(how)}</small>` : ''}` : '';
   $('#minus').disabled = Number($('#qty').value) <= 1; $('#plus').disabled = Number($('#qty').value) >= 5 || q >= MAXALL;
   $('#addSize').disabled = q >= MAXALL; $('#addSize').hidden = q >= MAXALL;
   document.querySelectorAll('#extras [data-xp]').forEach(b => b.disabled = extras[+b.dataset.xp].qty >= 5 || q >= MAXALL);
   document.querySelectorAll('#extras [data-xm]').forEach(b => b.disabled = extras[+b.dataset.xm].qty <= 1);
-  if (O && O.card) $('#go').innerHTML = LOCK + esc(O.price ? `Pay ${money(sum(q))}` : 'Pay by card');
+  if (O && O.price && O.discount && sum(q) <= 0) $('#go').innerHTML = esc('Confirm order (free)');
+  else if (O && O.card) $('#go').innerHTML = LOCK + esc(O.price ? `Pay ${money(sum(q))}` : 'Pay by card');
 }
 function draw() {
   if (!O || !O.ok) { $('#badWhy').textContent = (O && O.error) || $('#badWhy').textContent; return show('bad'); }
@@ -305,9 +308,10 @@ $('#form').onsubmit = async e => {
   if (uniform && !usize) return err('Choose a uniform size.');
   if (extras.some(x => !x.size)) return err('Choose a size for each extra polo, or remove it.');
   if (allQty() > MAXALL) return err('Up to 10 polos in one order.');
-  $('#err').hidden = true; $('#go').disabled = true; $('#go').innerHTML = '<span class="spin"></span>Opening secure payment…';
+  $('#err').hidden = true; $('#go').disabled = true; $('#go').innerHTML = '<span class="spin"></span>' + (O && O.discount && sum(allQty()) <= 0 ? 'Confirming…' : 'Opening secure payment…');
   const r = await call({ action: 'checkout', size, qty: Number($('#qty').value), ...(extras.length ? { extras } : {}), ...(uniform ? { uniform: true, uniform_size: usize } : {}) });
   if (r.ok && r.url) { location.href = r.url; return; }
+  if (r.ok && r.free) { O = r; draw(); return; }   // covered by their discount: confirmed, no card
   err(r.error || 'Something went wrong. Please try again.'); $('#go').disabled = false; total();
 };
 load();
