@@ -3795,7 +3795,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         }
         const st = body.start ? Math.round(sydMs(body.date, body.start) / 1000) : +t.StartTime, en = body.end ? Math.round(sydMs(body.date, body.end) / 1000) : +t.EndTime;
         const brk = +(t.Mealbreak ? 0 : 0), total = Math.round(((en - st) / 3600 - (+t.TotalTimeInv || 0) * 0) * 100) / 100;
-        const patch: any = { StartTime: st, EndTime: en, TotalTime: total };
+        const patch: any = (t.IsInProgress && !body.end) ? { StartTime: st } : { StartTime: st, EndTime: en, TotalTime: total };   // 21 Dec 2026: an open timesheet keeps going when only its start changes
         if (body.comment != null) patch.EmployeeComment = String(body.comment).slice(0, 1000);
         if (body.roster_id != null) patch.Roster = +body.roster_id || 0;   // link to a rostered shift (0 unlinks)
         if (body.restore) patch.Discarded = false;   // bring back a discarded (deleted) timesheet
