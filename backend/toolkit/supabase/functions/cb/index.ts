@@ -3798,6 +3798,7 @@ export async function handle(req, db, env = {}, http = fetch) {
         const patch: any = { StartTime: st, EndTime: en, TotalTime: total };
         if (body.comment != null) patch.EmployeeComment = String(body.comment).slice(0, 1000);
         if (body.roster_id != null) patch.Roster = +body.roster_id || 0;   // link to a rostered shift (0 unlinks)
+        if (body.restore) patch.Discarded = false;   // bring back a discarded (deleted) timesheet
         if (body.area) { const us = (await depUnits()).filter(u => u.school === String(body.location || '')), w = String(body.area).toLowerCase();
           const u = us.find(u => u.name.toLowerCase() === w) || us.find(u => u.name.toLowerCase().includes(w)); if (!u) return fail(`No "${body.area}" area at ${body.location}`); patch.OperationalUnit = u.id; }
         const up = await dep('resource/Timesheet/' + (+t.Id), { method: 'POST', body: JSON.stringify(patch) });
