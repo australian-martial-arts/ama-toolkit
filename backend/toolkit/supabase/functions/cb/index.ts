@@ -4230,6 +4230,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     if (body.action === 'ghl_staff_sync') {
       if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
       try {
+        if (Array.isArray(body.untag_ids)) { for (const id of body.untag_ids) await ghl('/contacts/' + String(id) + '/tags', { method: 'DELETE', body: JSON.stringify({ tags: ['staff'] }) }); return json({ ok: true, untagged: body.untag_ids.length }); }   // undo a wrong tag
         const emps = await depEmps(), out: any[] = [];
         for (const e of emps) {
           const c = e.ContactObject || {}, name = String(e.DisplayName || '').trim();
@@ -4245,11 +4246,10 @@ export async function handle(req, db, env = {}, http = fetch) {
           try {
             const r = await ghl('/contacts/', { method: 'POST', body: JSON.stringify({ locationId: env.GHL_LOCATION_ID, firstName: String(e.FirstName || name).trim(), lastName: String(e.LastName || '').trim() || undefined, phone, ...(email ? { email } : {}), tags: ['staff'], source: 'Deputy staff list' }) });
             out.push({ name, phone, contact_id: r && r.contact && r.contact.id, action: 'created' });
-          } catch (er) {   // their email is already on another contact: tag that one (it has no mobile match, so say so)
-            const byEmail = email ? ((await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(env.GHL_LOCATION_ID)}&email=${encodeURIComponent(email)}`, { method: 'GET' })).contact || null) : null;
-            if (byEmail) { await ghl('/contacts/' + byEmail.id + '/tags', { method: 'POST', body: JSON.stringify({ tags: ['staff'] }) });
-              out.push({ name, phone, contact_id: byEmail.id, contact: [byEmail.firstName, byEmail.lastName].filter(Boolean).join(' '), contact_phone: byEmail.phone || null, action: 'tagged (matched by email)' }); }
-            else out.push({ name, phone, action: 'failed', error: String(er.message || er).slice(0, 200) });
+          } catch (er) {   // their email is on another contact (often a parent's): make theirs with just the name and mobile
+            try { const r = await ghl('/contacts/', { method: 'POST', body: JSON.stringify({ locationId: env.GHL_LOCATION_ID, firstName: String(e.FirstName || name).trim(), lastName: String(e.LastName || '').trim() || undefined, phone, tags: ['staff'], source: 'Deputy staff list' }) });
+              out.push({ name, phone, contact_id: r && r.contact && r.contact.id, action: 'created (without email: ' + email + ' is on another contact)' }); }
+            catch (er2) { out.push({ name, phone, action: 'failed', error: String(er2.message || er2).slice(0, 200) }); }
           }
         }
         const count = (a: string) => out.filter(x => String(x.action || '').startsWith(a)).length;
