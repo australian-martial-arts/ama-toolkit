@@ -3020,7 +3020,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'award_admin_texts' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'award_admin_texts' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || body.action === 'ghl_staff_sync' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -4222,6 +4222,31 @@ export async function handle(req, db, env = {}, http = fetch) {
         const brief2 = (c: any) => c && { ...brief(c), dnd: c.dnd ?? null, dnd_sms: c.dndSettings && c.dndSettings.SMS ? c.dndSettings.SMS.status : null };
         const r = await ghl('/contacts/' + target.id, { method: 'PUT', body: JSON.stringify(patch) });
         return json({ ok: true, contact: brief2(r.contact || null) });
+      } catch (er) { return fail(String(er.message || er)); }
+    }
+
+    // ---- 21 Dec 2026 (Tate): every active Deputy staff member's mobile goes on GHL as a contact tagged "staff". { dry? } ----
+    // Found by mobile: the tag is added (name left as it is). Not found: a contact is made with their Deputy name, mobile and email.
+    if (body.action === 'ghl_staff_sync') {
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      try {
+        const emps = await depEmps(), out: any[] = [];
+        for (const e of emps) {
+          const c = e.ContactObject || {}, name = String(e.DisplayName || '').trim();
+          if (/\btest\b/i.test(name)) { out.push({ name, skipped: 'test account' }); continue; }
+          const raw = String(c.Phone1 || c.Phone2 || '').trim(), phone = raw ? phoneE164(raw) : '';
+          if (!phone || phone.replace(/\D/g, '').length < 10) { out.push({ name, skipped: 'no mobile in Deputy' }); continue; }
+          const found = (await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(env.GHL_LOCATION_ID)}&number=${encodeURIComponent(phone)}`, { method: 'GET' })).contact || null;
+          const tagged = found && Array.isArray(found.tags) && found.tags.map((t: string) => String(t).toLowerCase()).includes('staff');
+          if (body.dry) { out.push({ name, phone, contact: found ? [found.firstName, found.lastName].filter(Boolean).join(' ') : null, action: found ? (tagged ? 'already tagged' : 'tag') : 'create' }); continue; }
+          if (found) { if (!tagged) await ghl('/contacts/' + found.id + '/tags', { method: 'POST', body: JSON.stringify({ tags: ['staff'] }) });
+            out.push({ name, phone, contact_id: found.id, action: tagged ? 'already tagged' : 'tagged' }); continue; }
+          const email = String(c.Email1 || e.Email || '').trim() || undefined;
+          const r = await ghl('/contacts/', { method: 'POST', body: JSON.stringify({ locationId: env.GHL_LOCATION_ID, firstName: String(e.FirstName || name).trim(), lastName: String(e.LastName || '').trim() || undefined, phone, ...(email ? { email } : {}), tags: ['staff'], source: 'Deputy staff list' }) });
+          out.push({ name, phone, contact_id: r && r.contact && r.contact.id, action: 'created' });
+        }
+        const count = (a: string) => out.filter(x => x.action === a).length;
+        return json({ ok: true, staff: emps.length, tagged: count('tagged'), created: count('created'), already: count('already tagged'), would_tag: count('tag'), would_create: count('create'), skipped: out.filter(x => x.skipped).length, rows: out });
       } catch (er) { return fail(String(er.message || er)); }
     }
 
