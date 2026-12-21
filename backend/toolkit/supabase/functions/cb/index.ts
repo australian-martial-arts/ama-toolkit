@@ -4242,10 +4242,17 @@ export async function handle(req, db, env = {}, http = fetch) {
           if (found) { if (!tagged) await ghl('/contacts/' + found.id + '/tags', { method: 'POST', body: JSON.stringify({ tags: ['staff'] }) });
             out.push({ name, phone, contact_id: found.id, action: tagged ? 'already tagged' : 'tagged' }); continue; }
           const email = String(c.Email1 || e.Email || '').trim() || undefined;
-          const r = await ghl('/contacts/', { method: 'POST', body: JSON.stringify({ locationId: env.GHL_LOCATION_ID, firstName: String(e.FirstName || name).trim(), lastName: String(e.LastName || '').trim() || undefined, phone, ...(email ? { email } : {}), tags: ['staff'], source: 'Deputy staff list' }) });
-          out.push({ name, phone, contact_id: r && r.contact && r.contact.id, action: 'created' });
+          try {
+            const r = await ghl('/contacts/', { method: 'POST', body: JSON.stringify({ locationId: env.GHL_LOCATION_ID, firstName: String(e.FirstName || name).trim(), lastName: String(e.LastName || '').trim() || undefined, phone, ...(email ? { email } : {}), tags: ['staff'], source: 'Deputy staff list' }) });
+            out.push({ name, phone, contact_id: r && r.contact && r.contact.id, action: 'created' });
+          } catch (er) {   // their email is already on another contact: tag that one (it has no mobile match, so say so)
+            const byEmail = email ? ((await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(env.GHL_LOCATION_ID)}&email=${encodeURIComponent(email)}`, { method: 'GET' })).contact || null) : null;
+            if (byEmail) { await ghl('/contacts/' + byEmail.id + '/tags', { method: 'POST', body: JSON.stringify({ tags: ['staff'] }) });
+              out.push({ name, phone, contact_id: byEmail.id, contact: [byEmail.firstName, byEmail.lastName].filter(Boolean).join(' '), contact_phone: byEmail.phone || null, action: 'tagged (matched by email)' }); }
+            else out.push({ name, phone, action: 'failed', error: String(er.message || er).slice(0, 200) });
+          }
         }
-        const count = (a: string) => out.filter(x => x.action === a).length;
+        const count = (a: string) => out.filter(x => String(x.action || '').startsWith(a)).length;
         return json({ ok: true, staff: emps.length, tagged: count('tagged'), created: count('created'), already: count('already tagged'), would_tag: count('tag'), would_create: count('create'), skipped: out.filter(x => x.skipped).length, rows: out });
       } catch (er) { return fail(String(er.message || er)); }
     }
