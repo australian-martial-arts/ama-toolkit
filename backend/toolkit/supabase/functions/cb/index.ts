@@ -1331,8 +1331,25 @@ export async function handle(req, db, env = {}, http = fetch) {
     }
     return sent ? { status: 'sent' } : { status: 'failed', why: why || 'nothing sent' };
   };
+  // Did the family text back after the offer started? Looks at their GHL conversation (inbound texts only, not calls).
+  const bbcReplied = async (flow, m) => {
+    try {
+      const phone = phoneE164(flow.phone || (m && (m.phone || m.guardian_phone))); if (!phone || !(env.GHL_TOKEN && env.GHL_LOCATION_ID)) return null;
+      const loc = env.GHL_LOCATION_ID, since = new Date(flow.started_at).getTime();
+      const c = await ghl(`/contacts/search/duplicate?locationId=${encodeURIComponent(loc)}&number=${encodeURIComponent(phone)}`, { method: 'GET' });
+      const cid = c && c.contact && c.contact.id; if (!cid) return null;
+      const cs = await ghl(`/conversations/search?locationId=${encodeURIComponent(loc)}&contactId=${encodeURIComponent(cid)}`, { method: 'GET' }, '2021-04-15');
+      for (const conv of ((cs && cs.conversations) || []).slice(0, 3)) {
+        const mr = await ghl(`/conversations/${conv.id}/messages?limit=50`, { method: 'GET' }, '2021-04-15');
+        const arr = (mr && mr.messages && (Array.isArray(mr.messages) ? mr.messages : mr.messages.messages)) || [];
+        const hit = arr.find(x => x && x.direction === 'inbound' && !/CALL|ACTIVITY/i.test(String(x.messageType || x.type || '')) && String(x.body || '').trim() && new Date(x.dateAdded).getTime() > since);
+        if (hit) return { body: String(hit.body).trim(), at: hit.dateAdded };
+      }
+    } catch (er) { console.log('bbc reply check: ' + String(er.message || er).slice(0, 150)); }
+    return null;
+  };
   const runBbc = async (nowMs = Date.now()) => {
-    const res = { flows_created: 0, sent: 0, joined: 0, signed: 0, done: 0, failed: 0 };
+    const res: any = { flows_created: 0, sent: 0, joined: 0, signed: 0, done: 0, failed: 0, replied: 0 };
     // Master switch: the welcome flow stays dark until Black Belt Club is turned on (cb_settings.bbc_on).
     // The hub feed and the landing page (bbc_feed / bbc_info / bbc_signup) do not go through here, so they work regardless.
     const { data: bcfg } = await db.from('cb_settings').select('bbc_on').eq('id', 1).maybeSingle();
@@ -1369,6 +1386,11 @@ export async function handle(req, db, env = {}, http = fetch) {
       const ageDays = (nowMs - new Date(f.started_at).getTime()) / 86400e3;
       const due = steps.filter(s => s.step > f.step && s.offset_days <= ageDays).sort((a, b) => a.step - b.step)[0];
       if (!due) continue;
+      // 25 Dec 2026 (Tate): anyone who has texted back since the offer started ("not now", "mid January", a question...) gets no more follow-ups
+      const rep = await bbcReplied(f, m);
+      if (rep) { await db.from('cb_bbc_flow').update({ status: 'replied', updated_at: nowIso }).eq('member_key', f.member_key);
+        await db.from('cb_messages').insert({ member_key: f.member_key, kind: 'bbc', phone: phoneE164(f.phone || (m && (m.phone || m.guardian_phone))) || null, body: 'Follow-ups stopped: they replied "' + rep.body.slice(0, 300) + '"', status: 'skipped', sent_by: 'automatic: bbc stopped on reply' });
+        res.replied = (res.replied || 0) + 1; continue; }
       const r = await bbcSendStep(f, due, m);
       const patch = { step: due.step, updated_at: nowIso };
       if (due.step >= last) { patch.status = 'done'; res.done++; }
