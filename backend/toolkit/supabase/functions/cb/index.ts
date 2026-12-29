@@ -3042,7 +3042,7 @@ export async function handle(req, db, env = {}, http = fetch) {
     const token = (req.headers.get('authorization') || '').replace(/^Bearer\s+/i, '');
     const { data: who } = token ? await db.auth.getUser(token) : { data: null };
     const me = who && who.user && who.user.email ? who.user.email.toLowerCase() : null;
-    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'award_admin_texts' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || body.action === 'ghl_staff_sync' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
+    const cronSync = (body.action === 'deputy_usual' || body.action === 'pay_rates' || body.action === 'deputy_shift' || body.action === 'deputy_day' || body.action === 'deputy_emp_shifts' || body.action === 'award_admin_texts' || body.action === 'deputy_publish' || body.action === 'ghl_threads' || body.action === 'deputy_timesheet' || body.action === 'deputy_timesheet_add' || body.action === 'deputy_timesheet_delete' || body.action === 'roster_review_notify' || body.action === 'deputy_clock_in' || body.action === 'deputy_clock_out' || body.action === 'sms_one' || body.action === 'sms_contact' || body.action === 'email_one' || body.action === 'ghl_contact_set' || body.action === 'ghl_staff_sync' || (body.action === 'avail_send' && Array.isArray(body.staff_ids) && body.staff_ids.length > 0)) && (await db.rpc('cb_cron_ok', { p_secret: req.headers.get('x-cb-cron') || '' })).data === true;   // the Deputy sync can run from the database
     if (!me && !cronSync) return fail('Sign in first.', 401);
     // AMA ID Cards: text and email people a link to upload a photo for their card. Needs ID Cards "Edit people" (or Admin).
     // { person_ids: [...], preview: true } returns the messages for the first person without sending.
@@ -3904,6 +3904,23 @@ export async function handle(req, db, env = {}, http = fetch) {
     }
 
     // ---- read-only: every Deputy shift on a day, by school. { date, location? } ----
+    // ---- 29 Dec 2026 (Tate): one person's shifts and timesheets between two dates, for an export. { name, from, to } (YYYY-MM-DD, to inclusive) ----
+    if (body.action === 'deputy_emp_shifts') {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(body.from || '') || !/^\d{4}-\d{2}-\d{2}$/.test(body.to || '')) return fail('Need from and to dates.');
+      if (!cronSync && !(await rosterApprover())) return fail('Only Tate and Mark can do that.', 403);
+      try {
+        const units = await depUnits(), emp = empFor(await depEmps(), String(body.name || '')); if (!emp) return fail('Not found in Deputy: ' + body.name);
+        const lo = Math.round(sydMs(body.from, '00:00') / 1000), hi = Math.round(sydMs(body.to, '00:00') / 1000) + 86400;
+        const q = (res: string) => dep(`resource/${res}/QUERY`, { method: 'POST', body: JSON.stringify({ search: { s1: { field: 'Employee', type: 'eq', data: +emp.Id }, s2: { field: 'StartTime', type: 'ge', data: lo }, s3: { field: 'StartTime', type: 'lt', data: hi } }, max: 500 }) });
+        const [rs, ts]: any[] = await Promise.all([q('Roster'), q('Timesheet')]);
+        const unit = (id: any) => units.find(u => u.id === +id) || {} as any;
+        const shifts = (rs || []).map((x: any) => ({ id: x.Id, date: sydSec(+x.StartTime).date, school: unit(x.OperationalUnit).school || null, area: unit(x.OperationalUnit).name || null, start: sydSec(+x.StartTime).hm, end: sydSec(+x.EndTime).hm, hours: Math.round((+x.EndTime - +x.StartTime - (+x.Mealbreak ? 0 : 0)) / 36) / 100, note: x.Comment || null, published: !!x.Published }));
+        const timesheets = (ts || []).filter((t: any) => !t.Discarded).map((t: any) => ({ id: t.Id, roster: t.Roster || null, date: sydSec(+t.StartTime).date, school: unit(t.OperationalUnit).school || null, area: unit(t.OperationalUnit).name || null, start: sydSec(+t.StartTime).hm, end: t.IsInProgress ? null : sydSec(+t.EndTime).hm, hours: t.TotalTime, approved: !!t.TimeApproved, comment: t.EmployeeComment || null }));
+        const by = (a: any, b: any) => String(a.date).localeCompare(String(b.date)) || String(a.start).localeCompare(String(b.start));
+        return json({ ok: true, employee: emp.DisplayName, shifts: shifts.sort(by), timesheets: timesheets.sort(by) });
+      } catch (er) { return fail(String(er.message || er)); }
+    }
+
     if (body.action === 'deputy_day') {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(body.date || '')) return fail('Need a date.');
       try {
