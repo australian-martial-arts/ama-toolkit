@@ -118,6 +118,28 @@ Deno.serve(async (req) => {
     return json({ ok: r.status === 200, status: r.status, body: r.body });
   }
 
+  // 29 Dec 2026 (Tate: "efc lets u update belts now"): set one member's belt (grade) in a programme. Admin or cron only.
+  // ?school=&programme=<id>&member=<id>&grade=<gradeId>&promoted=YYYY-MM-DD[&method=PUT|POST|PATCH][&path=<suffix>]
+  // Reads the record first and returns before/after, so a wrong guess at EFC's shape shows its error and changes nothing.
+  if (op === 'setgrade') {
+    const schoolName = (url.searchParams.get('school') || '').trim(), locId = EFC_LOCATIONS[schoolName] || '';
+    const key = Deno.env.get('EFC_API_KEY_' + String(schoolName || '').toUpperCase());
+    const prog = (url.searchParams.get('programme') || '').trim(), member = (url.searchParams.get('member') || '').trim();
+    const grade = (url.searchParams.get('grade') || '').trim(), promoted = (url.searchParams.get('promoted') || '').trim();
+    const method = (url.searchParams.get('method') || 'PUT').toUpperCase(), suffix = (url.searchParams.get('path') || '').trim();
+    const idOk = (v: string) => /^[0-9a-f-]{36}$/i.test(v);
+    if (!locId || !key || !idOk(prog) || !idOk(member) || !idOk(grade) || !['PUT', 'POST', 'PATCH'].includes(method) || (suffix && !/^\/[\w\-\/]*$/.test(suffix))) return json({ error: 'need school, programme, member, grade' }, 400);
+    const base = `/locations/${locId}/programmes/${prog}/assessments/${member}`;
+    const before = await efcGet(key, base);
+    if (before.status !== 200) return json({ ok: false, step: 'read', status: before.status, body: before.body }, 404);
+    const payload: any = { gradeId: grade, ...(promoted ? { promoted } : {}) };
+    const r = await fetch(EFC_BASE + base + suffix, { method, headers: { 'X-API-KEY': key, 'Content-Type': 'application/json', 'Accept': 'application/json' }, body: JSON.stringify(payload) });
+    const t = await r.text(); let b = null; try { b = JSON.parse(t); } catch {}
+    const after = await efcGet(key, base);
+    const g = (x: any) => x && x.body && x.body.grade ? { id: x.body.grade.id, name: x.body.grade.name, rank: x.body.grade.rank, promoted: x.body.promoted } : null;
+    return json({ ok: r.ok, method, path: base + suffix, status: r.status, response: b ?? t.slice(0, 600), before: g(before), after: g(after), allow: r.headers.get('allow') });
+  }
+
   if (op === 'calendar') {
     const schoolName = (url.searchParams.get('school') || '').trim();
     const from = (url.searchParams.get('from') || '').trim();
